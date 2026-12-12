@@ -1,0 +1,262 @@
+# Architecture
+
+This is the map of AetherCouncil for a developer who is new to the code. It describes what exists today. For event payloads see [EVENT_PROTOCOL.md](EVENT_PROTOCOL.md). For the council config schema and governance rules see [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md). For setup, scripts and the HTTP route table see the [README](../README.md). [PLAN.md](PLAN.md) records the design decisions and their history.
+
+## 1. System overview
+
+The repo is a pnpm workspace with four packages.
+
+| Package          | Path              | Role                                                                                              |
+| ---------------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| `@aether/shared` | `packages/shared` | zod schemas, the event protocol, the session reducer, governance helpers, presets, archive format |
+| `@aether/server` | `apps/server`     | Nest 12 on Fastify. Orchestration, engines (mock and LLM), SSE, Postgres persistence, exports     |
+| `@aether/web`    | `apps/web`        | TanStack Start frontend. 3D hall (R3F) with a 2D fallback, HUD, editor, replay                    |
+| `@aether/e2e`    | `e2e`             | Playwright tests against production builds of both apps                                           |
+
+Dependencies point one way: `server` and `web` depend on `shared`. `shared` depends only on zod. `server` and `web` never import each other; they talk over HTTP (REST commands plus one SSE stream per session). `e2e` imports neither and drives the apps through a browser.
+
+### The `@aether/source` export condition
+
+`packages/shared/package.json` exports each entry point three ways:
+
+```json
+".": { "@aether/source": "./src/index.ts", "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+```
+
+- **Vite and Vitest** resolve the custom condition `@aether/source`, so they compile the TypeScript source directly. See `resolve.conditions` (and `ssr.resolve.conditions`) in `apps/web/vite.config.ts`, `apps/web/vitest.config.ts`, `apps/server/vitest.config.ts` and `packages/shared/vitest.config.ts`.
+- **`tsc`** also resolves it, through `customConditions` in `tsconfig.base.json`, so type-checking never needs a build of `shared`.
+- **Node** does not know the condition. The built server (`node dist/main.js`) falls through to `default` and loads `packages/shared/dist`. That is why `pnpm dev`, `pnpm build` and the E2E server command build `shared` first.
+
+A second entry point, `@aether/shared/testing`, provides `createEventFactory` for building well-formed event streams in tests of all three packages.
+
+## 2. Data flow, end to end
+
+```
+ web                                   server                                        Postgres
+ ───                                   ──────                                        ────────
+ PromptComposer ── POST /api/sessions ─▶ SessionsService.create
+                                          │ new CouncilSession(engine from ENGINE_FACTORY)
+                                          │ sessions row (status running)
+                                          ▼
+                                        CouncilSession.start()
+                                          │ runRound: beat gate → engine.draft* → enforceScope
+                                          ▼
+                                        SessionEventLog.append(type, payload)
+                                          │ assigns seq + ts, zod-validates, applyEvent → view
+                                          ├──▶ EventPersister.enqueue ── batch ──────────▶ session_events
+                                          │                                                 sessions.last_seq
+                                          └──▶ subscribers (open SSE streams)
+                                                 │
+ session-stream.ts ◀── GET /api/sessions/:id/stream (id: <seq>, data: <event JSON>)
+   │ zod-validate, batch per animation frame
+   ▼
+ useSessionStore.applyEvents ── applyEvent (shared reducer) ──▶ SessionView
+   │                                     (seqGap? → refetch GET /sessions/:id, reconnect)
+   ▼
+ HallStage (Hall3D | Hall2D) · TranscriptDrawer · FloorPanel · PlanView · AgentCard
+
+ Later: GET /api/sessions/:id/export?format=json|md|html ──▶ archive / Markdown / HTML
+        ReplayWorkspace replays a JSON archive through the same reducer, in the browser
+```
+
+Key points:
+
+1. **The event log is the state.** Every observable change is one event in an append-only log. The same pure reducer (`applyEvent` / `reduceEvents` in `packages/shared/src/reducer/session-reducer.ts`) produces the `SessionView` on the server (orchestrator decisions, `GET /sessions/:id`, exports) and in the browser (live UI, replay).
+2. **The server decides from the view the UI shows.** `SessionEventLog` (`apps/server/src/orchestrator/event-log.ts`) folds each event into its own view as it appends it. The orchestrator reads that view to check pending hand-raises, the spotlight, findings and so on.
+3. **Commands are REST, output is SSE.** `POST /sessions/:id/{spotlight,messages,invite,dismiss,pacing,close}` change the session. Their visible effect always arrives as events on the stream, never in the HTTP response.
+4. **Reload and reconnect are cheap.** The session page loads a snapshot (`GET /sessions/:id` returns the reduced view, including `lastSeq`), then opens the stream with `?after=<lastSeq>`. The browser's `EventSource` reconnects with `Last-Event-ID` on its own.
+
+## 3. Server (`apps/server`)
+
+### Bootstrap
+
+`src/main.ts` loads the repo-root `.env` if present, validates config with `loadServerConfig` (`src/config.ts`), and calls `createApp` (`src/create-app.ts`). `createApp` builds `AppModule` on a `FastifyAdapter`, sets the `/api` prefix (`API_PREFIX` from `shared`), enables CORS for `WEB_ORIGIN` (including `PUT` and `DELETE` for the editor), and enables shutdown hooks. Integration tests call the same `createApp`.
+
+The build uses SWC (`nest-cli.json`, `builder: swc`) and Vitest uses `unplugin-swc`, because esbuild does not emit the decorator metadata Nest DI needs.
+
+### Nest modules
+
+| Module                                  | Owns                                                                                                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CoreModule` (in `src/app.module.ts`)   | Global `SERVER_CONFIG` and `CLOCK` providers (tokens in `src/common/tokens.ts`)                                                                                         |
+| `modules/persistence/PersistenceModule` | Global. Opens the pg pool, runs migrations when `AUTO_MIGRATE` is on, re-seeds preset councils, provides `CouncilsRepository` and `SessionsRepository`; closes the pool |
+| `modules/engine/EngineModule`           | Global. Provides `ENGINE_FACTORY` for the configured `LLM_PROVIDER`, wired to the `llm_cache` table. Tests swap it for `EngineOverrideModule` via `AppOverrides`        |
+| `modules/health/HealthModule`           | `GET /health`: service and database status                                                                                                                              |
+| `modules/councils/CouncilsModule`       | Council CRUD and `POST /councils/validate`. Presets are read-only. No service; the controller uses `CouncilsRepository` directly                                        |
+| `modules/sessions/SessionsModule`       | `SessionsService` (live-session registry) and `SessionsController` (create, list, detail, commands, SSE in `sse.ts`)                                                    |
+| `modules/export/ExportModule`           | `GET /sessions/:id/export`; renderers in `modules/export/renderers/` (`json.ts`, `markdown.ts`, `html.ts`)                                                              |
+
+Request bodies are validated with an in-house `ZodValidationPipe` (`src/common/zod-validation.pipe.ts`). Errors leave as `{ error, message, issues? }`: `ApiError` (`src/common/api-error.ts`) for HTTP-level errors, and `SessionCommandErrorFilter` (`src/common/api-exception.filter.ts`) maps orchestrator `SessionCommandError` codes to 409 / 422.
+
+The orchestrator, engines, guardrail and persistence classes are plain TypeScript. Only the thin `modules/` layer knows about Nest, so most tests run without it.
+
+### Session registry
+
+`SessionsService` (`src/modules/sessions/sessions.service.ts`) holds live sessions in memory: one `CouncilSession` and one `EventPersister` each.
+
+- **Create:** look up the council, build an engine for its size, construct the `CouncilSession` with `TIMING_SCALE`-scaled timing and the concurrency limits, insert the `sessions` row, subscribe the persister, then start the round in the background.
+- **Commands** go to the live session. A stored session that is no longer in memory answers 409 `SESSION_NOT_LIVE`.
+- **Streams and exports** read from memory when live, otherwise from `session_events`.
+- **Idle close:** a sweep every 60 s closes sessions idle longer than `SESSION_IDLE_TIMEOUT_MINUTES` (never while `running` or `busy`).
+- **Shutdown:** open SSE streams are ended first (`beforeApplicationShutdown`), then buffered events are flushed and still-live sessions are marked `interrupted`.
+- **Boot recovery:** `onModuleInit` calls `SessionsRepository.markInterrupted()`, which marks every session stored as `running` or `awaiting_user` as `interrupted`. Those sessions stay readable (detail, stream, export, replay) but accept no commands.
+
+### Orchestration (`src/orchestrator/`)
+
+`CouncilSession` (`council-session.ts`) runs one session. It has two layers of state.
+
+**Command status** (`SessionStatus`): `idle → running → awaiting_user ⇄ busy`, and any status `→ closed`. `COMMAND_RULES` is the single guard table:
+
+| Command       | Accepted in                                | Effect                                                                        |
+| ------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `start`       | `idle`                                     | Runs the round                                                                |
+| `pacing`      | `idle`, `running`, `awaiting_user`, `busy` | Speed, pause / resume, step                                                   |
+| `spotlight`   | `awaiting_user`                            | Sets or clears the 1-on-1 member; clearing expires raised hands               |
+| `message`     | `awaiting_user`                            | Spotlighted member first, then `@mentions` (`@all` = everyone), else everyone |
+| `invite`      | `awaiting_user`                            | A member with a raised hand speaks on its slice                               |
+| `dismissPing` | `awaiting_user`, `busy`                    | Lowers a hand                                                                 |
+| `close`       | any but `closed` (idempotent)              | Aborts in-flight engine calls, emits `session:completed`                      |
+
+A command in the wrong status throws `SessionCommandError('INVALID_STATE')`. Messages and invitations set `busy` and are bracketed by `session:exchange` `started` / `settled`, which the web uses to know when the floor is open again.
+
+**Round phases** (`runRound`): `dispatch → subagents → round → (cross_exam in debate | linking in goal) → synthesis → awaiting_user`, then `spotlight` while a 1-on-1 is active.
+
+- **Sub-agents** run in parallel under `SUBAGENT_CONCURRENCY` (default 8). Their reports are presented through a serial queue, one beat each. A failed sub-agent is reported as "No report" and can never be cited.
+- **Positions and plan contributions** use `speakInOrder`: all drafts start at once under `COUNCIL_CONCURRENCY` (default 4), and turns are presented strictly in council order. Drafting emits no events, so the log is the same as drafting one by one. Challenges, defenses and replies depend on earlier turns and use `speakTurn`, which drafts and presents sequentially.
+- **A turn** is: beat → engine draft → `enforceScope` (with up to `engine.repairAttempts` retries carrying `formatViolationsForRepair` feedback) → `agent:speaking_start` → `agent:scope_violation` audit events → word-by-word `agent:token`s of exactly the validated text → `agent:message` → `agent:deferral`s → `agent:speaking_end`.
+- **Cross-examination** (debate) picks from `challengeCandidates`, at most one per position message and per challenger, up to `maxChallenges` (3). Every challenge gets a defense.
+- **Goal plans:** each member contributes steps in its own lane (each step is a claim, so foreign-lane steps become deferrals), then links dependencies from its own steps only, then `buildExecutionPlan` (`plan-builder.ts`) merges, detects cycles, sorts and computes the critical path. `plan:synthesized` carries the result.
+- **Summary:** `buildSummary` (`summary-builder.ts`) is deterministic. Every point restates a member's validated claim and cites its message id. No LLM is involved.
+- **Failures:** an engine error in one turn becomes a recoverable `session:error` and the round continues. An unexpected orchestrator error becomes a fatal `session:error` and closes the session.
+
+**Pacing** lives on the server. `BeatGate` (`beat-gate.ts`) is called with `beat()` before every observable unit (a sub-agent report, a turn), `delay()` inside a unit (token drip), and `whenRunnable()` before engine work. Pausing therefore stops LLM spend. `step()` grants exactly one beat while paused. Base timings are in `DEFAULT_TIMING` (45 ms per word, 300 ms per sub-agent report, 500 ms between turns) and are multiplied by `TIMING_SCALE`; speed comes from the client (`MIN_SPEED`..`MAX_SPEED` in `shared`).
+
+### Governance
+
+Governance is mechanical: the model is told the rules, but the code enforces them after it answers.
+
+| Concern             | Code                                                                      | Rule (details in [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md))                                                                             |
+| ------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Scope guardrail     | `apps/server/src/agents/scope-guardrail.ts` (`enforceScope`)              | Claims only on the speaker's own tags; a foreign-tag claim becomes a deferral to its owner; bad citations are stripped; max 8 claims |
+| Deferral routing    | `packages/shared/src/governance/deferral.ts` (`resolveDeferral`)          | Speaker's out-of-scope rules first, then other members' signals; unroutable deferrals are dropped                                    |
+| Hand-raises (pings) | `apps/server/src/orchestrator/domain-ping.ts` (`detectDomainPings`)       | Tier 1 is deterministic (watched tags and signal matches); tier 2 (`engine.confirmPings`, LLM only) may drop or reword, never add    |
+| Cross-examination   | `packages/shared/src/governance/intersections.ts` (`challengeCandidates`) | B may challenge A's claim only if A owns the tag and B watches it                                                                    |
+| Mentions            | `packages/shared/src/governance/mentions.ts` (`parseMentions`)            | Shared by the orchestrator and the web composer's autocomplete                                                                       |
+| Awareness           | `apps/server/src/agents/awareness.ts` (`awarenessLines`)                  | Each prompt gets the newest transcript lines within a 6,000-character budget, derived from the view on demand                        |
+
+Hand-raises are only evaluated on the spotlighted member's reply to a user message.
+
+### Engines and the LLM layer
+
+`CouncilEngine` (`src/engine/types.ts`) is the reasoning interface: `runSubAgent`, `draftPosition`, `draftChallenge`, `draftDefense`, `draftReply`, plan steps and links, and the optional `confirmPings`. `createEngineFactory` (`src/engine/engine-factory.ts`) returns one engine per session.
+
+- **Mock** (`src/mock/mock-engine.ts`): the default. Every call derives its own seeded RNG (`cyrb53` → `mulberry32` in `seeded-rng.ts`) from the seed, council, prompt and call identity, so output is independent of call order. Text comes from template banks (`phrase-banks.ts`) filled with scope labels and the prompt's key phrases (`topic.ts`), so user-made councils work too. A `slipRate` of 0.15 makes it stray onto foreign tags so the guardrail path is visible.
+- **LLM** (`src/engine/llm-engine.ts`): owns the prompts (`src/agents/prompt-builder.ts`) and parses replies with zod (`src/engine/llm/output-schemas.ts`). The client chain is:
+
+```
+LlmCouncilEngine ─▶ BudgetedLlmClient ─▶ CachingLlmClient ─▶ provider client
+                    per-session cap      llm_cache, LLM_REPLAY   OpenRouter · OpenAI-compatible · Anthropic · Gemini
+```
+
+Council turns use the `council` tier (`COUNCIL_MODEL`); sub-agent runs and the tier-2 ping review use the `subagent` tier (`SUBAGENT_MODEL`). The cache key is a sha256 over provider, model, prompts, schema, max tokens, seed and temperature. The budget counts only uncached tokens; `SESSION_TOKEN_BUDGET=auto` gives 20,000 per member plus 4,000 per sub-agent. Provider notes are in the README.
+
+### Persistence (`src/persistence/`)
+
+Drizzle schema in `schema.ts`, migrations in `apps/server/drizzle/`.
+
+| Table            | Key                 | Contents                                                                                      |
+| ---------------- | ------------------- | --------------------------------------------------------------------------------------------- |
+| `councils`       | `id`                | JSONB config, `schema_version`, `is_preset` (presets are re-seeded on every boot)             |
+| `sessions`       | `id`                | Council id and name (no foreign key), mode, prompt, seed, provider, stored status, `last_seq` |
+| `session_events` | `(session_id, seq)` | Append-only log: type, ts, JSONB payload. Cascades on session delete                          |
+| `llm_cache`      | `key` (sha256)      | Provider response text, model and usage                                                       |
+
+Stored statuses are `running`, `awaiting_user`, `closed` and `interrupted`. `busy` is never stored.
+
+`EventPersister` (`event-persister.ts`) is write-behind: it batches up to 100 events or 50 ms, keeps one batch in flight, and derives the stored status from the batch's last lifecycle event. `SessionsRepository.appendEvents` writes each batch in one transaction that only succeeds if `sessions.last_seq = first - 1`, so the stored log can never have a gap. After a failed write the persister stops, rather than store a partial tail.
+
+### SSE
+
+`GET /sessions/:id/stream` writes to the raw Fastify reply (`reply.hijack()`), not Nest's `@Sse()`. It replays events after `Last-Event-ID` or `?after=`, subscribes for live events, de-duplicates by seq, sends a `: keep-alive` comment every 15 s, and ends with `event: end` once the session can produce nothing more. `SseConnection` (`modules/sessions/sse.ts`) queues frames while the socket is under backpressure.
+
+### Configuration
+
+All env vars are parsed once at boot by the zod schema in `src/config.ts`; invalid or missing values fail fast with every problem listed. `.env.example` documents each one. The groups are: database (`DATABASE_URL`, `AUTO_MIGRATE`; `DATABASE_URL_TEST` is read by tests), LLM (`LLM_PROVIDER`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`, provider keys and base URLs, `LLM_TEMPERATURE`, `LLM_REPLAY`, `SESSION_TOKEN_BUDGET`), server (`SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`, `TIMING_SCALE`, `SESSION_IDLE_TIMEOUT_MINUTES`, `COUNCIL_CONCURRENCY`, `SUBAGENT_CONCURRENCY`), and web (`VITE_API_URL`, baked in at build time; `VITE_E2E=1` exposes `window.__aether`).
+
+## 4. Web (`apps/web`)
+
+### Routes (`src/routes/`)
+
+| URL                           | File                              | Purpose                                                                                  |
+| ----------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `/`                           | `index.tsx`                       | Start page: pick council and mode (kept in `?council=&mode=`), preview the hall, convene |
+| `/sessions`                   | `sessions.index.tsx`              | Recent sessions: open, replay, download JSON / MD / HTML                                 |
+| `/sessions/$sessionId`        | `sessions.$sessionId.tsx`         | Live session: hall, transcript, floor panel, plan view, pacing, export menu              |
+| `/sessions/$sessionId/replay` | `sessions.$sessionId_.replay.tsx` | Replay of a stored session, loaded through the JSON export (`ssr: false`)                |
+| `/replay`                     | `replay.tsx`                      | Replay a downloaded archive file locally; nothing is uploaded                            |
+| `/councils`                   | `councils.index.tsx`              | All councils with lanes, out-of-scope rules and cross-examination rights                 |
+| `/councils/$councilId`        | `councils.$councilId.tsx`         | One council in detail                                                                    |
+| `/councils/new`               | `councils.new.tsx`                | Editor for a new council; `?from=<id>` starts from a copy                                |
+| `/councils/$councilId/edit`   | `councils.$councilId_.edit.tsx`   | Editor for a user council; a preset redirects to `/councils/new?from=<id>`               |
+
+`__root.tsx` holds the document shell and navigation. `routeTree.gen.ts` is generated by the TanStack Start Vite plugin; do not edit it. The trailing `_` in a file name opts that route out of its parent's layout. Route loaders call the typed client in `src/net/api.ts`. TanStack Start is used only as a frontend; it has no server functions with business logic.
+
+### Live session state
+
+- `src/state/session-store.ts`: a zustand store holding `sessionId`, `view`, connection state, the selected member and the transcript tab. `applyEvents` folds batches through the shared `applyEvent` and drops events from another session.
+- `src/net/session-stream.ts`: wraps `EventSource`, validates each event with `CouncilEventSchema`, and delivers them in one batch per animation frame, so a token flood causes one render per frame. An unknown event is a hard error.
+- `src/state/use-session-connection.ts`: opens the stream after the snapshot's `lastSeq`. The reducer ignores events at or below `lastSeq` and records the first sequence gap in `view.seqGap`. On a gap the hook refetches `GET /sessions/:id`, re-hydrates (keeping the selection and tab) and reconnects.
+- Agent HUD status (`idle`, `consulting`, `speaking`, `listening`, `flagged`) is derived by `selectAgentStatus` in `shared`, never stored. `selectFloorOpen` mirrors the server's `awaiting_user` rule, so the UI never offers a command the server would refuse.
+
+### Hall: 3D with a 2D fallback
+
+`HallStage` (`src/scene3d/HallStage.tsx`) takes the same props as `Hall2D` (`src/ui/hall/Hall2D.tsx`). Server rendering and first paint always show the 2D hall. On the client, `useWebGLSupport` (`src/scene3d/webgl.ts`) decides, then `Hall3D` is loaded with `React.lazy`, so three.js lives only in that chunk. `SceneErrorBoundary` and `webglcontextlost` fall back to 2D for the rest of the page's life. The 3D / 2D toggle is stored in `localStorage` (`aether:hall-view`); `?view=2d` forces 2D. Seat positions come from `src/scene3d/layout.ts`, shared by both views. `hall-state.ts` maps a `SessionView` to per-seat display state for both.
+
+The 3D scene components (`Amphitheater`, `Dais`, `Podium`, `AgentTotem`, `SubAgentSwarm`, `SpeakerSpotlight`, `CameraRig`, `LabelProjector`) are in `src/scene3d/`. PLAN.md §5 describes them in detail.
+
+### Replay (`src/ui/replay/`)
+
+Replay never calls the server once the archive is loaded. `replay.ts` builds a timeline from real event timestamps, each gap clamped to 1 ms..1.5 s, and rebuilds the view through the shared reducer with checkpoints every 200 events, so seeking is fast. `use-replay.ts` drives play, pause, speed (0.5x to 16x), scrub and beat steps. `ReplayWorkspace.tsx` renders the same `HallStage`, `TranscriptDrawer` and `PlanView` as the live page. The archive contract (`SessionArchiveSchema`, format `aether-council-session` v1) lives in `packages/shared/src/archive/` and is shared with the server's JSON exporter.
+
+### Council editor (`src/ui/editor/`)
+
+`CouncilEditor.tsx` shows one draft as a form (`AgentEditor.tsx`, `fields.tsx`) and as raw JSON. Validation is the shared `parseCouncilConfig`, run live; issues are keyed by config path (`issues.ts`) and server-side 409 / 422 issues merge into the same list. `council-draft.ts` holds the pure cascading edits (renaming a member or tag updates every reference). Saving uses `POST` / `PUT /councils`.
+
+## 5. Determinism and testing
+
+**Determinism.** The mock engine is fully deterministic for a given seed, council and prompt. Parallel drafting does not change the log, because drafts emit no events and turns are presented in council order. LLM sessions are made reproducible by the event log (replay rebuilds the exact view) and by `llm_cache` with `LLM_REPLAY=1`, which serves only cached responses.
+
+| Layer              | Where                              | Runs against                                                                                                                              | Command                          |
+| ------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Unit (shared)      | `packages/shared/src/**/*.test.ts` | Nothing external                                                                                                                          | `pnpm test`                      |
+| Unit (server)      | `apps/server/src/**/*.test.ts`     | In-process; orchestrator against the mock engine                                                                                          | `pnpm test`                      |
+| Server integration | `apps/server/test/*.e2e.test.ts`   | Full Nest app on `aether_test` (`DATABASE_URL_TEST`), `TIMING_SCALE=0`; files run serially                                                | `pnpm test` (needs `pnpm db:up`) |
+| Unit (web)         | `apps/web/src/**/*.test.{ts,tsx}`  | jsdom with Testing Library                                                                                                                | `pnpm test`                      |
+| End to end         | `e2e/tests/*.spec.ts`              | Production builds: API on 8797 (`LLM_PROVIDER=mock`, `TIMING_SCALE=0.05`, test DB), web on 3100 (`VITE_E2E=1`); Chromium with SwiftShader | `pnpm e2e`                       |
+| Live (opt-in)      | `apps/server/test/live/`           | OpenRouter, real tokens (`LIVE_LLM=1`)                                                                                                    | `pnpm test:live`                 |
+
+`TIMING_SCALE=0.05` in E2E keeps sessions fast while pause, step and streaming stay observable. `e2e/global-setup.ts` and `apps/server/test/harness.ts` empty session tables and user councils before runs. 3D assertions read `window.__aether` (seats, statuses, camera pose, floor, quality, orbs) rather than pixels.
+
+## 6. Where to change things
+
+| If you want to                                      | Look at                                                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Add or change an event                              | `packages/shared/src/events/protocol.ts`, then `reducer/session-reducer.ts`, then [EVENT_PROTOCOL.md](EVENT_PROTOCOL.md) |
+| Change the council schema or a governance invariant | `packages/shared/src/schema/council.ts`, [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md)                                          |
+| Edit a built-in council                             | `packages/shared/src/presets/*.ts` (re-seeded on server boot)                                                            |
+| Change round order, phases or command rules         | `apps/server/src/orchestrator/council-session.ts`                                                                        |
+| Change pause, step or speed behaviour               | `apps/server/src/orchestrator/beat-gate.ts`, `DEFAULT_TIMING` in `council-session.ts`                                    |
+| Change what counts as out of scope                  | `apps/server/src/agents/scope-guardrail.ts`, `packages/shared/src/governance/deferral.ts`                                |
+| Change hand-raise detection                         | `apps/server/src/orchestrator/domain-ping.ts`, `packages/shared/src/governance/signals.ts`                               |
+| Change prompts or LLM output parsing                | `apps/server/src/agents/prompt-builder.ts`, `apps/server/src/engine/llm/output-schemas.ts`                               |
+| Add an LLM provider                                 | `apps/server/src/engine/llm/` (implement `LlmClient`), `engine-factory.ts`, `config.ts`, `.env.example`                  |
+| Change mock output                                  | `apps/server/src/mock/` (`mock-engine.ts`, `phrase-banks.ts`)                                                            |
+| Add an env var                                      | `apps/server/src/config.ts`, `.env.example`                                                                              |
+| Change the database schema                          | `apps/server/src/persistence/schema.ts`, then `pnpm --filter @aether/server db:generate`                                 |
+| Add an HTTP route                                   | The module's controller under `apps/server/src/modules/`, `apps/web/src/net/api.ts`, README route table                  |
+| Change an export format                             | `apps/server/src/modules/export/renderers/`; the archive schema is in `packages/shared/src/archive/`                     |
+| Change how a member looks in the hall               | `apps/web/src/ui/hall/hall-state.ts` (both views), `Hall2D.tsx`, `apps/web/src/scene3d/`                                 |
+| Change the transcript, floor or plan view           | `apps/web/src/ui/transcript/`, `ui/floor/`, `ui/plan/`                                                                   |
+| Change stream or resync behaviour                   | `apps/web/src/net/session-stream.ts`, `apps/web/src/state/use-session-connection.ts`                                     |
+| Change replay timing or controls                    | `apps/web/src/ui/replay/`                                                                                                |
+| Change the council editor                           | `apps/web/src/ui/editor/`                                                                                                |

@@ -1,6 +1,15 @@
 # AetherCouncil
 
-A 3D council hall where a council of strictly scoped AI agents, each with a private sub-agent squad, deliberates on your problems, debates and goals. See [docs/PLAN.md](docs/PLAN.md) for the architecture and delivery plan.
+A 3D council hall where a council of strictly scoped AI agents, each with a private sub-agent squad, deliberates on your problems, debates and goals.
+
+## Documentation
+
+| Doc                                              | For                                                                                     |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)     | How the packages fit together, data flow, server modules, web routes, testing strategy  |
+| [docs/EVENT_PROTOCOL.md](docs/EVENT_PROTOCOL.md) | Every session event, SSE transport, reducer guarantees, archive format, adding an event |
+| [docs/COUNCIL_CONFIG.md](docs/COUNCIL_CONFIG.md) | Writing a council: every field and validation rule, with a complete worked example      |
+| [docs/PLAN.md](docs/PLAN.md)                     | The original design and phased delivery plan, with notes on what each phase shipped     |
 
 ## Workspace
 
@@ -66,6 +75,34 @@ Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_T
 8. **3D hall and camera.** Where WebGL works, the hall is a 3D chamber. Orbit with drag, pan with right-drag or two fingers, and zoom with the wheel or a pinch. **Overview**, **Focus** (the selected member, else the speaker), **Table** and **Reset view** animate the camera; your own moves are never overridden in between. The **3D / 2D** switch in the hall's corner is remembered per browser.
 
 Reloading a session page restores it from the server and resumes the live stream where it left off. Without WebGL, or if the 3D scene fails, the hall falls back to the 2D view automatically (`?view=2d` forces it). Keyboard and screen-reader users get every seat as a button in both views.
+
+## Configuration
+
+All settings come from environment variables, read from `.env` at the repo root (copy `.env.example`; every variable is documented there). The server validates them at boot and refuses to start with a list of what is wrong.
+
+| Variable                                       | Default                                      | Purpose                                                                   |
+| ---------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
+| `DATABASE_URL` / `DATABASE_URL_TEST`           | local Docker Postgres on port 5442           | App database / the database used by integration tests and E2E             |
+| `AUTO_MIGRATE`                                 | `true`                                       | Apply pending migrations on boot                                          |
+| `LLM_PROVIDER`                                 | `mock`                                       | `mock`, `openrouter`, `openai`, `anthropic` or `gemini` (see below)       |
+| `COUNCIL_MODEL` / `SUBAGENT_MODEL`             | provider-specific                            | Models for council members and for sub-agents                             |
+| `SESSION_TOKEN_BUDGET`                         | `auto`                                       | Fresh-token cap per session                                               |
+| `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, `0`                                     | Cache-only replay; sampling temperature                                   |
+| `SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`     | `8787`, `127.0.0.1`, `http://localhost:3000` | API address and the one browser origin allowed by CORS                    |
+| `TIMING_SCALE`                                 | `1`                                          | Multiplies every pacing delay; `0` is instant (tests use `0.05`)          |
+| `SESSION_IDLE_TIMEOUT_MINUTES`                 | `120`                                        | Idle live sessions are closed (still viewable, replayable and exportable) |
+| `COUNCIL_CONCURRENCY` / `SUBAGENT_CONCURRENCY` | `4` / `8`                                    | Engine calls in flight per session                                        |
+| `VITE_API_URL`                                 | `http://localhost:8787`                      | API base URL, baked into the web bundle at build time                     |
+
+## Trying the three workflows
+
+With `pnpm dev` running (mock mode is enough; it is deterministic for a given seed):
+
+1. **Problem analysis.** On the start page choose **Problem Analysis**, press the **Architecture dilemma** sample, then **Convene**. Sub-agent orbs light up, each member speaks once from its own lane, and the round ends with a cited summary. Expected: every message carries scope tags from its speaker's lane only; anything outside it appears as "Outside my scope — deferring to …".
+2. **Open debate.** Choose **Open Debate** and the **Pricing debate** sample. After positions, members whose lanes intersect cross-examine each other (a "vs" marker in the transcript), and each challenge gets a defense. When the floor opens, press **Discuss 1-on-1** on a member's card and ask a question that touches another lane (for example about cost): that member raises a hand, which you can **Invite** or **Dismiss**.
+3. **Goal and execution plan.** Choose **Goal & Execution Plan** and the **Launch goal** sample. Members contribute steps in their own lanes, link them across lanes, and the **Execution plan** view shows lanes, dependencies and the critical path. Select a step for its acceptance criteria.
+
+Afterwards, open **Sessions** to replay any of the three at up to 16x, or download it as JSON, Markdown or HTML. Each workflow is also covered end to end by `pnpm e2e`.
 
 ## LLM providers
 
