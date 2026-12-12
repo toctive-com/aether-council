@@ -1,6 +1,5 @@
-import type { AssistantStatus } from '@aether/shared';
+import { DEMO_COMMANDS, DEMO_COMMAND_PLACEHOLDERS, type AssistantStatus } from '@aether/shared';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { DEMO_COMMANDS } from './suggestions';
 
 /**
  * Which brain answers. Demo mode (the rule interpreter) is a disclosure listing the commands
@@ -77,12 +76,12 @@ function DemoBadge() {
       </summary>
       <div className="absolute top-full left-0 z-10 mt-1 w-72 rounded-xl border border-line bg-panel-solid p-3 text-xs shadow-lg">
         <p id={listId} className="mb-2 text-muted">
-          No AI provider is configured, so the assistant understands these commands (X is a council,
-          Y a member, S a sub-agent, P a prompt). On a council page, “this council” works too.
+          No AI provider is configured, so the assistant understands these commands (
+          {DEMO_COMMAND_PLACEHOLDERS}). On a council page, “this council” works too.
         </p>
         <ul aria-labelledby={listId} className="flex flex-col gap-1 font-mono text-[11px] text-ink">
           {DEMO_COMMANDS.map((command) => (
-            <li key={command}>{command}</li>
+            <li key={command.intent}>{command.examples.join(' · ')}</li>
           ))}
         </ul>
       </div>

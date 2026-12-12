@@ -59,11 +59,12 @@ const legal = {
 async function run(replies: Reply[], text = 'Add a Legal member to My Council', options = {}) {
   const client = new ScriptedClient(replies);
   const world = new FakeWorld();
-  const brain = new LlmAssistantBrain(client, options);
+  const warnings: string[] = [];
+  const brain = new LlmAssistantBrain(client, options, { warn: (m) => warnings.push(m) });
   const turn = await brain.run(
     world.input(text, { route: '/councils/my-council', councilId: 'my-council' }),
   );
-  return { client, world, turn };
+  return { client, world, turn, warnings };
 }
 
 describe('LlmAssistantBrain', () => {
@@ -200,9 +201,13 @@ describe('LlmAssistantBrain', () => {
       outputTokens: 0,
     });
     const world = new FakeWorld();
-    const turn = await new LlmAssistantBrain(client, { turnTokenBudget: 1000 }).run(
-      world.input('hi'),
-    );
+    const warnings: string[] = [];
+    const turn = await new LlmAssistantBrain(
+      client,
+      { turnTokenBudget: 1000 },
+      { warn: (m) => warnings.push(m) },
+    ).run(world.input('hi'));
+    expect(warnings).toEqual([]);
     expect(client.requests).toHaveLength(2);
     expect(turn.trace.map((t) => t.tool)).toEqual(['list_councils', 'list_councils']);
     expect(turn.text).toBe(friendlyLlmError(new LlmError('BUDGET_EXCEEDED', ''), 'openrouter'));
@@ -218,6 +223,46 @@ describe('LlmAssistantBrain', () => {
     timeout.name = 'TimeoutError';
     const slow = await run([timeout]);
     expect(slow.turn.text).toMatch(/took too long/);
+  });
+
+  it('logs the underlying failure for the operator, without the prompt', async () => {
+    const failure = Object.assign(
+      new Error('503 Upstream overloaded for key sk-or-v1-secret1234'),
+      {
+        name: 'InternalServerError',
+        status: 503,
+      },
+    );
+    const { turn, warnings, client } = await run([failure]);
+    expect(turn.text).toMatch(/couldn't reach the language model/);
+    expect(warnings).toEqual([
+      'Assistant model call failed (openrouter/test/council): InternalServerError status 503: 503 Upstream overloaded for key [redacted]',
+    ]);
+    expect(warnings[0]).not.toContain(client.requests[0]!.system.slice(0, 40));
+  });
+
+  it('logs nothing when the turn is cancelled', async () => {
+    const client = new ScriptedClient([new Error('aborted')]);
+    const warnings: string[] = [];
+    const controller = new AbortController();
+    controller.abort();
+    await new LlmAssistantBrain(client, {}, { warn: (m) => warnings.push(m) }).run({
+      ...new FakeWorld().input('hi'),
+      signal: controller.signal,
+    });
+    expect(warnings).toEqual([]);
+  });
+
+  it("explains OpenRouter's 404 for unsupported parameters", async () => {
+    const noEndpoints = Object.assign(
+      new Error('404 No endpoints found that can handle the requested parameters.'),
+      { name: 'NotFoundError', status: 404 },
+    );
+    const { turn, warnings } = await run([noEndpoints]);
+    expect(turn.text).toMatch(/no endpoint for this model/);
+    expect(turn.text).toMatch(/temperature \(leave LLM_TEMPERATURE unset\)/);
+    expect(turn.text).toMatch(/structured JSON-schema outputs/);
+    expect(warnings[0]).toMatch(/NotFoundError status 404/);
   });
 
   it('clamps what it says', async () => {

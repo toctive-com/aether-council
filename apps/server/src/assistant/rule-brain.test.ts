@@ -1,5 +1,6 @@
 import {
   AssistantProposalSchema,
+  DEMO_COMMANDS,
   NewMemberInputSchema,
   buildMember,
   findPresetCouncil,
@@ -32,6 +33,19 @@ async function say(text: string, context: AssistantPageContext = { route: '/' })
 }
 
 describe('phrase set', () => {
+  it('covers exactly the intents of the shared demo command list, with its examples', () => {
+    expect(new Set(RULE_PHRASES.map((p) => p.intent))).toEqual(
+      new Set(DEMO_COMMANDS.map((c) => c.intent)),
+    );
+    expect(RULE_PHRASES).toHaveLength(DEMO_COMMANDS.length);
+    for (const phrase of RULE_PHRASES) {
+      expect(phrase.patterns.length, phrase.intent).toBeGreaterThan(0);
+      expect(phrase.examples).toEqual(
+        DEMO_COMMANDS.find((c) => c.intent === phrase.intent)?.examples,
+      );
+    }
+  });
+
   it('every documented example matches its own intent', () => {
     const concrete = (example: string) =>
       example

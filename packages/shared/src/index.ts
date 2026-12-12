@@ -26,3 +26,4 @@ export * from './assistant/defaults.js';
 export * from './assistant/edits.js';
 export * from './assistant/diff.js';
 export * from './assistant/protocol.js';
+export * from './assistant/demo-commands.js';

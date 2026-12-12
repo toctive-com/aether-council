@@ -1,25 +1,5 @@
 import type { AssistantBrainKind, AssistantPageContext } from '@aether/shared';
 
-/**
- * Commands the demo-mode interpreter understands (mirrors the server's `RULE_PHRASES`
- * examples). X is a council, Y a member, S a sub-agent, P a prompt.
- */
-export const DEMO_COMMANDS: readonly string[] = [
-  'help',
-  'list councils',
-  'list sessions',
-  "show council X · what's in X",
-  'create a council called X with members A, B and C',
-  'add a member Y to X with sub-agents A and B',
-  'add sub-agent S to Y in X',
-  'remove sub-agent S from Y in X',
-  'remove Y from X',
-  'rename X to Z',
-  'delete council X',
-  'start a debate with X about P',
-  'what is spotlight? · how do exports work?',
-];
-
 /** Conversation starters for the empty state, tuned to the brain and the current page. */
 export function suggestionsFor(
   brain: AssistantBrainKind | null,

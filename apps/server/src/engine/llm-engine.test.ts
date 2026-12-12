@@ -120,12 +120,12 @@ function fakeModel(overrides: ((request: LlmRequest, call: number) => unknown)[]
   return { client, requests };
 }
 
-async function run(mode: SessionMode, llm: LlmClient) {
+async function run(mode: SessionMode, llm: LlmClient, warnings: string[] = []) {
   const session = new CouncilSession({
     council,
     mode,
     prompt: PROMPT,
-    engine: new LlmCouncilEngine(llm),
+    engine: new LlmCouncilEngine(llm, { warn: (m) => warnings.push(m) }),
     sessionId: 's',
     seed: 1,
     clock: createInstantClock(),
@@ -231,6 +231,37 @@ describe('LlmCouncilEngine', () => {
       }),
     ]);
     expect(session.status).toBe('awaiting_user');
+  });
+
+  it('logs a failed call with provider, model and status, and hints at unsupported parameters', async () => {
+    const { client } = fakeModel([
+      (r) => {
+        if (
+          r.system.startsWith('You are Economics & Unit Cost') &&
+          r.schema.name === 'council_turn'
+        )
+          throw Object.assign(
+            new Error('404 No endpoints found that can handle the requested parameters.'),
+            { name: 'NotFoundError', status: 404 },
+          );
+        return undefined;
+      },
+    ]);
+    const warnings: string[] = [];
+    const session = await run('problem', client, warnings);
+    expect(warnings).toEqual([
+      'Council council_turn call failed (openrouter/vendor/big): NotFoundError status 404: 404 No endpoints found that can handle the requested parameters.',
+    ]);
+    const [error] = ofType(session.events(), 'session:error').map((e) => e.payload.message);
+    expect(error).toContain('Economics & Unit Cost could not respond: 404 No endpoints found');
+    expect(error).toContain('leave LLM_TEMPERATURE unset');
+  });
+
+  it('does not log the session budget running out', async () => {
+    const { client } = fakeModel();
+    const warnings: string[] = [];
+    await run('problem', new BudgetedLlmClient(client, 2_000), warnings);
+    expect(warnings).toEqual([]);
   });
 
   it('lets tier-2 review drop and reword raised hands, never add them', async () => {

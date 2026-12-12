@@ -56,21 +56,12 @@ function AssistantPage() {
   return (
     <>
       <AppHeader right={<ServerStatus />} />
+      {/* The conversation comes first in the DOM so the page's h1 precedes every h2; grid
+          placement (and `order` on phones) still shows the conversation list on the left/top. */}
       <main className="mx-auto grid w-full max-w-[100rem] flex-1 gap-3 p-3 sm:p-4 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,30rem)]">
-        <aside className="panel flex max-h-64 min-h-0 flex-col p-3 lg:max-h-[calc(100dvh-6.5rem)]">
-          <ConversationList
-            conversations={conversations}
-            activeId={conversationId}
-            canStartNew={!sending && (conversationId !== null || pending !== null)}
-            onSelect={(id) => void selectConversation(id)}
-            onNew={newConversation}
-            onDelete={deleteConversation}
-          />
-        </aside>
-
         <section
           aria-labelledby="assistant-heading"
-          className="panel flex h-[75dvh] min-h-[28rem] flex-col overflow-hidden lg:h-[calc(100dvh-6.5rem)]"
+          className="panel flex h-[75dvh] min-h-[28rem] flex-col overflow-hidden lg:col-start-2 lg:row-start-1 lg:h-[calc(100dvh-6.5rem)]"
         >
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
             <AssistantIcon className="size-5 text-accent" />
@@ -88,6 +79,17 @@ function AssistantPage() {
           </div>
           <ConversationView previewProposalId={preview?.id ?? null} onPreview={setPreview} />
         </section>
+
+        <aside className="panel order-first flex max-h-64 min-h-0 flex-col p-3 lg:order-none lg:col-start-1 lg:row-start-1 lg:max-h-[calc(100dvh-6.5rem)]">
+          <ConversationList
+            conversations={conversations}
+            activeId={conversationId}
+            canStartNew={!sending && (conversationId !== null || pending !== null)}
+            onSelect={(id) => void selectConversation(id)}
+            onNew={newConversation}
+            onDelete={deleteConversation}
+          />
+        </aside>
 
         <aside
           aria-labelledby="assistant-preview-heading"

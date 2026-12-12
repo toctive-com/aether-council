@@ -8,7 +8,7 @@ import {
   type CouncilConfig,
 } from '../schema/council.js';
 import { deepFreeze } from '../testing/index.js';
-import { buildCouncil } from './defaults.js';
+import { buildCouncil, defaultCouncilDescription } from './defaults.js';
 import {
   COUNCIL_EDIT_OPS,
   CouncilEditSchema,
@@ -659,5 +659,84 @@ describe('deferrals and watches', () => {
     );
     expect(issues.map((i) => i.path)).toEqual(['edits.0.tags.0', 'edits.0.tags.1']);
     expect(issues[0]?.message).toContain('cannot watch its own lane "Pricing"');
+  });
+});
+
+describe('generated descriptions', () => {
+  const NOTE = 'The generated description now matches the new name and members';
+
+  function trio(description?: string): CouncilConfig {
+    const built = buildCouncil({
+      name: 'Legal Desk',
+      ...(description === undefined ? {} : { description }),
+      members: [minimalMember('Contracts'), minimalMember('Privacy'), minimalMember('Litigation')],
+    });
+    if (!built.ok) throw new Error(JSON.stringify(built.issues));
+    return deepFreeze(built.council);
+  }
+
+  it('starts from the roster-based default', () => {
+    expect(trio().description).toBe(
+      defaultCouncilDescription('Legal Desk', [
+        { name: 'Contracts' },
+        { name: 'Privacy' },
+        { name: 'Litigation' },
+      ]),
+    );
+    expect(trio().description).toBe(
+      'Legal Desk: a council of 3 members — Contracts, Privacy, Litigation.',
+    );
+  });
+
+  it.each<[string, CouncilEdit[], string]>([
+    [
+      'add_member',
+      [{ op: 'add_member', member: minimalMember('Compliance') }],
+      'Legal Desk: a council of 4 members — Contracts, Privacy, Litigation, Compliance.',
+    ],
+    [
+      'remove_member',
+      [{ op: 'remove_member', memberId: 'Privacy' }],
+      'Legal Desk: a council of 2 members — Contracts, Litigation.',
+    ],
+    [
+      'update_member (name)',
+      [{ op: 'update_member', memberId: 'privacy', changes: { name: 'Data Protection' } }],
+      'Legal Desk: a council of 3 members — Contracts, Data Protection, Litigation.',
+    ],
+    [
+      'rename_council',
+      [{ op: 'rename_council', name: 'Counsel' }],
+      'Counsel: a council of 3 members — Contracts, Privacy, Litigation.',
+    ],
+  ])('regenerates it after %s and notes it', (_, edits, expected) => {
+    const result = applied(trio(), edits);
+    expect(result.council.description).toBe(expected);
+    expect(result.notes).toContain(NOTE);
+  });
+
+  it('leaves it alone, without a note, when names and roster are unchanged', () => {
+    const result = applied(trio(), [
+      { op: 'update_member', memberId: 'privacy', changes: { roleTitle: 'DPO' } },
+      { op: 'add_lane', memberId: 'privacy', lane: { label: 'Cookies' } },
+    ]);
+    expect(result.council.description).toBe(trio().description);
+    expect(result.notes).not.toContain(NOTE);
+  });
+
+  it('never touches a description someone wrote', () => {
+    const council = trio('Our in-house legal review desk.');
+    const result = applied(council, [{ op: 'add_member', member: minimalMember('Compliance') }]);
+    expect(result.council.description).toBe('Our in-house legal review desk.');
+    expect(result.notes).not.toContain(NOTE);
+  });
+
+  it('keeps a description set by the same edits', () => {
+    const result = applied(trio(), [
+      { op: 'add_member', member: minimalMember('Compliance') },
+      { op: 'set_description', description: 'Now with compliance.' },
+    ]);
+    expect(result.council.description).toBe('Now with compliance.');
+    expect(result.notes).not.toContain(NOTE);
   });
 });

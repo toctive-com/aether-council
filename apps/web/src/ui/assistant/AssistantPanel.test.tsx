@@ -1,3 +1,4 @@
+import { DEMO_COMMANDS } from '@aether/shared';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,6 +94,13 @@ describe('assistant panel', () => {
     expect(
       within(panel).getByText('create a council called X with members A, B and C'),
     ).toBeTruthy();
+    // The list is the shared, canonical one the server's interpreter is tested against.
+    const items = within(panel)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    for (const command of DEMO_COMMANDS) {
+      expect(items).toContain(command.examples.join(' · '));
+    }
     // Escape closes the popover first, then the panel.
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeNull();

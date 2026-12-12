@@ -87,7 +87,7 @@ All settings come from environment variables, read from `.env` at the repo root 
 | `LLM_PROVIDER`                                 | `mock`                                       | `mock`, `openrouter`, `openai`, `anthropic` or `gemini` (see below)       |
 | `COUNCIL_MODEL` / `SUBAGENT_MODEL`             | provider-specific                            | Models for council members and for sub-agents                             |
 | `SESSION_TOKEN_BUDGET`                         | `auto`                                       | Fresh-token cap per session                                               |
-| `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, `0`                                     | Cache-only replay; sampling temperature                                   |
+| `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, not sent                                | Cache-only replay; sampling temperature (many current models reject one)  |
 | `SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`     | `8787`, `127.0.0.1`, `http://localhost:3000` | API address and the one browser origin allowed by CORS                    |
 | `TIMING_SCALE`                                 | `1`                                          | Multiplies every pacing delay; `0` is instant (tests use `0.05`)          |
 | `SESSION_IDLE_TIMEOUT_MINUTES`                 | `120`                                        | Idle live sessions are closed (still viewable, replayable and exportable) |

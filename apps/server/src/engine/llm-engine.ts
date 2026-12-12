@@ -1,8 +1,14 @@
 import type { AgentId, CouncilAgent, EventPayload, SubAgentId } from '@aether/shared';
+import { Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import type { AgentDraft } from '../agents/scope-guardrail.js';
 import { prompts } from '../agents/prompt-builder.js';
 import { LlmError, type LlmClient, type ModelTier } from './llm/types.js';
+import {
+  UNSUPPORTED_PARAMETERS_HINT,
+  describeLlmFailure,
+  isUnsupportedParametersError,
+} from './llm/errors.js';
 import { parseStructured } from './llm/json.js';
 import { OUTPUTS, type OutputSpec } from './llm/output-schemas.js';
 import type {
@@ -42,7 +48,10 @@ export class LlmCouncilEngine implements CouncilEngine {
   readonly repairAttempts = 1;
   readonly models: { councilModel: string; subAgentModel: string };
 
-  constructor(private readonly llm: LlmClient) {
+  constructor(
+    private readonly llm: LlmClient,
+    private readonly logger: { warn(message: string): void } = new Logger('LlmEngine'),
+  ) {
     this.kind = llm.provider;
     this.models = { councilModel: llm.models.council, subAgentModel: llm.models.subAgent };
   }
@@ -219,6 +228,44 @@ export class LlmCouncilEngine implements CouncilEngine {
   /* ------------------------------------------------------------------ */
 
   private async ask<S extends z.ZodType>(
+    tier: ModelTier,
+    prompt: { system: string; user: string },
+    output: OutputSpec<S>,
+    session: EngineSession,
+    options?: CallOptions,
+  ): Promise<z.infer<S>> {
+    try {
+      return await this.askOnce(tier, prompt, output, session, options);
+    } catch (error) {
+      throw this.reportFailure(error, tier, output.name, options);
+    }
+  }
+
+  /**
+   * Logs a failed call for the operator (the session only shows a short message) and adds a
+   * hint to errors whose raw text would not tell the user what to change. Cancellations and
+   * the session budget running out are expected, so they are not logged.
+   */
+  private reportFailure(
+    error: unknown,
+    tier: ModelTier,
+    output: string,
+    options: CallOptions | undefined,
+  ): unknown {
+    if (options?.signal?.aborted) return error;
+    if (error instanceof LlmError && error.code === 'BUDGET_EXCEEDED') return error;
+    const model = tier === 'council' ? this.models.councilModel : this.models.subAgentModel;
+    this.logger.warn(
+      describeLlmFailure(`Council ${output} call`, { provider: this.kind, model }, error),
+    );
+    if (isUnsupportedParametersError(error)) {
+      const message = error instanceof Error ? error.message : String(error);
+      return new Error(`${message} ${UNSUPPORTED_PARAMETERS_HINT}`, { cause: error });
+    }
+    return error;
+  }
+
+  private async askOnce<S extends z.ZodType>(
     tier: ModelTier,
     prompt: { system: string; user: string },
     output: OutputSpec<S>,

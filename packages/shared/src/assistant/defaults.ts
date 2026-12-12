@@ -536,8 +536,15 @@ export function buildMember(input: NewMemberInput, council: CouncilConfig): Buil
   return issues.length > 0 ? { ok: false, issues } : { ok: true, member: built.value };
 }
 
-/** "Launch Review: Legal, Finance and Ops." — bounded to the description limit. */
-function defaultDescription(name: string, members: readonly NewMemberInput[]): string {
+/**
+ * "Launch Review: a council of 3 members — Legal, Finance and Ops." — bounded to the
+ * description limit. A council whose description still equals this text for its current
+ * name and roster gets it regenerated when edits change either (see `applyCouncilEdits`).
+ */
+export function defaultCouncilDescription(
+  name: string,
+  members: readonly { readonly name: string }[],
+): string {
   const roster = listForHumans(
     members.map((m) => m.name.trim()),
     8,
@@ -599,7 +606,7 @@ export function buildCouncil(input: NewCouncilInput): BuildCouncilResult {
     schemaVersion: COUNCIL_SCHEMA_VERSION,
     id: input.id ?? slugId(input.name, new Set(), 'council'),
     name: input.name.trim(),
-    description: input.description?.trim() ?? defaultDescription(input.name, input.members),
+    description: input.description?.trim() ?? defaultCouncilDescription(input.name, agents),
     agents,
   });
 }

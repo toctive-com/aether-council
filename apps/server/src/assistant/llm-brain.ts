@@ -4,7 +4,13 @@ import {
   type AssistantStep,
   type AssistantToolTrace,
 } from '@aether/shared';
+import { Logger } from '@nestjs/common';
 import { BudgetedLlmClient } from '../engine/llm/budget.js';
+import {
+  UNSUPPORTED_PARAMETERS_HINT,
+  describeLlmFailure,
+  isUnsupportedParametersError,
+} from '../engine/llm/errors.js';
 import { parseStructured } from '../engine/llm/json.js';
 import { LlmError, type LlmClient } from '../engine/llm/types.js';
 import {
@@ -36,6 +42,11 @@ export interface LlmAssistantBrainOptions {
   callTimeoutMs?: number;
   /** Longest reply shown to the user. */
   maxSayChars?: number;
+}
+
+/** Where failed model calls are reported (a Nest `Logger` by default). */
+export interface AssistantBrainLogger {
+  warn(message: string): void;
 }
 
 export const LLM_BRAIN_DEFAULTS: Required<LlmAssistantBrainOptions> = {
@@ -78,6 +89,9 @@ export function friendlyLlmError(error: unknown, provider: string): string {
   if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
     return 'The model took too long to answer, so I stopped waiting. Please try again.';
   }
+  if (isUnsupportedParametersError(error)) {
+    return `The provider (${provider}) found no endpoint for this model that accepts the request. ${UNSUPPORTED_PARAMETERS_HINT}`;
+  }
   return `I couldn't reach the language model (${provider}). Please try again in a moment.`;
 }
 
@@ -101,6 +115,7 @@ export class LlmAssistantBrain implements AssistantBrain {
   constructor(
     private readonly client: LlmClient,
     options: LlmAssistantBrainOptions = {},
+    private readonly logger: AssistantBrainLogger = new Logger('AssistantLlm'),
   ) {
     this.provider = client.provider;
     this.model = client.models.council;
@@ -157,6 +172,13 @@ export class LlmAssistantBrain implements AssistantBrain {
         `I couldn't finish this within ${maxSteps} steps, so I stopped.${last ? ` Where I got to: ${last}` : ''} Try asking for one thing at a time.`,
       );
     } catch (error) {
+      // The user reads a friendly sentence; the operator needs the real cause. The summary
+      // names the provider, model, error class, HTTP status and a redacted message, never
+      // the prompt. Cancellations and the turn budget running out are expected outcomes.
+      const budget = error instanceof LlmError && error.code === 'BUDGET_EXCEEDED';
+      if (!input.signal?.aborted && !budget) {
+        this.logger.warn(describeLlmFailure('Assistant model call', this, error));
+      }
       return done(friendlyLlmError(error, this.provider));
     }
   }

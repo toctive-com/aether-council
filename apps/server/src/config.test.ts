@@ -20,7 +20,7 @@ describe('loadServerConfig', () => {
       subAgentModel: null,
       replay: false,
       sessionTokenBudget: 'auto',
-      temperature: 0,
+      temperature: null,
     });
   });
 
@@ -70,6 +70,16 @@ describe('loadServerConfig', () => {
         appName: 'AetherCouncil',
       },
     });
+  });
+
+  it.each([
+    ['0', 0],
+    ['0.7', 0.7],
+    ['2', 2],
+    ['', null],
+    ['  ', null],
+  ])('reads LLM_TEMPERATURE=%j as %j', (raw, expected) => {
+    expect(loadServerConfig({ LLM_TEMPERATURE: raw }).llm.temperature).toBe(expected);
   });
 
   it('defaults Anthropic models and lets the SDK resolve credentials', () => {

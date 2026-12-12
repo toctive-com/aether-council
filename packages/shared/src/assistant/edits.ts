@@ -16,6 +16,7 @@ import {
 import {
   buildMember,
   buildSubAgent,
+  defaultCouncilDescription,
   defaultSignals,
   laneTag,
   normalizeSignals,
@@ -446,6 +447,26 @@ export function applyCouncilEdits(
       };
     }
   }
+  refreshGeneratedDescription(council, ctx, edits);
   const parsed = parseCouncilConfig(ctx.council);
   return parsed.ok ? { ok: true, council: parsed.council, notes: ctx.notes } : parsed;
+}
+
+/**
+ * A description that is still the generated one ("X: a council of 3 members — A, B and C.")
+ * would go stale when members are added, removed or renamed, or the council is renamed. It is
+ * regenerated (and noted) when it matched the generated text before the edits. A description
+ * someone wrote, or one set by these same edits, is never touched.
+ */
+function refreshGeneratedDescription(
+  before: CouncilConfig,
+  ctx: EditContext,
+  edits: readonly CouncilEdit[],
+): void {
+  if (edits.some((e) => e.op === 'set_description')) return;
+  if (before.description !== defaultCouncilDescription(before.name, before.agents)) return;
+  const fresh = defaultCouncilDescription(ctx.council.name, ctx.council.agents);
+  if (fresh === ctx.council.description) return;
+  ctx.council.description = fresh;
+  ctx.notes.push('The generated description now matches the new name and members');
 }

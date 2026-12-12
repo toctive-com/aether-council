@@ -90,13 +90,16 @@ const EnvSchema = z
         }
         return value;
       }),
-    /** Empty = let the provider decide (some reasoning models reject a temperature). */
+    /**
+     * Unset or empty = not sent, so the provider uses its default. Several current models
+     * (recent Claude and reasoning models) reject a temperature, and OpenRouter's
+     * `require_parameters` routing then finds no endpoint at all.
+     */
     LLM_TEMPERATURE: z
       .string()
       .optional()
       .transform((raw, ctx) => {
-        if (raw === undefined) return 0;
-        if (raw.trim() === '') return null;
+        if (raw === undefined || raw.trim() === '') return null;
         const value = Number(raw);
         if (!Number.isFinite(value) || value < 0 || value > 2) {
           ctx.addIssue({
@@ -161,6 +164,7 @@ export interface LlmConfig {
   /** Fresh (uncached) input + output tokens one session may spend. */
   /** Fresh tokens per session: a fixed number, or `auto` to scale with council size. */
   sessionTokenBudget: number | 'auto';
+  /** Sampling temperature; null = not sent (the provider's default). */
   temperature: number | null;
   openrouter: { apiKey: string | null; baseUrl: string; appName: string };
   openai: { apiKey: string | null; baseUrl: string | null };

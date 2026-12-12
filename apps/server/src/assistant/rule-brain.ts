@@ -1,10 +1,14 @@
 import {
+  DEMO_COMMAND_PLACEHOLDERS,
+  DEMO_COMMANDS,
   MIN_AGENTS,
   MIN_SUB_AGENTS,
+  demoExamples,
   listForHumans,
   normalizeName,
   type AssistantTool,
   type AssistantToolTrace,
+  type DemoIntent,
   type NewMemberInput,
   type NewSubAgentInput,
   type SessionMode,
@@ -30,40 +34,28 @@ import { toTrace, type ToolOutcome } from './tools.js';
 
 /* ------------------------------------------------------------- phrase set */
 
-export type RuleIntent =
-  | 'help'
-  | 'list_councils'
-  | 'list_sessions'
-  | 'show_council'
-  | 'create_council'
-  | 'add_sub_agent'
-  | 'add_member'
-  | 'remove_sub_agent'
-  | 'remove_member'
-  | 'rename_council'
-  | 'delete_council'
-  | 'start_session'
-  | 'explain';
+/** The intents of the shared, canonical demo command list (`DEMO_COMMANDS`). */
+export type RuleIntent = DemoIntent;
 
 export interface RulePhrase {
   readonly intent: RuleIntent;
   /** Tried in order against the normalised message; the first match wins. */
   readonly patterns: readonly RegExp[];
-  /** Canonical forms, for help replies and docs. `X` = council, `Y` = member, `S` = sub-agent. */
+  /** Canonical forms from the shared `DEMO_COMMANDS`, for help replies, the web and docs. */
   readonly examples: readonly string[];
 }
 
 const SUB = 'sub-?agents?';
 
 /**
- * Every command the rule brain understands, in matching order. Exported so docs and the
- * web UI can list them; tests cover every example.
+ * Every command the rule brain understands, in matching order. The examples come from the
+ * shared `DEMO_COMMANDS` (what the web and docs list); tests check that every intent there
+ * has patterns here and that every example matches its own intent.
  */
-export const RULE_PHRASES: readonly RulePhrase[] = [
+const RULE_PATTERNS: readonly { intent: RuleIntent; patterns: readonly RegExp[] }[] = [
   {
     intent: 'help',
     patterns: [/^(?:help|commands|\?|what can you do|what can i (?:say|ask|do))$/i],
-    examples: ['help'],
   },
   {
     intent: 'list_councils',
@@ -71,7 +63,6 @@ export const RULE_PHRASES: readonly RulePhrase[] = [
       /^(?:please )?(?:list|show)(?: me)?(?: all| my| the)? councils$/i,
       /^(?:what|which) councils (?:are there|do i have|exist)$/i,
     ],
-    examples: ['list councils', 'show councils'],
   },
   {
     intent: 'list_sessions',
@@ -79,7 +70,6 @@ export const RULE_PHRASES: readonly RulePhrase[] = [
       /^(?:please )?(?:list|show)(?: me)?(?: all| my| the)?(?: recent)? sessions$/i,
       /^recent sessions$/i,
     ],
-    examples: ['list sessions', 'recent sessions'],
   },
   {
     intent: 'show_council',
@@ -88,7 +78,6 @@ export const RULE_PHRASES: readonly RulePhrase[] = [
       /^who(?:'s| is) (?:in|on) (.+)$/i,
       /^(?:show|describe|open|get)(?: me)?(?: the)?(?: council)? (.+)$/i,
     ],
-    examples: ['show council X', "what's in X"],
   },
   {
     intent: 'create_council',
@@ -96,7 +85,6 @@ export const RULE_PHRASES: readonly RulePhrase[] = [
       /^(?:please )?(?:create|make|build|set up)(?: me)?(?: a| an)?(?: new)? council(?: called| named)? (.+?)(?: with(?: the)?(?: members?)? (.+))?$/i,
       /^new council(?: called| named)? (.+?)(?: with(?: the)?(?: members?)? (.+))?$/i,
     ],
-    examples: ['create a council called X with members A, B and C'],
   },
   {
     intent: 'add_sub_agent',
@@ -106,7 +94,6 @@ export const RULE_PHRASES: readonly RulePhrase[] = [
         'i',
       ),
     ],
-    examples: ['add sub-agent S to Y in X'],
   },
   {
     intent: 'add_member',
@@ -116,29 +103,24 @@ export const RULE_PHRASES: readonly RulePhrase[] = [
         'i',
       ),
     ],
-    examples: ['add a member Y to X with sub-agents A and B', 'add member Y to X'],
   },
   {
     intent: 'remove_sub_agent',
     patterns: [
       new RegExp(`^(?:remove|delete) (?:the )?${SUB} (.+?) from (.+?)(?: in (.+?))?$`, 'i'),
     ],
-    examples: ['remove sub-agent S from Y in X'],
   },
   {
     intent: 'remove_member',
     patterns: [/^remove (?:the )?(?:member )?(.+?) from (.+)$/i, /^remove (?:the )?member (.+)$/i],
-    examples: ['remove Y from X'],
   },
   {
     intent: 'rename_council',
     patterns: [/^rename (?:the )?(?:council )?(.+?) to (.+)$/i],
-    examples: ['rename X to Z'],
   },
   {
     intent: 'delete_council',
     patterns: [/^delete (?:the )?(?:council )?(.+)$/i],
-    examples: ['delete council X'],
   },
   {
     intent: 'start_session',
@@ -146,20 +128,19 @@ export const RULE_PHRASES: readonly RulePhrase[] = [
       /^(?:please )?(?:start|run|convene|begin|hold)(?: a| an)? (problem|debate|goal)(?: analysis| plan)?(?: session)? (?:with|using|on) (.+?) (?:about|on|for) (.+)$/i,
       /^(debate|analy[sz]e|plan) (.+) with (.+?)$/i,
     ],
-    examples: [
-      'start a debate with X about P',
-      'start a problem session with X about P',
-      'debate P with X',
-    ],
   },
   {
     intent: 'explain',
     patterns: [
       /^(?:what(?:'s| is| are| does)|how (?:do|does|can|should|is)|why (?:do|does|did|is|are|can't|cant)|explain|tell me about) .+$/i,
     ],
-    examples: ['what is spotlight?', 'how do exports work?', 'explain deferrals'],
   },
 ];
+
+export const RULE_PHRASES: readonly RulePhrase[] = RULE_PATTERNS.map((rule) => ({
+  ...rule,
+  examples: demoExamples(rule.intent),
+}));
 
 /** "a debate", "analyse" → session mode. */
 const MODE_WORDS: Record<string, SessionMode> = {
@@ -307,11 +288,11 @@ export function findCouncil(ref: string | undefined, input: AssistantBrainInput)
 /* ---------------------------------------------------------------- replies */
 
 const examplesList = () =>
-  RULE_PHRASES.flatMap((phrase) => phrase.examples)
+  DEMO_COMMANDS.flatMap((command) => command.examples)
     .map((example) => `• ${example}`)
     .join('\n');
 
-export const HELP_TEXT = `I'm running in demo mode, so I understand plain commands like these (X is a council, Y a member, S a sub-agent, P a prompt):\n${examplesList()}\nWherever a council is named, “this council” works on its page. Every change is a proposal you confirm first.`;
+export const HELP_TEXT = `I'm running in demo mode, so I understand plain commands like these (${DEMO_COMMAND_PLACEHOLDERS}):\n${examplesList()}\nWherever a council is named, “this council” works on its page. Every change is a proposal you confirm first.`;
 
 const notUnderstood = (text: string) =>
   `Sorry, I didn't understand “${clip(text, 120)}”. In demo mode I only understand a fixed set of commands:\n${examplesList()}`;
