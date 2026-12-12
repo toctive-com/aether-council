@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: aether-postgres
+    environment:
+      POSTGRES_USER: aether
+      POSTGRES_PASSWORD: aether
+      POSTGRES_DB: aether
+    ports:
+      - '127.0.0.1:${AETHER_PG_PORT:-5442}:5432'
+    volumes:
+      - aether-pgdata:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U aether -d aether && psql -U aether -d aether_test -c "select 1" >/dev/null',
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  aether-pgdata:

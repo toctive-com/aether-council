@@ -1,0 +1,40 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const WEB_PORT = 3100;
+const API_PORT = 8797;
+const isCI = Boolean(process.env.CI);
+
+// E2E builds and runs production bundles on dedicated ports so it never collides with `pnpm dev`.
+// The web bundle bakes VITE_API_URL at build time, so the web server command rebuilds with the E2E API port.
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: true,
+  forbidOnly: isCI,
+  retries: isCI ? 2 : 0,
+  reporter: isCI ? 'github' : 'list',
+  use: {
+    baseURL: `http://localhost:${WEB_PORT}`,
+    trace: 'retain-on-failure',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: [
+    {
+      name: 'server',
+      command:
+        'pnpm --filter @aether/shared build && pnpm --filter @aether/server build && pnpm --filter @aether/server start',
+      url: `http://localhost:${API_PORT}/api/health`,
+      env: { SERVER_PORT: String(API_PORT), WEB_ORIGIN: `http://localhost:${WEB_PORT}` },
+      reuseExistingServer: false,
+      cwd: '..',
+    },
+    {
+      name: 'web',
+      command: `pnpm --filter @aether/web build && pnpm --filter @aether/web exec vite preview --port ${WEB_PORT} --strictPort`,
+      url: `http://localhost:${WEB_PORT}`,
+      env: { VITE_API_URL: `http://localhost:${API_PORT}` },
+      reuseExistingServer: false,
+      cwd: '..',
+      timeout: 120_000,
+    },
+  ],
+});
