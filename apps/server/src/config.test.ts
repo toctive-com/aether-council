@@ -12,6 +12,7 @@ describe('loadServerConfig', () => {
       autoMigrate: true,
       timingScale: 1,
       sessionIdleTimeoutMs: 120 * 60_000,
+      concurrency: { council: 4, subAgents: 8 },
     });
     expect(cfg.llm).toMatchObject({
       provider: 'mock',
@@ -32,6 +33,8 @@ describe('loadServerConfig', () => {
       AUTO_MIGRATE: 'false',
       TIMING_SCALE: '0',
       SESSION_IDLE_TIMEOUT_MINUTES: '5',
+      COUNCIL_CONCURRENCY: '6',
+      SUBAGENT_CONCURRENCY: '16',
     });
     expect(cfg).toMatchObject({
       port: 9000,
@@ -40,6 +43,7 @@ describe('loadServerConfig', () => {
       autoMigrate: false,
       timingScale: 0,
       sessionIdleTimeoutMs: 300_000,
+      concurrency: { council: 6, subAgents: 16 },
     });
   });
 

@@ -24,6 +24,7 @@
 | D14 | Avatars                   | **Procedural** sculpted totems built from primitives and physical materials, one silhouette per domain                                                                                                                                                                                                  | No asset licensing, tiny bundle, every agent stays distinct even with a custom council.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | D15 | TTS (optional)            | Browser **Web Speech API** with a per-agent voice profile (rate, pitch, voice hint), off by default                                                                                                                                                                                                     | Free, offline, and easy to mock.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | D16 | Auth                      | **None (local single-user)**; API keys live only on the server                                                                                                                                                                                                                                          | Matches the use case. Noted as a deployment gap in docs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| D17 | Council size              | **Up to 64 agents per council** (Rev 5, requested 2026-12-12: "tens of agents at the same time"). Turns are **drafted in parallel and spoken one at a time**.                                                                                                                                           | The hall seats large councils in a tiered amphitheater. Independent turns (positions, plan contributions) start drafting together, bounded by `COUNCIL_CONCURRENCY` (default 4); sub-agents run under `SUBAGENT_CONCURRENCY` (default 8). Presentation stays strictly in council order, so the transcript, the 3D spotlight and the event log read as one speaker at a time, while a round takes roughly N / concurrency LLM round-trips instead of N.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ---
 
@@ -60,15 +61,18 @@ aether-council/
 ├─ apps/web/src/                (TanStack Start, frontend only)
 │  ├─ routes/          __root.tsx, index.tsx (hall + new session), sessions.$sessionId.tsx,
 │  │                   councils.index.tsx, councils.$councilId.tsx
-│  ├─ scene3d/         Hall.tsx, Amphitheater.tsx, Dais.tsx, TopicCore.tsx, Podium.tsx, AgentTotem.tsx,
-│  │                   SubAgentOrbs.tsx, PacketArcs.tsx, SpeakerSpotlight.tsx, Nameplate.tsx,
-│  │                   StatusRing.tsx, CameraRig.tsx, layout.ts, quality.ts
-│  ├─ ui/              CommandBar, PromptComposer, TranscriptDrawer, SpotlightPanel, PlanView,
-│  │                   CouncilEditor/, ExportMenu, HandRaiseBadge
-│  ├─ state/           store.ts (zustand wrapping shared reducer), commands.ts
-│  ├─ net/             sse-client.ts (reconnect + Last-Event-ID), api.ts
-│  └─ fallback/        webgl-detect.ts, Hall2D.tsx (SVG ring with the same interactions), SceneErrorBoundary.tsx
-├─ e2e/                Playwright specs (mock mode, seeded, instant speed)
+│  ├─ scene3d/         layout.ts (seat + sub-agent orbit layout shared by 2D and 3D); Phase 8–9 add Hall.tsx,
+│  │                   Amphitheater, Dais, TopicCore, Podium, AgentTotem, SubAgentOrbs, PacketArcs,
+│  │                   SpeakerSpotlight, Nameplate, StatusRing, CameraRig, quality.ts
+│  ├─ ui/              header/ (AppHeader, ModeSwitcher, PacingControls, Badges, ServerStatus),
+│  │                   compose/ (PromptComposer, sample prompts), council/ (CouncilPicker, AgentCard),
+│  │                   hall/ (Hall2D: SVG hall, also the WebGL fallback; hall-state), transcript/
+│  │                   (TranscriptDrawer, TranscriptEntry), labels.ts, ErrorPanel; Phase 10–12 add
+│  │                   SpotlightPanel, PlanView, CouncilEditor/, ExportMenu
+│  ├─ state/           session-store.ts (zustand over the shared reducer), use-session-connection.ts
+│  └─ net/             api.ts (typed client, ApiRequestError), session-stream.ts (EventSource, validated,
+│                      rAF-batched; resync on sequence gaps)
+├─ e2e/                Playwright specs against production builds (mock engine, TIMING_SCALE=0.05)
 └─ docs/               PLAN.md, ARCHITECTURE.md, EVENT_PROTOCOL.md, COUNCIL_CONFIG.md
 ```
 
@@ -79,7 +83,7 @@ aether-council/
 ### 2.1 Council config schema (abridged)
 
 ```ts
-CouncilConfig  { schemaVersion: 1, id, name, description, agents: CouncilAgent[] /* 2..12 */ }
+CouncilConfig  { schemaVersion: 1, id, name, description, agents: CouncilAgent[] /* 2..64 */ }
 CouncilAgent   { id, name, roleTitle, color, avatar: { shape }, voice?: VoiceProfile,
                  scope: { in: ScopeItem[], out: OutOfScopeRule[] },
                  watches: ScopeTag[],          // other agents' tags whose claims affect MY domain
@@ -219,7 +223,8 @@ round:   dispatch → subagents → round ─┬─(debate)→ cross_exam ─┐
 Commands in the wrong status throw `SessionCommandError` (`INVALID_STATE`, `UNKNOWN_AGENT`, `NO_PENDING_PING`, `EMPTY_MESSAGE`); Phase 5 maps these to HTTP 409/404/422.
 
 - **Turns.** Each speaking turn: beat → engine draft → guardrail (with `engine.repairAttempts` retries carrying `formatViolationsForRepair` feedback) → `speaking_start` → audit `scope_violation`s → word-by-word `agent:token`s of exactly the validated text, including canonical deferral lines → `agent:message` → `agent:deferral`s → `speaking_end`.
-- **Sub-agents** run in parallel (bounded, default 4), but their reports are presented through a serial queue, one beat each, so pause/step stay predictable. Engine calls wait while paused (no spend). A failed sub-agent is reported honestly ("No report: …") and is never citable.
+- **Sub-agents** run in parallel (bounded by `SUBAGENT_CONCURRENCY`, default 8), but their reports are presented through a serial queue, one beat each, so pause/step stay predictable.
+- **Parallel drafting.** Positions and plan contributions use `speakInOrder`. Every agent's draft, including the guardrail and any repair retry, starts immediately under a limiter (`COUNCIL_CONCURRENCY`, default 4). Turns are then presented one beat at a time in council order. Drafting emits no events, so the event log is identical to drafting one by one. Drafts still wait while the session is paused, apart from those already in flight. Turns that depend on earlier ones (challenges, defenses, replies) stay sequential. Engine calls wait while paused (no spend). A failed sub-agent is reported honestly ("No report: …") and is never citable.
 - **Cross-examination** picks only from `challengeCandidates`, one per position message and at most one per challenger, up to 3; every challenge gets a defense from the target.
 - **Goal plans**: plan contributions are speaking turns (each step is a claim, so foreign-lane steps become deferrals), then each agent links from its own steps only, then `buildExecutionPlan` stitches.
 - **Failures.** An engine failure in one turn emits a recoverable `session:error` and the round continues; an unexpected orchestrator failure emits a fatal one and closes the session.
@@ -229,7 +234,7 @@ Commands in the wrong status throw `SessionCommandError` (`INVALID_STATE`, `UNKN
 
 ## 5. 3D hall: implementation notes
 
-- **Layout (`layout.ts`):** a pure function `(agentCount) → seat transforms` on a semicircular arc for up to 8 agents, switching to a full ring above that. It is unit-tested, so custom councils of 2–12 agents always lay out cleanly.
+- **Layout (`layout.ts`):** a pure function `(agentCount) → seats` shared by the 2D and 3D halls. Up to 8 agents sit on one arc; larger councils (up to 64) form a tiered amphitheater of concentric 200° rows across the dais from the user, with agents spread across rows in proportion to row capacity. Consumers scale by `layoutExtent`. It is unit-tested for every size from 2 to 64.
 - **Environment:** a tiered stepped floor built with `LatheGeometry`, radial floor inlay through a custom shader or decal, instanced columns and ribs, and a dais with a holo-table.
 - **Topic core:** geometry and color morph by mode (debate is a contested twin-lobe shape, problem a faceted icosahedron, goal a lattice). It pulses on each beat, and beam links connect the core to the active agent.
 - **Agents:** a totem on each podium; status ring colors for each of the 5 states; troika `Text` nameplates. While listening, each totem slerps its rotation toward the speaker.

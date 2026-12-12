@@ -27,7 +27,7 @@ import {
 import type { CouncilEngine, EngineSession, PriorClaim, StepRef } from '../engine/types.js';
 import { BeatGate, type Pacing } from './beat-gate.js';
 import { systemClock, type Clock } from './clock.js';
-import { mapWithConcurrency } from './concurrency.js';
+import { createLimiter, mapWithConcurrency } from './concurrency.js';
 import { detectDomainPings } from './domain-ping.js';
 import { SessionEventLog, type EventListener } from './event-log.js';
 import { buildExecutionPlan } from './plan-builder.js';
@@ -82,6 +82,8 @@ export interface SessionTiming {
 
 export interface SessionLimits {
   subAgentConcurrency: number;
+  /** Council turns drafted ahead in parallel; presentation stays one speaker at a time. */
+  draftConcurrency: number;
   maxChallenges: number;
   maxClaimsPerTurn: number;
 }
@@ -107,6 +109,7 @@ export const DEFAULT_TIMING: SessionTiming = {
 };
 export const DEFAULT_LIMITS: SessionLimits = {
   subAgentConcurrency: 4,
+  draftConcurrency: 4,
   maxChallenges: 3,
   maxClaimsPerTurn: 8,
 };
@@ -118,6 +121,16 @@ interface TurnSpec {
   inReplyToMessageId?: string;
   produce: (repairFeedback: string | undefined) => Promise<AgentDraft>;
 }
+
+/** A validated draft waiting to be spoken, or the reason the engine could not produce one. */
+type DraftOutcome =
+  | {
+      ok: true;
+      result: GuardrailResult;
+      earlier: readonly GuardrailResult[];
+      dropped: ReadonlySet<number>;
+    }
+  | { ok: false; error: string };
 
 interface TurnResult {
   messageId: string;
@@ -369,7 +382,9 @@ export class CouncilSession {
     const pacing = this.gate.pacing;
     if (pacing.speed !== 1 || pacing.paused) this.log.append('session:pacing', pacing);
 
-    await this.phase('dispatch');
+    // Dispatch is the state a session starts in, so it is announced without waiting for a beat:
+    // every Step on a paused session then produces a visible change.
+    this.log.append('session:phase', { phase: 'dispatch' });
     await this.phase('subagents');
     await this.runSubAgents();
 
@@ -444,13 +459,12 @@ export class CouncilSession {
   }
 
   private async runPositions(): Promise<PriorClaim[][]> {
-    const positions: PriorClaim[][] = [];
-    for (const agent of this.council.agents) {
-      const turn = await this.speakTurn({
+    const turns = await this.speakInOrder(
+      this.council.agents.map((agent) => ({
         agentId: agent.id,
-        turnKind: 'position',
+        turnKind: 'position' as const,
         isSpotlightDiscussion: false,
-        produce: (repairFeedback) =>
+        produce: (repairFeedback: string | undefined) =>
           this.engine.draftPosition(
             this.engineSession(),
             {
@@ -460,17 +474,13 @@ export class CouncilSession {
             },
             { signal: this.abort.signal },
           ),
-      });
-      if (turn)
-        positions.push(
-          turn.result.claims.map((claim) => ({
-            agentId: agent.id,
-            messageId: turn.messageId,
-            claim,
-          })),
-        );
-    }
-    return positions;
+      })),
+    );
+    return turns.flatMap((turn, i) => {
+      if (!turn) return [];
+      const agentId = this.council.agents[i]!.id;
+      return [turn.result.claims.map((claim) => ({ agentId, messageId: turn.messageId, claim }))];
+    });
   }
 
   /**
@@ -548,15 +558,15 @@ export class CouncilSession {
 
   /** Goal mode: each agent speaks its own lane of the plan; out-of-lane steps are dropped. */
   private async runPlanContributions(): Promise<PlanStep[]> {
-    const steps: PlanStep[] = [];
-    for (const [agentIndex, agent] of this.council.agents.entries()) {
-      let drafts: Awaited<ReturnType<CouncilEngine['draftPlanSteps']>> = [];
-      const turn = await this.speakTurn({
+    type StepDrafts = Awaited<ReturnType<CouncilEngine['draftPlanSteps']>>;
+    const drafted = new Map<AgentId, StepDrafts>();
+    const turns = await this.speakInOrder(
+      this.council.agents.map((agent) => ({
         agentId: agent.id,
-        turnKind: 'plan_contribution',
+        turnKind: 'plan_contribution' as const,
         isSpotlightDiscussion: false,
-        produce: async (repairFeedback) => {
-          drafts = await this.engine.draftPlanSteps(
+        produce: async (repairFeedback: string | undefined) => {
+          const drafts = await this.engine.draftPlanSteps(
             this.engineSession(),
             {
               agentId: agent.id,
@@ -565,6 +575,7 @@ export class CouncilSession {
             },
             { signal: this.abort.signal },
           );
+          drafted.set(agent.id, drafts); // the last attempt is the one the guardrail judged
           return {
             claims: drafts.map((d) => ({
               text: `${d.title.trim()}. Done when: ${d.acceptanceCriteria.join('; ')}.`,
@@ -574,10 +585,16 @@ export class CouncilSession {
             deferrals: [],
           };
         },
-      });
-      if (!turn) continue;
+      })),
+    );
 
-      const accepted = drafts.filter((_, i) => !turn.droppedClaimIndexes.has(i));
+    const steps: PlanStep[] = [];
+    this.council.agents.forEach((agent, agentIndex) => {
+      const turn = turns[agentIndex];
+      if (!turn) return;
+      const accepted = (drafted.get(agent.id) ?? []).filter(
+        (_, i) => !turn.droppedClaimIndexes.has(i),
+      );
       accepted.forEach((draft, i) => {
         const claim = turn.result.claims[i]!;
         steps.push({
@@ -593,7 +610,7 @@ export class CouncilSession {
           citationsToSubAgents: claim.citationsToSubAgents,
         });
       });
-    }
+    });
     return steps;
   }
 
@@ -641,45 +658,79 @@ export class CouncilSession {
 
   /* -------------------------------------------------------------- turns */
 
-  /**
-   * One speaking turn: draft (with repair retries), guardrail, then stream exactly what was
-   * validated. Returns null when the engine failed; the failure is a recoverable error event.
-   */
+  /** One speaking turn: beat, draft, then present. Used where turns depend on each other. */
   private async speakTurn(spec: TurnSpec): Promise<TurnResult | null> {
     await this.gate.beat(this.abort.signal);
-    const available = new Set(this.findings(spec.agentId).map((f) => f.subAgentId));
+    return this.presentTurn(spec, await this.draftTurn(spec));
+  }
 
-    let result: GuardrailResult | null = null;
-    let dropped = new Set<number>();
+  /**
+   * Independent turns (positions, plan contributions): every draft starts at once, bounded by
+   * `draftConcurrency`, and the turns are then spoken strictly in council order, one beat
+   * each. With tens of agents this turns N sequential LLM round-trips into N / concurrency,
+   * while the transcript and event log stay exactly as if drafted one by one.
+   */
+  private async speakInOrder(specs: readonly TurnSpec[]): Promise<(TurnResult | null)[]> {
+    const limit = createLimiter(this.limits.draftConcurrency);
+    const drafts = specs.map((spec) => limit(() => this.draftTurn(spec)));
+    // Drafts not yet awaited must not surface as unhandled rejections if the session closes.
+    for (const draft of drafts) draft.catch(() => undefined);
+
+    const turns: (TurnResult | null)[] = [];
+    for (const [i, spec] of specs.entries()) {
+      await this.gate.beat(this.abort.signal);
+      turns.push(await this.presentTurn(spec, await drafts[i]!));
+    }
+    return turns;
+  }
+
+  /**
+   * Asks the engine for a draft and validates it, retrying with guardrail feedback up to
+   * `engine.repairAttempts` times. Emits no events, so it can run ahead of presentation.
+   */
+  private async draftTurn(spec: TurnSpec): Promise<DraftOutcome> {
+    const available = new Set(this.findings(spec.agentId).map((f) => f.subAgentId));
     const earlier: GuardrailResult[] = [];
     let feedback: string | undefined;
-    for (let attempt = 0; attempt <= this.engine.repairAttempts; attempt += 1) {
+    for (let attempt = 0; ; attempt += 1) {
       await this.gate.whenRunnable(this.abort.signal);
       let draft: AgentDraft;
       try {
         draft = await spec.produce(feedback);
       } catch (error) {
         this.rethrowIfAborted();
-        this.reportRecoverable(
-          `${this.agentName(spec.agentId)} could not respond: ${errorMessage(error)}`,
-        );
-        return null;
+        return {
+          ok: false,
+          error: `${this.agentName(spec.agentId)} could not respond: ${errorMessage(error)}`,
+        };
       }
-      result = enforceScope(this.index, spec.agentId, draft, {
+      const result = enforceScope(this.index, spec.agentId, draft, {
         availableCitations: available,
         maxClaims: this.limits.maxClaimsPerTurn,
       });
-      dropped = new Set(
-        result.violations.flatMap((v) =>
-          v.action === 'dropped' && v.claimIndex !== undefined ? [v.claimIndex] : [],
-        ),
-      );
-      if (result.clean || attempt === this.engine.repairAttempts) break;
+      if (result.clean || attempt >= this.engine.repairAttempts) {
+        const dropped = new Set(
+          result.violations.flatMap((v) =>
+            v.action === 'dropped' && v.claimIndex !== undefined ? [v.claimIndex] : [],
+          ),
+        );
+        return { ok: true, result, earlier, dropped };
+      }
       earlier.push(result);
       feedback = formatViolationsForRepair(this.index, spec.agentId, result.violations);
     }
-    if (!result) return null;
+  }
 
+  /**
+   * Streams exactly what was validated: audit events for scope violations, word-by-word
+   * tokens, the final message, deferrals. A failed draft becomes a recoverable error event.
+   */
+  private async presentTurn(spec: TurnSpec, outcome: DraftOutcome): Promise<TurnResult | null> {
+    if (!outcome.ok) {
+      this.reportRecoverable(outcome.error);
+      return null;
+    }
+    const { result, earlier, dropped } = outcome;
     const messageId = this.nextMessageId();
     this.log.append('agent:speaking_start', {
       councilAgentId: spec.agentId,
@@ -737,7 +788,6 @@ export class CouncilSession {
     return { messageId, result, droppedClaimIndexes: dropped };
   }
 
-  /** Mode B bystanders: tier-1 pings on the spotlighted agent's reply. */
   /**
    * Mode B bystanders: tier-1 detection on the spotlighted agent's reply, then tier-2 review
    * by the engine when it offers one. If the review fails, tier-1 candidates stand: a

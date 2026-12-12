@@ -11,7 +11,8 @@ import {
 
 export const COUNCIL_SCHEMA_VERSION = 1;
 export const MIN_AGENTS = 2;
-export const MAX_AGENTS = 12;
+/** Large councils (tens of members) are supported; the hall seats them in a tiered amphitheater. */
+export const MAX_AGENTS = 64;
 export const MIN_SUB_AGENTS = 2;
 export const MAX_SUB_AGENTS = 4;
 /** Ids an agent may not take: `all` addresses the whole council in `@all` mentions. */

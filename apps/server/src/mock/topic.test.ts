@@ -11,6 +11,10 @@ describe('extractFocus', () => {
     ['Is GraphQL worth it for our mobile app?', ['GraphQL worth', 'mobile app']],
     ['Migrate the payments service to Postgres 18', ['migrate payments service', 'Postgres 18']],
     ['Black Friday traffic plan', ['Black Friday traffic']],
+    [
+      'Motion: launch with one flat price of $29 per month and remove the free tier entirely, even though most of our sign-ups start on free.',
+      ['launch', 'one flat price', '$29 per month', 'remove free tier', 'sign-ups start', 'free'],
+    ],
   ])('%s', (prompt, phrases) => {
     const focus = extractFocus(prompt);
     expect(focus.phrases).toEqual(phrases);

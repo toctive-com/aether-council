@@ -68,6 +68,8 @@ const EnvSchema = z
     LLM_PROVIDER: z.enum(['mock', 'openrouter', 'openai', 'anthropic', 'gemini']).default('mock'),
     TIMING_SCALE: positiveNumber('TIMING_SCALE', 1, { allowZero: true }),
     SESSION_IDLE_TIMEOUT_MINUTES: positiveNumber('SESSION_IDLE_TIMEOUT_MINUTES', 120),
+    COUNCIL_CONCURRENCY: positiveNumber('COUNCIL_CONCURRENCY', 4),
+    SUBAGENT_CONCURRENCY: positiveNumber('SUBAGENT_CONCURRENCY', 8),
     COUNCIL_MODEL: optionalString,
     SUBAGENT_MODEL: optionalString,
     LLM_REPLAY: bool(false),
@@ -161,6 +163,8 @@ export interface ServerConfig {
   /** Multiplies every pacing delay; 0 makes sessions run instantly (tests, E2E). */
   timingScale: number;
   sessionIdleTimeoutMs: number;
+  /** Engine calls in flight per session: council turns drafted ahead, and sub-agent runs. */
+  concurrency: { council: number; subAgents: number };
 }
 
 /** Reads and validates process configuration once at boot; fails fast with every problem listed. */
@@ -199,5 +203,9 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     },
     timingScale: e.TIMING_SCALE,
     sessionIdleTimeoutMs: e.SESSION_IDLE_TIMEOUT_MINUTES * 60_000,
+    concurrency: {
+      council: Math.max(1, Math.floor(e.COUNCIL_CONCURRENCY)),
+      subAgents: Math.max(1, Math.floor(e.SUBAGENT_CONCURRENCY)),
+    },
   };
 }

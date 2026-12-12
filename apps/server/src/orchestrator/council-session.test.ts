@@ -226,10 +226,11 @@ describe('pacing', () => {
     const session = createSession('problem', { pacing: { paused: true } });
     const done = session.start();
     await new Promise((r) => setImmediate(r));
-    expect(session.events().map((e) => e.type)).toEqual(['session:started', 'session:pacing']);
-
-    session.step();
-    await new Promise((r) => setImmediate(r));
+    expect(session.events().map((e) => e.type)).toEqual([
+      'session:started',
+      'session:pacing',
+      'session:phase',
+    ]);
     expect(phases(session.events())).toEqual(['dispatch']);
 
     session.step();

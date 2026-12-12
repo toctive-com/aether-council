@@ -6,7 +6,8 @@ const STOP_WORDS = new Set(
   with would you your yours after again against all also any because both down during each few
   further here once only other same shall while about above below between within without
   plan planning want wants going get got make making think consider considering ideas idea
-  best way ways`.split(/\s+/),
+  best way ways even though although entirely most many much every ever still really quite
+  motion resolved whether`.split(/\s+/),
 );
 
 /** Determiners skipped inside a phrase without ending it: "rebuild our checkout" → "rebuild checkout". */
@@ -28,7 +29,8 @@ const FALLBACK = 'this proposal';
  * to the user's prompt.
  */
 export function extractFocus(prompt: string): PromptFocus {
-  const tokens = prompt.split(/[^\p{L}\p{N}+'’-]+/u).filter((t) => t.length > 0);
+  // Keep "$29", "€10k" and "C++" intact; split on everything else that is not part of a word.
+  const tokens = prompt.split(/[^\p{L}\p{N}+'’$€£%-]+/u).filter((t) => t.length > 0);
   const phrases: string[] = [];
   let run: string[] = [];
 

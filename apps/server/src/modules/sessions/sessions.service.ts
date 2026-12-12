@@ -119,6 +119,10 @@ export class SessionsService
       ...(body.seed !== undefined ? { seed: body.seed } : {}),
       ...(body.pacing ? { pacing: body.pacing } : {}),
       clock: this.clock,
+      limits: {
+        draftConcurrency: this.config.concurrency.council,
+        subAgentConcurrency: this.config.concurrency.subAgents,
+      },
       timing: {
         tokenDelayMs: DEFAULT_TIMING.tokenDelayMs * scale,
         subAgentDelayMs: DEFAULT_TIMING.subAgentDelayMs * scale,

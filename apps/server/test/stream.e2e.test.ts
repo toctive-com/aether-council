@@ -137,8 +137,12 @@ describe('GET /api/sessions/:id/stream', () => {
       return eventsOf(parseFrames(text));
     };
 
-    const initial = await readUntil((events) => events.length >= 2);
-    expect(initial.map((e) => e.type)).toEqual(['session:started', 'session:pacing']);
+    const initial = await readUntil((events) => events.length >= 3);
+    expect(initial.map((e) => e.type)).toEqual([
+      'session:started',
+      'session:pacing',
+      'session:phase',
+    ]);
 
     await app.inject({
       method: 'POST',
