@@ -259,6 +259,11 @@ export class SessionsService
     return { record, status: entry ? entry.session.status : record.status, view, events };
   }
 
+  /** Whether the session is held live in memory (its commands still work). */
+  isLive(id: string): boolean {
+    return this.live.has(id);
+  }
+
   /** Test hook: number of sessions held in memory. */
   get liveCount(): number {
     return this.live.size;

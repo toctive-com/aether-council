@@ -2,8 +2,10 @@ import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { SessionCommandErrorFilter } from './common/api-exception.filter.js';
 import { CLOCK, ENGINE_FACTORY, SERVER_CONFIG } from './common/tokens.js';
+import type { AssistantBrain } from './assistant/brain.js';
 import type { ServerConfig } from './config.js';
 import type { EngineFactory } from './engine/engine-factory.js';
+import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { CouncilsModule } from './modules/councils/councils.module.js';
 import { EngineModule } from './modules/engine/engine.module.js';
 import { ExportModule } from './modules/export/export.module.js';
@@ -16,6 +18,8 @@ export interface AppOverrides {
   clock?: Clock;
   /** Replaces the configured reasoning backend (tests). */
   engineFactory?: EngineFactory;
+  /** Replaces the assistant brain chosen from LLM_PROVIDER (tests). */
+  assistantBrain?: AssistantBrain;
 }
 
 /** Process-wide configuration and infrastructure, available to every module. */
@@ -62,6 +66,7 @@ export class AppModule {
         CouncilsModule,
         SessionsModule,
         ExportModule,
+        AssistantModule.register(overrides.assistantBrain),
       ],
       providers: [{ provide: APP_FILTER, useClass: SessionCommandErrorFilter }],
     };
