@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { getCouncil, listCouncils, rethrowNotFound } from '../net/api';
 import { PromptComposer } from '../ui/compose/PromptComposer';
 import { AgentCard } from '../ui/council/AgentCard';
+import { AgentRoster } from '../ui/council/AgentRoster';
+import { ROSTER_THRESHOLD } from '../ui/council/roster';
 import { CouncilPicker } from '../ui/council/CouncilPicker';
 import { AppHeader } from '../ui/header/AppHeader';
 import { ModeSwitcher } from '../ui/header/ModeSwitcher';
@@ -78,6 +80,13 @@ function HallPage() {
             onSelectAgent={setSelected}
             className="panel w-full p-2"
           />
+          {council.config.agents.length > ROSTER_THRESHOLD && (
+            <AgentRoster
+              council={council.config}
+              selectedAgentId={selectedAgent}
+              onSelect={setSelected}
+            />
+          )}
           {selectedAgent && (
             <AgentCard
               council={council.config}

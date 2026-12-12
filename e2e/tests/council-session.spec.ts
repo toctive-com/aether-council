@@ -110,3 +110,54 @@ test.describe('councils', () => {
     await expect(page).toHaveURL(/council=programming-council/);
   });
 });
+
+test.describe('large councils', () => {
+  test('seats 12 members in the amphitheater and selects them from the roster', async ({
+    page,
+    request,
+  }) => {
+    const agents = Array.from({ length: 12 }, (_, i) => ({
+      id: `member-${i}`,
+      name: `Member ${i}`,
+      roleTitle: 'Specialist',
+      color: '#5b9dff',
+      avatar: { shape: 'orb' },
+      scope: {
+        summary: `Lane ${i}`,
+        in: [{ tag: `m${i}.main`, label: `Lane ${i}`, signals: [`lane${i}`] }],
+        out: [],
+      },
+      watches: [],
+      subAgents: [0, 1].map((k) => ({
+        id: `m${i}-s${k}`,
+        name: `Check ${k}`,
+        task: 'Check it.',
+        kind: 'check',
+        scopeTags: [`m${i}.main`],
+      })),
+    }));
+    const created = await request.post('http://localhost:8797/api/councils', {
+      data: {
+        schemaVersion: 1,
+        id: 'twelve',
+        name: 'Twelve Council',
+        description: 'Twelve members.',
+        agents,
+      },
+    });
+    expect(created.status()).toBe(201);
+
+    await page.goto('/?council=twelve');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Twelve Council');
+    await expect(page.getByTestId('hall-2d').locator('[data-agent-id]')).toHaveCount(12);
+
+    const roster = page.getByTestId('agent-roster');
+    await expect(roster.getByRole('button')).toHaveCount(12);
+    await roster.getByRole('button', { name: 'Member 7' }).click();
+    await expect(page.getByTestId('agent-card')).toContainText('Lane 7');
+    await expect(roster.getByRole('button', { name: 'Member 7' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+});

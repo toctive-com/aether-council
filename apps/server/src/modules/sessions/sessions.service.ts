@@ -108,7 +108,10 @@ export class SessionsService
     const council = await this.councils.get(body.councilId);
     if (!council) throw ApiError.notFound('COUNCIL_NOT_FOUND', `No council "${body.councilId}"`);
 
-    const engine = this.createEngine();
+    const engine = this.createEngine({
+      agentCount: council.config.agents.length,
+      subAgentCount: council.config.agents.reduce((n, a) => n + a.subAgents.length, 0),
+    });
     const scale = this.config.timingScale;
     const session = new CouncilSession({
       council: council.config,

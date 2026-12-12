@@ -208,7 +208,9 @@ describe('TranscriptDrawer entries', () => {
     );
     expect(deferral.textContent).toContain('Security & Risk');
 
-    expect(entryOfKind('challenge')[0]!.textContent).toBe(
+    const challenge = entryOfKind('challenge')[0]!;
+    expect(challenge.querySelector('[aria-hidden]')?.textContent).toBe('VS'); // decorative marker
+    expect(challenge.querySelector('p')!.textContent).toBe(
       'Architecture & Systems challenges Security & Risk on Data privacy',
     );
     expect(entryOfKind('ping')[0]!.textContent).toContain(

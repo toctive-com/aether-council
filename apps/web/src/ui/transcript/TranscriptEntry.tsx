@@ -297,21 +297,18 @@ function ArrowIcon() {
   );
 }
 
-/** Crossed swords: a cross-examination challenge. */
-function SwordsIcon() {
+/**
+ * Cross-examination marker. A text badge rather than a glyph: at this size crossed swords
+ * read as a close "×".
+ */
+function ChallengeBadge() {
   return (
-    <svg
+    <span
       aria-hidden
-      viewBox="0 0 16 16"
-      className="mt-px size-3.5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
+      className="mt-px shrink-0 rounded border border-line-strong px-1 text-[10px] leading-4 font-semibold tracking-wider text-ink"
     >
-      <path d="M2.5 2.5 10 10M8.5 11.5l3-3M10.5 10.5l3 3" />
-      <path d="M13.5 2.5 6 10M7.5 11.5l-3-3M5.5 10.5l-3 3" />
-    </svg>
+      VS
+    </span>
   );
 }
 
@@ -344,7 +341,7 @@ function ChallengeLine({ entry, council }: { entry: ChallengeEntry; council: Cou
       entry={entry}
       className={`${LINE} rounded-md border border-dashed border-line-strong/70 py-1.5 text-muted`}
     >
-      <SwordsIcon />
+      <ChallengeBadge />
       <p className="min-w-0">
         <AgentRef council={council} id={entry.challengerId} /> challenges{' '}
         <AgentRef council={council} id={entry.targetAgentId} /> on{' '}

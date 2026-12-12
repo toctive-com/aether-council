@@ -1,4 +1,9 @@
-import { selectAgentStatus, selectSubAgents, type SessionView } from '@aether/shared';
+import {
+  selectAgentStatus,
+  selectAgentStatuses,
+  selectSubAgents,
+  type SessionView,
+} from '@aether/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import {
@@ -11,6 +16,8 @@ import {
 import { useSessionStore } from '../state/session-store';
 import { useSessionConnection } from '../state/use-session-connection';
 import { AgentCard } from '../ui/council/AgentCard';
+import { AgentRoster } from '../ui/council/AgentRoster';
+import { ROSTER_THRESHOLD } from '../ui/council/roster';
 import { AppHeader } from '../ui/header/AppHeader';
 import { ConnectionBadge, ProviderBadge } from '../ui/header/Badges';
 import { PacingControls } from '../ui/header/PacingControls';
@@ -153,6 +160,14 @@ function SessionWorkspace({
             onSelectAgent={selectAgent}
             className="panel w-full p-2"
           />
+          {view.council.agents.length > ROSTER_THRESHOLD && (
+            <AgentRoster
+              council={view.council}
+              statuses={selectAgentStatuses(view)}
+              selectedAgentId={selected}
+              onSelect={selectAgent}
+            />
+          )}
           {selected && (
             <AgentCard
               council={view.council}

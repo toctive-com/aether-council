@@ -46,7 +46,13 @@ describe.skipIf(!enabled)('live: OpenRouter', () => {
       mode: 'problem',
       prompt:
         'Should a 12-person SaaS startup rebuild its checkout as microservices six weeks before Black Friday?',
-      engine: createEngineFactory(config.llm, memoryStore())(),
+      engine: createEngineFactory(
+        config.llm,
+        memoryStore(),
+      )({
+        agentCount: council.agents.length,
+        subAgentCount: council.agents.reduce((n, a) => n + a.subAgents.length, 0),
+      }),
       seed: 7,
       clock: createInstantClock(),
       timing: { tokenDelayMs: 0, subAgentDelayMs: 0, turnGapMs: 0 },

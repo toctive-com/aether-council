@@ -65,7 +65,7 @@ The app runs on the deterministic **mock** engine by default. To use a live mode
 
 - **Two tiers.** Council agents use `COUNCIL_MODEL`; sub-agents and the hand-raise review use the cheaper `SUBAGENT_MODEL`.
 - **Scope is enforced after the model answers.** A reply that breaks scope rules gets one retry with the violations listed; anything still out of scope is dropped (or turned into a deferral) and recorded in the scope audit. A reply that is not valid JSON gets one retry with the parse error.
-- **Cost control.** `SESSION_TOKEN_BUDGET` caps fresh tokens per session; once spent, further turns are skipped with a visible error. Pausing a session stops new model calls.
+- **Cost control.** `SESSION_TOKEN_BUDGET` caps fresh tokens per session. The default, `auto`, scales with council size (20,000 per member plus 4,000 per sub-agent); set a number for a fixed cap. Once spent, further turns are skipped with a visible error. Pausing a session stops new model calls.
 - **Reproducibility.** Every response is cached in Postgres by a hash of the full request. `LLM_REPLAY=1` serves only cached responses, so a session can be re-run exactly without calling the provider.
 - **Live smoke test.** `pnpm test:live` runs one full council round against OpenRouter using `OPENROUTER_API_KEY`, `COUNCIL_MODEL` and `SUBAGENT_MODEL` from the environment or `.env`. It spends real tokens and is skipped by `pnpm test`.
 

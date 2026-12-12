@@ -9,8 +9,28 @@ import type { LlmClient } from './llm/types.js';
 import { LlmCouncilEngine } from './llm-engine.js';
 import type { CouncilEngine } from './types.js';
 
+/** What a session tells the factory so per-session limits can fit the council. */
+export interface EngineContext {
+  readonly agentCount: number;
+  readonly subAgentCount: number;
+}
+
 /** Creates one engine per session (each live session gets its own token budget). */
-export type EngineFactory = () => CouncilEngine;
+export type EngineFactory = (context: EngineContext) => CouncilEngine;
+
+/** Rough per-member and per-sub-agent spend for one round plus a few follow-ups. */
+export const AUTO_BUDGET = { perAgent: 20_000, perSubAgent: 4_000 } as const;
+
+/**
+ * Token budget for one session. `auto` scales with council size, so a 64-member council is
+ * not cut off mid-round by a cap sized for six members (6 members x 3 sub-agents ≈ 192k).
+ */
+export function resolveSessionBudget(setting: number | 'auto', context: EngineContext): number {
+  if (setting !== 'auto') return setting;
+  return (
+    context.agentCount * AUTO_BUDGET.perAgent + context.subAgentCount * AUTO_BUDGET.perSubAgent
+  );
+}
 
 /** Builds the provider client once; config validation already guaranteed the required fields. */
 export function createLlmClient(llm: LlmConfig): LlmClient | null {
@@ -62,5 +82,8 @@ export function createEngineFactory(
     temperature: llm.temperature,
     onStoreError,
   });
-  return () => new LlmCouncilEngine(new BudgetedLlmClient(cached, llm.sessionTokenBudget));
+  return (context) =>
+    new LlmCouncilEngine(
+      new BudgetedLlmClient(cached, resolveSessionBudget(llm.sessionTokenBudget, context)),
+    );
 }

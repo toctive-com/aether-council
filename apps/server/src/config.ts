@@ -73,7 +73,23 @@ const EnvSchema = z
     COUNCIL_MODEL: optionalString,
     SUBAGENT_MODEL: optionalString,
     LLM_REPLAY: bool(false),
-    SESSION_TOKEN_BUDGET: positiveNumber('SESSION_TOKEN_BUDGET', 200_000),
+    /** "auto" (default) scales with council size; a number is a fixed cap per session. */
+    SESSION_TOKEN_BUDGET: z
+      .string()
+      .optional()
+      .transform((raw, ctx): number | 'auto' => {
+        if (raw === undefined || raw.trim() === '' || raw.trim().toLowerCase() === 'auto')
+          return 'auto';
+        const value = Number(raw);
+        if (!Number.isFinite(value) || value <= 0) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `SESSION_TOKEN_BUDGET must be "auto" or a positive number, got "${raw}"`,
+          });
+          return z.NEVER;
+        }
+        return value;
+      }),
     /** Empty = let the provider decide (some reasoning models reject a temperature). */
     LLM_TEMPERATURE: z
       .string()
@@ -143,7 +159,8 @@ export interface LlmConfig {
   /** Serve responses only from the cache; a miss is an error (reproducible re-runs, CI). */
   replay: boolean;
   /** Fresh (uncached) input + output tokens one session may spend. */
-  sessionTokenBudget: number;
+  /** Fresh tokens per session: a fixed number, or `auto` to scale with council size. */
+  sessionTokenBudget: number | 'auto';
   temperature: number | null;
   openrouter: { apiKey: string | null; baseUrl: string; appName: string };
   openai: { apiKey: string | null; baseUrl: string | null };

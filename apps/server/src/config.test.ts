@@ -19,7 +19,7 @@ describe('loadServerConfig', () => {
       councilModel: null,
       subAgentModel: null,
       replay: false,
-      sessionTokenBudget: 200_000,
+      sessionTokenBudget: 'auto',
       temperature: 0,
     });
   });
@@ -108,6 +108,11 @@ describe('loadServerConfig', () => {
       /GEMINI_API_KEY/,
     ],
     ['an out-of-range temperature', { LLM_TEMPERATURE: '3' }, /LLM_TEMPERATURE/],
+    [
+      'a non-numeric budget',
+      { SESSION_TOKEN_BUDGET: 'lots' },
+      /SESSION_TOKEN_BUDGET must be "auto"/,
+    ],
   ])('rejects %s', (_, env, message) => {
     expect(() => loadServerConfig(env)).toThrow(message);
   });

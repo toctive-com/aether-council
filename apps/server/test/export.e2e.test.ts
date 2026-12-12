@@ -1,7 +1,8 @@
 import { parseSessionArchive } from '../src/modules/export/renderers/index.js';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resetDatabase, startApp, waitFor } from './harness.js';
+import { TEST_DATABASE_URL, resetDatabase, startApp, waitFor } from './harness.js';
 
 let app: NestFastifyApplication;
 let sessionId: string;
@@ -66,6 +67,24 @@ describe('GET /api/sessions/:id/export', () => {
   });
 
   it('exports stored sessions after a restart, and rejects bad input', async () => {
+    // Let the first process finish its write-behind batches before the "restart"; otherwise
+    // its last batch can overwrite the interrupted status the second process sets on boot.
+    const { view } = (await app.inject({ method: 'GET', url: `/api/sessions/${sessionId}` })).json<{
+      view: { lastSeq: number };
+    }>();
+    await waitFor(async () => {
+      const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+      await client.connect();
+      try {
+        const { rows } = await client.query<{ last_seq: number }>(
+          'select last_seq from sessions where id = $1',
+          [sessionId],
+        );
+        return rows[0]?.last_seq === view.lastSeq ? true : undefined;
+      } finally {
+        await client.end();
+      }
+    });
     const second = await startApp();
     try {
       const res = await waitFor(async () => {
