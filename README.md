@@ -98,7 +98,7 @@ All settings come from environment variables, read from `.env` at the repo root 
 
 With `pnpm dev` running (mock mode is enough; it is deterministic for a given seed):
 
-1. **Problem analysis.** On the start page choose **Problem Analysis**, press the **Architecture dilemma** sample, then **Convene**. Sub-agent orbs light up, each member speaks once from its own lane, and the round ends with a cited summary. Expected: every message carries scope tags from its speaker's lane only; anything outside it appears as "Outside my scope — deferring to …".
+1. **Problem analysis.** On the start page choose **Problem Analysis**, press the **Architecture dilemma** sample, then **Convene**. Sub-agent orbs light up, each member speaks once from its own lane, and the round ends with a synthesis (its cited summary is in the Markdown and HTML downloads). Expected: every message carries scope tags from its speaker's lane only; anything outside it appears as "Outside my scope — deferring to …".
 2. **Open debate.** Choose **Open Debate** and the **Pricing debate** sample. After positions, members whose lanes intersect cross-examine each other (a "vs" marker in the transcript), and each challenge gets a defense. When the floor opens, press **Discuss 1-on-1** on a member's card and ask a question that touches another lane (for example about cost): that member raises a hand, which you can **Invite** or **Dismiss**.
 3. **Goal and execution plan.** Choose **Goal & Execution Plan** and the **Launch goal** sample. Members contribute steps in their own lanes, link them across lanes, and the **Execution plan** view shows lanes, dependencies and the critical path. Select a step for its acceptance criteria.
 
