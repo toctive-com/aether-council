@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CouncilsIndexRouteImport } from './routes/councils.index'
 import { Route as CouncilsCouncilIdRouteImport } from './routes/councils.$councilId'
+import { Route as CouncilsNewRouteImport } from './routes/councils.new'
 import { Route as SessionsSessionIdRouteImport } from './routes/sessions.$sessionId'
+import { Route as CouncilsCouncilIdEditRouteImport } from './routes/councils.$councilId_.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,50 +31,81 @@ const CouncilsCouncilIdRoute = CouncilsCouncilIdRouteImport.update({
   path: '/councils/$councilId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CouncilsNewRoute = CouncilsNewRouteImport.update({
+  id: '/councils/new',
+  path: '/councils/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessionsSessionIdRoute = SessionsSessionIdRouteImport.update({
   id: '/sessions/$sessionId',
   path: '/sessions/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CouncilsCouncilIdEditRoute = CouncilsCouncilIdEditRouteImport.update({
+  id: '/councils/$councilId_/edit',
+  path: '/councils/$councilId/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
+  '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/councils/': typeof CouncilsIndexRoute
+  '/councils/$councilId/edit': typeof CouncilsCouncilIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
+  '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/councils': typeof CouncilsIndexRoute
+  '/councils/$councilId/edit': typeof CouncilsCouncilIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
+  '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/councils/': typeof CouncilsIndexRoute
+  '/councils/$councilId_/edit': typeof CouncilsCouncilIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/councils/$councilId' | '/sessions/$sessionId' | '/councils/'
+    | '/'
+    | '/councils/$councilId'
+    | '/councils/new'
+    | '/sessions/$sessionId'
+    | '/councils/'
+    | '/councils/$councilId/edit'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/councils/$councilId' | '/sessions/$sessionId' | '/councils'
+  to:
+    | '/'
+    | '/councils/$councilId'
+    | '/councils/new'
+    | '/sessions/$sessionId'
+    | '/councils'
+    | '/councils/$councilId/edit'
   id:
     | '__root__'
     | '/'
     | '/councils/$councilId'
+    | '/councils/new'
     | '/sessions/$sessionId'
     | '/councils/'
+    | '/councils/$councilId_/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CouncilsCouncilIdRoute: typeof CouncilsCouncilIdRoute
+  CouncilsNewRoute: typeof CouncilsNewRoute
   SessionsSessionIdRoute: typeof SessionsSessionIdRoute
   CouncilsIndexRoute: typeof CouncilsIndexRoute
+  CouncilsCouncilIdEditRoute: typeof CouncilsCouncilIdEditRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -98,11 +131,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CouncilsCouncilIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/councils/new': {
+      id: '/councils/new'
+      path: '/councils/new'
+      fullPath: '/councils/new'
+      preLoaderRoute: typeof CouncilsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessions/$sessionId': {
       id: '/sessions/$sessionId'
       path: '/sessions/$sessionId'
       fullPath: '/sessions/$sessionId'
       preLoaderRoute: typeof SessionsSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/councils/$councilId_/edit': {
+      id: '/councils/$councilId_/edit'
+      path: '/councils/$councilId/edit'
+      fullPath: '/councils/$councilId/edit'
+      preLoaderRoute: typeof CouncilsCouncilIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -111,8 +158,10 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CouncilsCouncilIdRoute: CouncilsCouncilIdRoute,
+  CouncilsNewRoute: CouncilsNewRoute,
   SessionsSessionIdRoute: SessionsSessionIdRoute,
   CouncilsIndexRoute: CouncilsIndexRoute,
+  CouncilsCouncilIdEditRoute: CouncilsCouncilIdEditRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

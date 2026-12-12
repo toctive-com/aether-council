@@ -27,4 +27,20 @@ describe('GET /api/health', () => {
     });
     expect(res.headers['access-control-allow-origin']).toBe(WEB_ORIGIN);
   });
+
+  it('lets the web app PUT and DELETE councils across origins (preflight)', async () => {
+    for (const method of ['PUT', 'DELETE']) {
+      const res = await app.inject({
+        method: 'OPTIONS',
+        url: '/api/councils/some-council',
+        headers: {
+          origin: WEB_ORIGIN,
+          'access-control-request-method': method,
+          'access-control-request-headers': 'content-type',
+        },
+      });
+      expect(res.statusCode).toBe(204);
+      expect(String(res.headers['access-control-allow-methods'])).toContain(method);
+    }
+  });
 });

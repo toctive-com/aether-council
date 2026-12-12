@@ -15,12 +15,20 @@ function CouncilsPage() {
     <>
       <AppHeader right={<ServerStatus />} />
       <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-3 sm:p-4">
-        <div className="px-1">
-          <h1 className="font-display text-2xl font-semibold text-ink">Councils</h1>
-          <p className="max-w-prose text-sm text-muted">
-            Each council is a set of strictly scoped members, each with its own private sub-agents.
-            Built-in councils are read-only.
-          </p>
+        <div className="flex flex-wrap items-end gap-3 px-1">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-2xl font-semibold text-ink">Councils</h1>
+            <p className="max-w-prose text-sm text-muted">
+              Each council is a set of strictly scoped members, each with its own private
+              sub-agents. Built-in councils are read-only; copy one to make it your own.
+            </p>
+          </div>
+          <Link
+            to="/councils/new"
+            className="rounded-lg bg-accent-strong px-4 py-2 text-sm font-semibold text-hall hover:bg-accent"
+          >
+            New council
+          </Link>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2">
           {councils.map((council) => (
@@ -49,6 +57,23 @@ function CouncilsPage() {
                 >
                   View members
                 </Link>
+                {council.isPreset ? (
+                  <Link
+                    to="/councils/new"
+                    search={{ from: council.id }}
+                    className="rounded-lg border border-line px-3 py-1.5 text-ink hover:border-line-strong"
+                  >
+                    Copy
+                  </Link>
+                ) : (
+                  <Link
+                    to="/councils/$councilId/edit"
+                    params={{ councilId: council.id }}
+                    className="rounded-lg border border-line px-3 py-1.5 text-ink hover:border-line-strong"
+                  >
+                    Edit
+                  </Link>
+                )}
                 <Link
                   to="/"
                   search={{ council: council.id }}

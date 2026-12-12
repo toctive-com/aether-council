@@ -21,7 +21,8 @@ export async function createApp(
     { logger: logger ?? ['error', 'warn', 'log'] },
   );
   app.setGlobalPrefix(API_PREFIX.replace(/^\//, ''));
-  app.enableCors({ origin: config.webOrigin });
+  // @fastify/cors only allows GET/HEAD/POST by default; the council editor also PUTs and DELETEs.
+  app.enableCors({ origin: config.webOrigin, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] });
   app.enableShutdownHooks();
   return app;
 }

@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { CouncilSummary } from '../../net/api';
 
 export interface CouncilPickerProps {
@@ -44,6 +45,9 @@ export function CouncilPicker({ councils, value, onChange }: CouncilPickerProps)
           );
         })}
       </div>
+      <Link to="/councils/new" className="self-start pl-1 text-xs text-muted hover:text-ink">
+        + Create or import a council
+      </Link>
     </fieldset>
   );
 }

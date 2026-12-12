@@ -114,9 +114,16 @@ export interface CouncilRecord {
   updatedAt: string;
 }
 
+const councilPath = (id: string) => `/councils/${encodeURIComponent(id)}`;
+
 export const listCouncils = () => request<CouncilSummary[]>('/councils');
-export const getCouncil = (id: string) =>
-  request<CouncilRecord>(`/councils/${encodeURIComponent(id)}`);
+export const getCouncil = (id: string) => request<CouncilRecord>(councilPath(id));
+/** Saves a new user council; 409 `COUNCIL_EXISTS` when the id is taken. */
+export const createCouncil = (config: unknown) => post<CouncilRecord>('/councils', config);
+/** Replaces a user council (built-in councils answer 403 `PRESET_READ_ONLY`). */
+export const updateCouncil = (id: string, config: unknown) =>
+  request<CouncilRecord>(councilPath(id), { method: 'PUT', body: JSON.stringify(config) });
+export const deleteCouncil = (id: string) => request<void>(councilPath(id), { method: 'DELETE' });
 
 /* -------------------------------------------------------------- sessions */
 

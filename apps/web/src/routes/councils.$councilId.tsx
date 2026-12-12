@@ -31,6 +31,23 @@ function CouncilPage() {
             <h1 className="font-display text-2xl font-semibold text-ink">{council.name}</h1>
             <p className="max-w-prose text-sm text-muted">{council.description}</p>
           </div>
+          {council.isPreset ? (
+            <Link
+              to="/councils/new"
+              search={{ from: council.id }}
+              className="rounded-lg border border-line px-4 py-2 text-sm text-ink hover:border-line-strong"
+            >
+              Copy and edit
+            </Link>
+          ) : (
+            <Link
+              to="/councils/$councilId/edit"
+              params={{ councilId: council.id }}
+              className="rounded-lg border border-line px-4 py-2 text-sm text-ink hover:border-line-strong"
+            >
+              Edit council
+            </Link>
+          )}
           <Link
             to="/"
             search={{ council: council.id }}

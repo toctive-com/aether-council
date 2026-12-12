@@ -53,6 +53,9 @@ Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_T
    - **1-on-1.** Pick a member from **Spotlight**, or press **Discuss 1-on-1** on its card. It answers first while the others listen. When you touch another member's lane, that member raises a hand: **Invite** it to speak or **Dismiss** it. **End 1-on-1** returns to the whole council.
    - **Goal plan.** In goal mode, the **Execution plan** shows each member's lane, dependencies across lanes and the critical path. Select a step for its acceptance criteria.
 6. **Councils page.** Lists every council with its members' lanes, out-of-scope rules and who may cross-examine whom.
+   - **Make your own.** **New council** opens the editor; **Copy** on a built-in council starts from it (built-in councils are read-only). Your councils get **Edit**, and appear in the start page's council picker.
+   - **Form or JSON.** The editor shows one council two ways: a form (members, in-scope items with signal keywords, out-of-scope rules and who they defer to, watched tags, 2–4 sub-agents each) and the raw JSON. Every governance rule is checked as you type; problems show next to the field and in a list that jumps to them. Renaming a member or a tag updates every reference to it.
+   - **Import / export.** **Import JSON** loads a file into the editor for review; **Export JSON** downloads the current council. Nothing is saved until you press **Create council** / **Save changes**.
 
 7. **3D hall and camera.** Where WebGL works, the hall is a 3D chamber. Orbit with drag, pan with right-drag or two fingers, and zoom with the wheel or a pinch. **Overview**, **Focus** (the selected member, else the speaker), **Table** and **Reset view** animate the camera; your own moves are never overridden in between. The **3D / 2D** switch in the hall's corner is remembered per browser.
 

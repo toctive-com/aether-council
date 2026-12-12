@@ -267,6 +267,13 @@ Commands in the wrong status throw `SessionCommandError` (`INVALID_STATE`, `UNKN
 - **1-on-1 context.** The spotlighted member's card (scope, out-of-scope wall, live sub-agent statuses) stays pinned, and starting a 1-on-1 switches the transcript back to **All council** so mentioned and invited replies stay visible.
 - **Plan view** (`ui/plan/`). `layoutPlan` places one swimlane per owner and orders steps by dependency depth, so every edge points rightward. Cycle members go in a trailing column, and dangling dependencies are skipped and listed as issues. Cross-lane edges are solid, in-lane edges dashed, and the critical path gold. Selecting a step shows its acceptance criteria, what it depends on, what it unblocks, and its sources.
 
+**Phase 11 (done): council editor.**
+
+- **Routes.** `/councils/new` (blank, or `?from=<id>` for a copy under a fresh id) and `/councils/$councilId/edit` (user councils; a built-in council redirects to a copy). The councils list and detail pages link to both, and the start page's picker links to **Create or import a council**.
+- **One draft, two views** (`ui/editor/`). The form and the JSON tab edit the same draft. JSON the form cannot render (wrong shape) keeps the Form tab locked until fixed, and syntax errors report line and column. Validation is the shared `parseCouncilConfig`, run live, so every governance invariant (unique ids, one owner per tag, sub-agent tags within the parent's lane, watches on existing foreign tags, deferrals to real members) shows inline by config path. Server-side 409/422 issues merge into the same list.
+- **Cascading edits** (`council-draft.ts`, pure and unit-tested): renaming a member repoints deferrals to it; renaming or removing a tag follows it into the member's sub-agents and other members' watches; removing a member drops deferrals to it and watches on its tags. New members, scope items and sub-agents get collision-free ids and tags.
+- **Persistence.** Create (`POST`), save (`PUT`), delete (`DELETE`), import from a file, export to a download, and an unsaved-changes guard on leaving the page. CORS now allows `PUT` and `DELETE` (`@fastify/cors` defaults to `GET`/`HEAD`/`POST`), with a preflight regression test.
+
 ## 6. Phased delivery
 
 Each phase ends with typecheck, lint and tests passing, a commit, and a stop for your approval.
