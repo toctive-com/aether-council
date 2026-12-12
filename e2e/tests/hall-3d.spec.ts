@@ -4,6 +4,9 @@ interface SceneState {
   hall: '2d' | '3d';
   agents: { id: string; status: string; selected: boolean }[];
   camera: { preset: string; position: number[]; target: number[] } | null;
+  floor: string | null;
+  quality: 'high' | 'medium' | 'low';
+  orbs: number;
   frames: number;
 }
 
@@ -45,6 +48,27 @@ test.describe('3D council hall', () => {
     await expect(
       page.getByRole('list', { name: 'Council members' }).getByRole('button'),
     ).toHaveCount(6);
+
+    // Nameplates are lifted apart so every name stays readable.
+    const plates = page.getByTestId('nameplate');
+    await expect(plates).toHaveCount(6);
+    await expect(plates.first()).toBeVisible();
+    await expect
+      .poll(async () => {
+        const boxes = await plates.evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
+        );
+        let overlapping = 0;
+        for (let i = 0; i < boxes.length; i += 1)
+          for (let j = i + 1; j < boxes.length; j += 1) {
+            const a = boxes[i]!;
+            const b = boxes[j]!;
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+              overlapping += 1;
+          }
+        return overlapping;
+      })
+      .toBe(0);
     expect(errors).toEqual([]);
   });
 
@@ -86,6 +110,52 @@ test.describe('3D council hall', () => {
     await expect
       .poll(async () => (await scene(page))?.agents.every((a) => a.status === 'idle'))
       .toBe(true);
+  });
+
+  test('gives every member its squad of orbs and lights whoever holds the floor', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Pricing debate' }).click();
+    await page.getByRole('checkbox', { name: 'Start paused' }).check();
+    await page.getByRole('button', { name: /^Convene/ }).click();
+    await expectDrawing(page);
+    expect((await scene(page))?.orbs).toBe(18);
+
+    // Turns are a fraction of a second at E2E speed: sample every frame in the page instead of polling.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __aether?: SceneState;
+        __floorSamples?: { speaker: string; floor: string | null }[];
+      };
+      w.__floorSamples = [];
+      const sample = () => {
+        const s = w.__aether;
+        const speaker = s?.agents.find((a) => a.status === 'speaking')?.id;
+        if (speaker) w.__floorSamples!.push({ speaker, floor: s.floor });
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user', {
+      timeout: 30_000,
+    });
+
+    const samples = await page.evaluate(
+      () =>
+        (window as unknown as { __floorSamples: { speaker: string; floor: string | null }[] })
+          .__floorSamples,
+    );
+    expect(samples.length).toBeGreaterThan(0);
+    expect(samples.every((s) => s.floor === s.speaker)).toBe(true);
+    await expect.poll(async () => (await scene(page))?.floor).toBeNull();
+  });
+
+  test('honours a pinned quality tier', async ({ page }) => {
+    await page.goto('/?quality=low');
+    await expectDrawing(page);
+    expect((await scene(page))?.quality).toBe('low');
   });
 
   test('switches to the 2D hall on request and remembers the choice', async ({ page }) => {

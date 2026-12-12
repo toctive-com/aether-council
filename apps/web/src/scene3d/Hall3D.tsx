@@ -1,5 +1,7 @@
 import type { AgentStatus } from '@aether/shared';
+import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import type { Hall2DProps } from '../ui/hall/Hall2D';
@@ -13,6 +15,9 @@ import { LabelProjector } from './LabelProjector';
 import { ARC_MAX } from './layout';
 import { SCENE } from './palette';
 import { Podium } from './Podium';
+import { QUALITY, initialTier, tierForFactor, type QualityTier } from './motion';
+import { SpeakerSpotlight } from './SpeakerSpotlight';
+import { SubAgentSwarm, type SwarmMember } from './SubAgentSwarm';
 import { publishTestState, testHookEnabled } from './test-hook';
 import { worldExtent, worldSeats, type CameraPose } from './world';
 
@@ -40,6 +45,38 @@ export default function Hall3D(props: Hall3DProps) {
   const setActive = useCameraStore((s) => s.setActive);
   const showNames = council.agents.length <= ARC_MAX;
   const labels = useLabelRegistry();
+  const [quality, setQuality] = useState<QualityTier>(() =>
+    initialTier(
+      {
+        cores: typeof navigator === 'undefined' ? undefined : navigator.hardwareConcurrency,
+        mobile: typeof navigator !== 'undefined' && /Mobi|Android/i.test(navigator.userAgent),
+      },
+      typeof window === 'undefined'
+        ? null
+        : new URLSearchParams(window.location.search).get('quality'),
+    ),
+  );
+  const qualityLocked =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('quality');
+  const tier = QUALITY[quality];
+
+  // Who holds the floor: the speaker, else the member in the spotlight discussion.
+  const floorId = activeSpeakerId ?? spotlightAgentId;
+  const floorIndex = council.agents.findIndex((a) => a.id === floorId);
+  const floorSeat = floorIndex >= 0 ? seats[floorIndex]! : null;
+  const speakerIndex = council.agents.findIndex((a) => a.id === activeSpeakerId);
+  const speakerHead = speakerIndex >= 0 ? seats[speakerIndex]!.position : null;
+
+  const swarm = useMemo<SwarmMember[]>(
+    () =>
+      council.agents.map((agent, i) => ({
+        agent,
+        seat: seats[i]!,
+        seatIndex: i,
+        subAgents: (agents[agent.id] ?? idleHallAgent(agent)).subAgents,
+      })),
+    [council.agents, seats, agents],
+  );
 
   // Label anchors: above each figure (nameplate) and higher still (tooltip).
   useEffect(() => {
@@ -86,8 +123,11 @@ export default function Hall3D(props: Hall3DProps) {
         status: stateOf(i).status,
         selected: a.id === selectedAgentId,
       })),
+      floor: floorId ?? null,
+      quality,
+      orbs: swarm.reduce((n, m) => n + m.subAgents.length, 0),
     });
-  }, [council.agents, stateOf, selectedAgentId]);
+  }, [council.agents, stateOf, selectedAgentId, floorId, quality, swarm]);
 
   const onPose = useCallback((pose: CameraPose & { preset: string }) => {
     publishTestState({
@@ -103,8 +143,8 @@ export default function Hall3D(props: Hall3DProps) {
       className={`relative aspect-[4/3] max-h-[78dvh] w-full overflow-hidden sm:aspect-[16/10] ${className}`}
     >
       <Canvas
-        shadows
-        dpr={[1, 2]}
+        shadows={tier.shadows ? 'percentage' : false}
+        dpr={tier.dpr}
         camera={{ fov: 42, near: 0.1, far: 400, position: [0, 18, 26] }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
@@ -123,7 +163,7 @@ export default function Hall3D(props: Hall3DProps) {
         <directionalLight
           position={[extent * 0.4, 18 + extent * 0.4, 14 + extent * 0.6]}
           intensity={2.2}
-          castShadow
+          castShadow={tier.shadows}
           shadow-mapSize={[2048, 2048]}
           shadow-camera-left={-extent - 6}
           shadow-camera-right={extent + 6}
@@ -159,12 +199,27 @@ export default function Hall3D(props: Hall3DProps) {
               status={state.status}
               selected={agent.id === selectedAgentId}
               hovered={agent.id === hovered}
+              lookAt={state.status === 'listening' && speakerHead ? speakerHead : null}
               onSelect={(id) => onSelectAgent(id === selectedAgentId ? null : id)}
               onHover={setHovered}
             />
           );
         })}
+        <SubAgentSwarm members={swarm} />
+        {floorSeat && <SpeakerSpotlight seat={floorSeat} speaking={activeSpeakerId !== null} />}
         <CameraRig seats={seats} focus={focus} onPose={onPose} />
+        {!qualityLocked && (
+          <PerformanceMonitor
+            onChange={({ factor }) => setQuality(tierForFactor(factor))}
+            flipflops={3}
+            onFallback={() => setQuality('low')}
+          />
+        )}
+        {tier.bloom && (
+          <EffectComposer multisampling={0}>
+            <Bloom intensity={0.6} luminanceThreshold={0.82} luminanceSmoothing={0.2} mipmapBlur />
+          </EffectComposer>
+        )}
         <LabelProjector registry={labels} />
         {testHookEnabled && <FrameCounter />}
       </Canvas>
@@ -177,7 +232,8 @@ export default function Hall3D(props: Hall3DProps) {
             showNames ||
             agent.id === selectedAgentId ||
             agent.id === hovered ||
-            state.status === 'speaking';
+            state.status === 'speaking' ||
+            state.status === 'flagged';
           if (!visible) return null;
           return (
             <div

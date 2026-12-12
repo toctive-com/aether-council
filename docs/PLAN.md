@@ -247,7 +247,13 @@ Commands in the wrong status throw `SessionCommandError` (`INVALID_STATE`, `UNKN
 - **Camera.** `CameraRig.tsx` uses drei `CameraControls` (orbit, pan, zoom, clamped polar angle). Presets come from `camera-store.ts`, and user drags win until the next request. `CameraPresets` appears in the command bar only while 3D is active.
 - **Access and tests.** A visually hidden button per seat mirrors the 2D hall's `data-agent-id` / `data-status`. Builds with `VITE_E2E=1` expose `window.__aether` (seats, statuses, selection, camera pose, frame count). Playwright runs Chromium with SwiftShader.
 
-**Phase 9 adds:** sub-agent orbs and packet arcs (instanced), the speaker spotlight cone, listeners turning toward the speaker, hand-raise badges in 3D, quality tiers and bloom.
+**Phase 9 (done)** builds on this:
+- **Sub-agents.** `SubAgentSwarm.tsx` draws every orb and packet with two instanced meshes (one draw call each, even at 64 members × 4 sub-agents). Orbs circle each member at head height: dim when idle, consulting colour with a pulse while working, the member's colour tinted by severity when done. Packets fly out along arcs while a sub-agent works and return once when it finishes.
+- **Floor.** `SpeakerSpotlight.tsx` puts a volumetric cone and a dashed beam from the topic core on whoever holds the floor: the speaker, otherwise the member in the spotlight discussion (warm while speaking, cool while waiting).
+- **Listeners and hands.** Listening members turn toward the speaker (`yawToward` / `approachAngle` in `motion.ts`). A raised hand shows as an amber badge above the figure and a ✋ on the nameplate.
+- **Labels.** `declutterLabels` (`label-layout.ts`) lifts nameplates that would overlap; nearer labels keep their place.
+- **Quality.** Tiers are high (DPR up to 2, shadows, bloom), medium (DPR up to 1.5, shadows) and low (DPR 1, no shadows or bloom). Mobile or fewer than 4 cores starts at medium. drei `PerformanceMonitor` moves between tiers, and `?quality=high|medium|low` pins one.
+- **Tests.** `__aether` also reports `floor`, `quality` and `orbs`.
 
 ## 6. Phased delivery
 

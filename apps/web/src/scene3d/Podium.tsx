@@ -3,8 +3,9 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import { AgentTotem } from './AgentTotem';
+import { HEAD_HEIGHT, approachAngle, yawToward } from './motion';
 import { SCENE, STATUS_COLOR, prefersReducedMotion } from './palette';
-import type { WorldSeat } from './world';
+import type { Vec3, WorldSeat } from './world';
 
 export interface PodiumProps {
   agent: CouncilAgent;
@@ -12,6 +13,8 @@ export interface PodiumProps {
   status: AgentStatus;
   selected: boolean;
   hovered: boolean;
+  /** Where to look: the speaker (listeners turn toward them), else null to face the dais. */
+  lookAt: Vec3 | null;
   onSelect: (agentId: string) => void;
   onHover: (agentId: string | null) => void;
 }
@@ -20,12 +23,27 @@ export interface PodiumProps {
 export function Podium(props: PodiumProps) {
   const { agent, seat, status, selected, hovered } = props;
   const ring = useRef<THREE.Mesh>(null);
+  const figure = useRef<THREE.Group>(null);
+  const badge = useRef<THREE.Mesh>(null);
   const reduced = useMemo(() => prefersReducedMotion(), []);
   const statusColor = STATUS_COLOR[status];
   const glow =
     status === 'speaking' ? 1 : selected || hovered ? 0.55 : status === 'listening' ? 0.12 : 0.25;
 
-  useFrame((state) => {
+  // The station is already rotated to face the dais; listeners add a turn toward the speaker.
+  const lookYaw = props.lookAt ? yawToward(seat.position, props.lookAt) - seat.facing : 0;
+
+  useFrame((state, delta) => {
+    if (figure.current) {
+      figure.current.rotation.y = reduced
+        ? lookYaw
+        : approachAngle(figure.current.rotation.y, lookYaw, delta * 3);
+    }
+    if (badge.current) {
+      badge.current.position.y =
+        HEAD_HEIGHT + 0.65 + (reduced ? 0 : Math.sin(state.clock.elapsedTime * 3) * 0.08);
+      badge.current.rotation.y += reduced ? 0 : delta * 2;
+    }
     const r = ring.current;
     if (!r || reduced) return;
     if (status === 'speaking') r.scale.setScalar(1 + Math.sin(state.clock.elapsedTime * 5) * 0.06);
@@ -62,7 +80,20 @@ export function Podium(props: PodiumProps) {
         <torusGeometry args={[0.5, 0.035, 8, 48]} />
         <meshStandardMaterial color={agent.color} emissive={agent.color} emissiveIntensity={0.8} />
       </mesh>
-      <AgentTotem shape={agent.avatar.shape} color={agent.color} glow={glow} />
+      <group ref={figure}>
+        <AgentTotem shape={agent.avatar.shape} color={agent.color} glow={glow} />
+      </group>
+      {status === 'flagged' && (
+        // Raised hand: an amber marker bobbing above the figure.
+        <mesh ref={badge} position-y={HEAD_HEIGHT + 0.65}>
+          <octahedronGeometry args={[0.18, 0]} />
+          <meshStandardMaterial
+            color={STATUS_COLOR.flagged}
+            emissive={STATUS_COLOR.flagged}
+            emissiveIntensity={1.2}
+          />
+        </mesh>
+      )}
 
       {/* status ring on the floor around the podium */}
       <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.03}>

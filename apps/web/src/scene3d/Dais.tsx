@@ -69,7 +69,7 @@ function TopicCore({
     <meshStandardMaterial
       color={color}
       emissive={color}
-      emissiveIntensity={active ? 1 : 0.6}
+      emissiveIntensity={active ? 0.55 : 0.3}
       roughness={0.25}
       metalness={0.2}
       transparent

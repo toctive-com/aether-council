@@ -9,6 +9,10 @@ export interface AetherTestHook {
   hall: '2d' | '3d';
   agents: { id: string; status: AgentStatus; selected: boolean }[];
   camera: { preset: string; position: readonly number[]; target: readonly number[] } | null;
+  /** Member holding the floor (speaker, else spotlight), lit by the spotlight cone. */
+  floor: string | null;
+  quality: 'high' | 'medium' | 'low';
+  orbs: number;
   frames: number;
 }
 
@@ -26,6 +30,9 @@ export function publishTestState(patch: Partial<AetherTestHook>): void {
     hall: '3d',
     agents: [],
     camera: null,
+    floor: null,
+    quality: 'high',
+    orbs: 0,
     frames: 0,
     ...window.__aether,
     ...patch,
