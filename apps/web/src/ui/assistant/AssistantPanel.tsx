@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useEffect, useId, type KeyboardEvent } from 'react';
 import { AssistantIcon } from './AssistantIcon';
 import { useAssistantStore } from './assistant-store';
@@ -98,6 +99,13 @@ export function AssistantPanel() {
           >
             New conversation
           </button>
+          <Link
+            to="/assistant"
+            onClick={() => setOpen(false)}
+            className="ml-auto rounded-md px-2 py-1 text-muted hover:bg-panel-raised hover:text-ink"
+          >
+            Open full page
+          </Link>
         </div>
       </div>
       <ConversationView

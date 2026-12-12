@@ -72,7 +72,7 @@ export function ProposalCard({
               previewed ? 'bg-accent-soft text-ink' : 'text-muted hover:text-ink'
             }`}
           >
-            {previewed ? 'In preview' : 'Preview'}
+            Preview
           </button>
         )}
       </div>

@@ -142,4 +142,32 @@ describe('ProposalCard', () => {
     expect(within(failed).getByTestId('proposal-status').textContent).toBe('Failed');
     expect(within(failed).queryByRole('link')).toBeNull();
   });
+
+  it('offers the full page’s preview for proposals with a council', async () => {
+    const onPreview = vi.fn<(id: string) => void>();
+    const { rerender } = render(
+      <ProposalCard
+        proposal={editProposal()}
+        deciding={false}
+        busy={false}
+        onConfirm={vi.fn()}
+        onReject={vi.fn()}
+        onPreview={onPreview}
+        previewed={false}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(onPreview).toHaveBeenCalledWith('p-edit');
+    rerender(
+      <ProposalCard
+        proposal={deleteProposal()}
+        deciding={false}
+        busy={false}
+        onConfirm={vi.fn()}
+        onReject={vi.fn()}
+        onPreview={onPreview}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+  });
 });

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AssistantRouteImport } from './routes/assistant'
 import { Route as ReplayRouteImport } from './routes/replay'
 import { Route as CouncilsIndexRouteImport } from './routes/councils.index'
 import { Route as CouncilsCouncilIdRouteImport } from './routes/councils.$councilId'
@@ -22,6 +23,11 @@ import { Route as SessionsSessionIdReplayRouteImport } from './routes/sessions.$
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssistantRoute = AssistantRouteImport.update({
+  id: '/assistant',
+  path: '/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReplayRoute = ReplayRouteImport.update({
@@ -67,6 +73,7 @@ const SessionsSessionIdReplayRoute = SessionsSessionIdReplayRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/assistant': typeof AssistantRoute
   '/replay': typeof ReplayRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/assistant': typeof AssistantRoute
   '/replay': typeof ReplayRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
@@ -90,6 +98,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/assistant': typeof AssistantRoute
   '/replay': typeof ReplayRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
@@ -103,6 +112,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/assistant'
     | '/replay'
     | '/councils/$councilId'
     | '/councils/new'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/assistant'
     | '/replay'
     | '/councils/$councilId'
     | '/councils/new'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/assistant'
     | '/replay'
     | '/councils/$councilId'
     | '/councils/new'
@@ -137,6 +149,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AssistantRoute: typeof AssistantRoute
   ReplayRoute: typeof ReplayRoute
   CouncilsCouncilIdRoute: typeof CouncilsCouncilIdRoute
   CouncilsNewRoute: typeof CouncilsNewRoute
@@ -154,6 +167,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assistant': {
+      id: '/assistant'
+      path: '/assistant'
+      fullPath: '/assistant'
+      preLoaderRoute: typeof AssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/replay': {
@@ -217,6 +237,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AssistantRoute: AssistantRoute,
   ReplayRoute: ReplayRoute,
   CouncilsCouncilIdRoute: CouncilsCouncilIdRoute,
   CouncilsNewRoute: CouncilsNewRoute,

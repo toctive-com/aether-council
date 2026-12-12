@@ -50,7 +50,7 @@ export function AssistantComposer({
       <label htmlFor={ASSISTANT_COMPOSER_ID} className="sr-only">
         Message the assistant
       </label>
-      <div className="flex items-end gap-2 rounded-xl border border-line bg-hall/60 p-1.5 focus-within:border-accent-strong">
+      <div className="flex items-end gap-2 rounded-xl border border-line bg-hall/60 p-1.5">
         <textarea
           id={ASSISTANT_COMPOSER_ID}
           value={draft}
@@ -60,7 +60,7 @@ export function AssistantComposer({
           maxLength={MAX_ASSISTANT_MESSAGE_LENGTH}
           placeholder="Ask, or tell the assistant what to change…"
           aria-describedby={showCounter ? `${hintId} ${counterId}` : hintId}
-          className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-ink placeholder:text-faint focus:outline-none [field-sizing:content]"
+          className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-2 py-1.5 text-base text-ink sm:text-sm placeholder:text-faint [field-sizing:content]"
         />
         <button
           type="submit"
