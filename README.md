@@ -27,14 +27,43 @@ pnpm dev                  # web on http://localhost:3000, API on http://localhos
 
 ## Scripts
 
-| Command        | Does                                                         |
-| -------------- | ------------------------------------------------------------ |
-| `pnpm dev`     | Builds `shared`, then runs every package in watch mode       |
-| `pnpm build`   | Production builds of all packages                            |
-| `pnpm check`   | Typecheck, lint and format check                             |
-| `pnpm test`    | Unit and integration tests (Vitest)                          |
-| `pnpm e2e`     | Builds and runs the apps on ports 3100/8797, then Playwright |
-| `pnpm db:up`   | Starts Postgres and waits until it is healthy                |
-| `pnpm db:down` | Stops Postgres (data persists in the `aether-pgdata` volume) |
+| Command           | Does                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `pnpm dev`        | Builds `shared`, then runs every package in watch mode                                     |
+| `pnpm build`      | Production builds of all packages                                                          |
+| `pnpm check`      | Typecheck, lint and format check                                                           |
+| `pnpm test`       | Unit and integration tests (Vitest)                                                        |
+| `pnpm e2e`        | Builds and runs the apps on ports 3100/8797, then Playwright                               |
+| `pnpm db:up`      | Starts Postgres and waits until it is healthy                                              |
+| `pnpm db:down`    | Stops Postgres (data persists in the `aether-pgdata` volume)                               |
+| `pnpm db:migrate` | Applies pending migrations (the server also does this on boot unless `AUTO_MIGRATE=false`) |
 
 Run `pnpm --filter @aether/e2e exec playwright install chromium` once before the first `pnpm e2e`.
+Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_TEST`), so `pnpm db:up` must be running.
+
+## HTTP API
+
+All routes are under `/api`. Errors always have the shape `{ "error": "<CODE>", "message": "…", "issues"?: [{ "path", "message" }] }`.
+
+| Method & path                                    | Purpose                                                                                | Success              | Notable errors                                               |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------ |
+| `GET /health`                                    | Service and database status                                                            | 200 / 503            |                                                              |
+| `GET /councils`                                  | Council summaries, presets first                                                       | 200                  |                                                              |
+| `GET /councils/:id`                              | Full council config                                                                    | 200                  | 404 `COUNCIL_NOT_FOUND`                                      |
+| `POST /councils`                                 | Create a user council                                                                  | 201                  | 422 `VALIDATION_FAILED` (field issues), 409 `COUNCIL_EXISTS` |
+| `PUT /councils/:id`                              | Replace a user council                                                                 | 200                  | 403 `PRESET_READ_ONLY`, 422 id change                        |
+| `DELETE /councils/:id`                           | Delete a user council                                                                  | 204                  | 403 `PRESET_READ_ONLY`                                       |
+| `POST /councils/validate`                        | Dry-run validation for the editor                                                      | 200 `{ ok, issues }` |                                                              |
+| `POST /sessions`                                 | Start a session `{ councilId, mode, prompt, seed?, pacing? }`                          | 201                  | 404 `COUNCIL_NOT_FOUND`, 422                                 |
+| `GET /sessions`                                  | Recent sessions                                                                        | 200                  |                                                              |
+| `GET /sessions/:id`                              | Metadata, status and the reduced session view                                          | 200                  | 404 `SESSION_NOT_FOUND`                                      |
+| `GET /sessions/:id/stream`                       | Server-Sent Events; resumes after `Last-Event-ID` or `?after=`; ends with `event: end` | 200                  | 404, 422                                                     |
+| `POST /sessions/:id/spotlight`                   | `{ agentId \| null }`                                                                  | 204                  | 409 `INVALID_STATE`, 422 `UNKNOWN_AGENT`                     |
+| `POST /sessions/:id/messages`                    | `{ text }`; agents reply on the stream                                                 | 202                  | 409, 422 `EMPTY_MESSAGE`                                     |
+| `POST /sessions/:id/invite`                      | `{ agentId }` with a raised hand                                                       | 202                  | 409 `NO_PENDING_PING`                                        |
+| `POST /sessions/:id/dismiss`                     | `{ agentId }`                                                                          | 204                  | 409 `NO_PENDING_PING`                                        |
+| `POST /sessions/:id/pacing`                      | `{ speed?, paused?, step? }`                                                           | 204                  | 422                                                          |
+| `POST /sessions/:id/close`                       | End the session                                                                        | 204                  |                                                              |
+| `GET /sessions/:id/export?format=json\|md\|html` | Download the session                                                                   | 200                  | 404, 422                                                     |
+
+Commands on a session that has ended (closed, idle-timed-out, or interrupted by a server restart) return 409 `SESSION_NOT_LIVE`; it can still be streamed and exported.

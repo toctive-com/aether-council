@@ -15,5 +15,9 @@ export default defineConfig({
   ],
   resolve: { conditions: ['@aether/source'] },
   ssr: { resolve: { conditions: ['@aether/source'] } },
-  test: { include: ['src/**/*.test.ts', 'test/**/*.test.ts'] },
+  test: {
+    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    // Integration tests share one Postgres test database.
+    fileParallelism: false,
+  },
 });

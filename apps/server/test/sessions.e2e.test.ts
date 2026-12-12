@@ -1,0 +1,216 @@
+import type { SessionView } from '@aether/shared';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TEST_DATABASE_URL, resetDatabase, startApp, waitFor } from './harness.js';
+
+let app: NestFastifyApplication;
+
+interface Detail {
+  session: { id: string; status: string; lastSeq: number; councilName: string };
+  status: string;
+  live: boolean;
+  view: SessionView | null;
+}
+
+const post = (url: string, payload?: object) =>
+  app.inject({ method: 'POST', url, ...(payload ? { payload } : {}) });
+const detail = async (id: string) =>
+  (await app.inject({ method: 'GET', url: `/api/sessions/${id}` })).json<Detail>();
+
+async function createSession(payload: object = {}): Promise<string> {
+  const res = await post('/api/sessions', {
+    councilId: 'strategy-council',
+    mode: 'problem',
+    prompt: 'Should we rebuild our checkout as microservices before Black Friday?',
+    seed: 42,
+    ...payload,
+  });
+  expect(res.statusCode).toBe(201);
+  return res.json<Detail>().session.id;
+}
+
+const awaitingUser = (id: string) =>
+  waitFor(async () => {
+    const d = await detail(id);
+    return d.status === 'awaiting_user' ? d : undefined;
+  });
+
+async function storedEvents(id: string): Promise<{ seq: number; type: string }[]> {
+  const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ seq: number; type: string }>(
+      'select seq, type from session_events where session_id = $1 order by seq',
+      [id],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+// Reset once: sessions keep persisting in the background after a test's assertions finish,
+// so truncating between tests would race with their writes. Every test uses its own sessions.
+beforeAll(async () => {
+  await resetDatabase();
+  app = await startApp();
+});
+afterAll(async () => {
+  await app.close();
+});
+
+describe('session lifecycle', () => {
+  it('runs a round to awaiting_user and persists every event in order', async () => {
+    const id = await createSession();
+    const done = await awaitingUser(id);
+    expect(done.live).toBe(true);
+    expect(done.view?.summary).not.toBeNull();
+    expect(done.session.councilName).toBe('Strategy Council');
+
+    const stored = await waitFor(async () => {
+      const rows = await storedEvents(id);
+      return rows.length === done.view!.lastSeq ? rows : undefined;
+    });
+    expect(stored.map((r) => r.seq)).toEqual(stored.map((_, i) => i + 1));
+    expect(stored[0]!.type).toBe('session:started');
+
+    const list = await app.inject({ method: 'GET', url: '/api/sessions' });
+    expect(list.json<{ id: string; live: boolean; status: string }[]>()[0]).toMatchObject({
+      id,
+      live: true,
+    });
+  });
+
+  it('serves the 1-on-1 spotlight: spotlight, message, invite, dismiss, close', async () => {
+    const id = await createSession();
+    await awaitingUser(id);
+
+    expect((await post(`/api/sessions/${id}/spotlight`, { agentId: 'security' })).statusCode).toBe(
+      204,
+    );
+    const sent = await post(`/api/sessions/${id}/messages`, {
+      text: 'Should we add a review gate and MFA on admin login before the launch date?',
+    });
+    expect(sent.statusCode).toBe(202);
+    const after = await awaitingUser(id);
+    const raised = Object.entries(after.view!.agents)
+      .filter(([, a]) => a.pendingPing)
+      .map(([agentId]) => agentId);
+    expect(raised.length).toBeGreaterThan(0);
+
+    expect((await post(`/api/sessions/${id}/invite`, { agentId: raised[0] })).statusCode).toBe(202);
+    await awaitingUser(id);
+    if (raised[1])
+      expect((await post(`/api/sessions/${id}/dismiss`, { agentId: raised[1] })).statusCode).toBe(
+        204,
+      );
+
+    expect((await post(`/api/sessions/${id}/close`)).statusCode).toBe(204);
+    const closed = await detail(id);
+    expect(closed).toMatchObject({ live: false, status: 'closed' });
+    expect(closed.view?.closed).toBe('completed');
+    expect((await post(`/api/sessions/${id}/messages`, { text: 'hello?' })).json()).toMatchObject({
+      error: 'SESSION_NOT_LIVE',
+    });
+  });
+
+  it('pauses, steps and resumes through the pacing endpoint', async () => {
+    const id = await createSession({ pacing: { paused: true } });
+    const started = await detail(id);
+    expect(started.view!.pacing).toEqual({ speed: 1, paused: true });
+    expect(started.view!.phase).toBe('dispatch');
+
+    expect((await post(`/api/sessions/${id}/pacing`, { step: true })).statusCode).toBe(204);
+    await waitFor(async () => ((await detail(id)).view!.lastSeq >= 3 ? true : undefined));
+    expect((await post(`/api/sessions/${id}/pacing`, { speed: 2, paused: false })).statusCode).toBe(
+      204,
+    );
+    const done = await awaitingUser(id);
+    expect(done.view!.pacing).toEqual({ speed: 2, paused: false });
+  });
+});
+
+describe('session errors', () => {
+  it.each([
+    [
+      'unknown council',
+      { councilId: 'nope', mode: 'problem', prompt: 'x' },
+      404,
+      'COUNCIL_NOT_FOUND',
+    ],
+    [
+      'empty prompt',
+      { councilId: 'strategy-council', mode: 'problem', prompt: '   ' },
+      422,
+      'VALIDATION_FAILED',
+    ],
+    [
+      'unknown mode',
+      { councilId: 'strategy-council', mode: 'vote', prompt: 'x' },
+      422,
+      'VALIDATION_FAILED',
+    ],
+    [
+      'oversized seed',
+      { councilId: 'strategy-council', mode: 'goal', prompt: 'x', seed: 2 ** 40 },
+      422,
+      'VALIDATION_FAILED',
+    ],
+  ])('rejects %s', async (_, payload, status, error) => {
+    const res = await post('/api/sessions', payload);
+    expect(res.statusCode).toBe(status);
+    expect(res.json<{ error: string }>().error).toBe(error);
+  });
+
+  it('maps command errors to 404 / 409 / 422', async () => {
+    expect(
+      (await post('/api/sessions/missing/spotlight', { agentId: 'security' })).statusCode,
+    ).toBe(404);
+
+    const id = await createSession({ pacing: { paused: true } });
+    const busy = await post(`/api/sessions/${id}/spotlight`, { agentId: 'security' });
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json()).toEqual({
+      error: 'INVALID_STATE',
+      message: 'Cannot spotlight while the session is running',
+    });
+    await post(`/api/sessions/${id}/pacing`, { paused: false });
+    await awaitingUser(id);
+
+    expect(
+      (await post(`/api/sessions/${id}/spotlight`, { agentId: 'legal' })).json(),
+    ).toMatchObject({
+      error: 'UNKNOWN_AGENT',
+    });
+    expect((await post(`/api/sessions/${id}/invite`, { agentId: 'product' })).statusCode).toBe(409);
+    expect((await post(`/api/sessions/${id}/messages`, { text: '  ' })).statusCode).toBe(422);
+    expect((await post(`/api/sessions/${id}/pacing`, {})).statusCode).toBe(422);
+  });
+});
+
+describe('restart', () => {
+  it('marks sessions left live by a previous process as interrupted and serves them read-only', async () => {
+    const id = await createSession();
+    await awaitingUser(id);
+    await waitFor(async () =>
+      (await storedEvents(id)).length === (await detail(id)).view!.lastSeq ? true : undefined,
+    );
+
+    const second = await startApp(); // a fresh process: empty registry, same database
+    try {
+      const res = await second.inject({ method: 'GET', url: `/api/sessions/${id}` });
+      const stored = res.json<Detail>();
+      expect(stored).toMatchObject({ live: false, status: 'interrupted' });
+      expect(stored.view?.summary).not.toBeNull();
+      const cmd = await second.inject({
+        method: 'POST',
+        url: `/api/sessions/${id}/spotlight`,
+        payload: { agentId: 'security' },
+      });
+      expect(cmd.json()).toMatchObject({ error: 'SESSION_NOT_LIVE' });
+    } finally {
+      await second.close();
+    }
+  });
+});

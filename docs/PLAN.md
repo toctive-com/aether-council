@@ -47,9 +47,10 @@ aether-council/
 │  │                   defenses, replies, plan steps, plan links) that mock and LLM backends implement
 │  ├─ providers/       types.ts, openai-compatible.ts, openrouter.ts, anthropic.ts, gemini.ts, cache.ts, registry.ts
 │  ├─ mock/            seeded-rng.ts, topic.ts (prompt key phrases), phrase-banks.ts, mock-engine.ts
-│  ├─ persistence/     schema.ts (Drizzle), db.ts, drizzle/ (generated migrations), councils-repo.ts, sessions-repo.ts, events-repo.ts
-│  ├─ export/          json.ts, markdown.ts, html-transcript.ts (self-contained file)
-│  ├─ modules/         councils/, sessions/, stream/ (raw-reply SSE), export/, health/
+│  ├─ persistence/     schema.ts (Drizzle), db.ts, councils-repository.ts, sessions-repository.ts (sessions + event log),
+│  │                   event-persister.ts (ordered write-behind batches); migrations in apps/server/drizzle/
+│  ├─ modules/         persistence/, councils/, sessions/ (service, controller, raw-reply SSE in sse.ts), export/
+│  │                   (renderers/ json.ts, markdown.ts, html.ts), health/
 │  │                   (each: *.module.ts, *.controller.ts, *.service.ts, dto/ as zod schemas)
 │  ├─ common/          zod-validation.pipe.ts, exception filters
 │  ├─ app.module.ts
@@ -164,7 +165,13 @@ Envelope: `{ seq, sessionId, ts, type, payload }`. `seq` starts at 1, is monoton
 
 **Session view.** `applyEvent` / `reduceEvents` in `packages/shared/src/reducer` fold events into a `SessionView`. Agent HUD status (`idle`, `consulting`, `speaking`, `listening`, `flagged`) is always derived by `selectAgentStatus`, never stored. Replayed events (`seq <= lastSeq`) are ignored. The first sequence gap is recorded in `seqGap` so the client can resync. Producer mistakes, such as a token for a finished message, are kept in `anomalies` instead of crashing the UI.
 
-**REST commands:** `POST /sessions` · `POST /sessions/:id/spotlight` · `POST /sessions/:id/messages` · `POST /sessions/:id/invite/:agentId` · `POST /sessions/:id/pacing` · `GET /sessions/:id/stream` (SSE) · `GET /sessions/:id/export?format=json|md|html` · CRUD on `/councils`.
+**HTTP API:** full route table, status codes and error codes in `README.md` → _HTTP API_. Summary: CRUD + dry-run validation on `/councils` (presets are read-only), `POST /sessions`, `GET /sessions[/:id]`, commands `POST /sessions/:id/{spotlight,messages,invite,dismiss,pacing,close}`, `GET /sessions/:id/stream` (SSE), `GET /sessions/:id/export?format=json|md|html`.
+
+**Streaming and persistence (Phase 5).**
+
+- SSE frames are `id: <seq>` + `data: <event JSON>`. The stream replays after `Last-Event-ID` / `?after=`, tails live events (subscribe first, de-duplicate by seq), sends a heartbeat comment every 15 s and a final `event: end` once nothing more can arrive. Writes respect socket backpressure. Open streams are ended before the HTTP server closes on shutdown.
+- Every event is written to `session_events` by an ordered write-behind persister (batches of up to 100 events or 50 ms). Each batch is one transaction that only applies if it continues the stored log exactly (`last_seq = first - 1`), so a gap is impossible.
+- Live sessions stay in memory until closed or idle for `SESSION_IDLE_TIMEOUT_MINUTES`. Sessions that were live when the process stopped are marked `interrupted` on boot and served read-only from the database (stream, detail, export).
 
 ---
 

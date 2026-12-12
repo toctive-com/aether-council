@@ -23,7 +23,13 @@ export default defineConfig({
       command:
         'pnpm --filter @aether/shared build && pnpm --filter @aether/server build && pnpm --filter @aether/server start',
       url: `http://localhost:${API_PORT}/api/health`,
-      env: { SERVER_PORT: String(API_PORT), WEB_ORIGIN: `http://localhost:${WEB_PORT}` },
+      env: {
+        SERVER_PORT: String(API_PORT),
+        WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
+        // Never write E2E sessions into the dev database.
+        DATABASE_URL:
+          process.env.DATABASE_URL_TEST ?? 'postgres://aether:aether@localhost:5442/aether_test',
+      },
       reuseExistingServer: false,
       cwd: '..',
     },
