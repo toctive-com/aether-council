@@ -3,6 +3,8 @@ import { TEST_DATABASE_URL } from './global-setup.js';
 
 const WEB_PORT = 3100;
 const API_PORT = 8797;
+/** Relative to apps/web; inside the git-ignored dist/ but apart from a normal build's output. */
+const WEB_OUT_DIR = 'dist/e2e';
 const isCI = Boolean(process.env.CI);
 
 // E2E builds and runs production bundles on dedicated ports so it never collides with `pnpm dev`.
@@ -60,7 +62,10 @@ export default defineConfig({
     },
     {
       name: 'web',
-      command: `pnpm --filter @aether/web build && pnpm --filter @aether/web exec vite preview --port ${WEB_PORT} --strictPort`,
+      // Its own output directory, so E2E never overwrites the bundle a running `vite preview`
+      // on port 3000 serves; --bypass-lock lets the two previews coexist (different ports
+      // and directories).
+      command: `pnpm --filter @aether/web exec vite build --outDir ${WEB_OUT_DIR} && pnpm --filter @aether/web exec vite preview --outDir ${WEB_OUT_DIR} --port ${WEB_PORT} --strictPort --bypass-lock`,
       url: `http://localhost:${WEB_PORT}`,
       // VITE_E2E exposes window.__aether (scene state) for the 3D assertions.
       env: { VITE_API_URL: `http://localhost:${API_PORT}`, VITE_E2E: '1' },

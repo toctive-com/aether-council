@@ -1,8 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import {
+  API,
+  confirm,
+  createCouncilByChat,
+  deleteCouncil,
+  openPanel,
+  sendForProposal,
+} from '../support/assistant.js';
 import { uniqueId } from '../support/unique-id.js';
-
-const API = 'http://localhost:8797/api';
 
 /**
  * A captioned 2D hall seat shows a decorative monogram ("PS", aria-hidden) before its caption.
@@ -75,9 +81,16 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user', {
       timeout: 30_000,
     });
-    for (const path of ['/sessions', `/sessions/${id}/replay?view=2d`, '/replay']) {
+    // Scan each page once it has loaded, not its loading state: the replay page first fetches
+    // the whole event log, which can take seconds while other workers run sessions.
+    const pages = [
+      ['/sessions', page.getByRole('heading', { level: 1, name: 'Sessions' })],
+      [`/sessions/${id}/replay?view=2d`, page.getByTestId('session-phase')],
+      ['/replay', page.getByRole('heading', { level: 1, name: 'Replay an archive' })],
+    ] as const;
+    for (const [path, ready] of pages) {
       await page.goto(path);
-      await expect(page.locator('main').first()).toBeVisible();
+      await expect(ready).toBeVisible({ timeout: 15_000 });
       expect(await violations(page), path).toEqual([]);
     }
   });
@@ -120,5 +133,54 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('[data-hall-seat]')).toHaveCount(12);
     expect(await violations(page)).toEqual([]);
+  });
+
+  test('the assistant panel with an applied and a pending proposal', async ({ page, request }) => {
+    const name = uniqueId('A11y Panel').replace(/-/g, ' ');
+    await page.goto('/councils');
+    const panel = await openPanel(page);
+    const { id } = await createCouncilByChat(panel, name);
+    try {
+      await sendForProposal(
+        panel,
+        `add a member Compliance to ${name} with sub-agents Rule Finder and Audit Checker`,
+        'edit_council',
+      );
+      await expect(panel.getByTestId('proposal-status')).toHaveText([
+        'Applied',
+        'Awaiting your OK',
+      ]);
+      expect(await violations(page)).toEqual([]);
+
+      // The demo-mode command list, open.
+      await panel.getByTestId('assistant-brain').locator('summary').click();
+      await expect(panel.getByTestId('assistant-brain').getByRole('list')).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+    } finally {
+      await deleteCouncil(request, id);
+    }
+  });
+
+  test('the assistant page with a live preview', async ({ page, request }) => {
+    const name = uniqueId('A11y Page').replace(/-/g, ' ');
+    await page.goto('/assistant');
+    const main = page.locator('main');
+    const { id } = await createCouncilByChat(main, name);
+    try {
+      const edit = await sendForProposal(main, `remove Marketing from ${name}`, 'edit_council');
+      await expect(main.getByTestId('assistant-preview')).toHaveAttribute(
+        'data-proposal-id',
+        (await edit.getAttribute('data-proposal-id')) ?? '',
+      );
+      await expect(main.getByTestId('preview-removed')).toHaveText('Marketing');
+      expect(await violations(page)).toEqual([]);
+
+      await confirm(edit);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(main.getByTestId('assistant-preview')).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+    } finally {
+      await deleteCouncil(request, id);
+    }
   });
 });
