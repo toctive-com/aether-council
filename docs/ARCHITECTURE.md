@@ -53,7 +53,7 @@ A second entry point, `@aether/shared/testing`, provides `createEventFactory` fo
  useSessionStore.applyEvents ── applyEvent (shared reducer) ──▶ SessionView
    │                                     (seqGap? → refetch GET /sessions/:id, reconnect)
    ▼
- HallStage (Hall3D | Hall2D) · TranscriptDrawer · FloorPanel · PlanView · AgentCard
+ HallStage (Hall3D | Hall2D) · TranscriptDrawer · FloorPanel · SummaryPanel · PlanView · AgentCard
 
  Later: GET /api/sessions/:id/export?format=json|md|html ──▶ archive / Markdown / HTML
         ReplayWorkspace replays a JSON archive through the same reducer, in the browser
@@ -208,6 +208,10 @@ All env vars are parsed once at boot by the zod schema in `src/config.ts`; inval
 - `src/state/use-session-connection.ts`: opens the stream after the snapshot's `lastSeq`. The reducer ignores events at or below `lastSeq` and records the first sequence gap in `view.seqGap`. On a gap the hook refetches `GET /sessions/:id`, re-hydrates (keeping the selection and tab) and reconnects.
 - Agent HUD status (`idle`, `consulting`, `speaking`, `listening`, `flagged`) is derived by `selectAgentStatus` in `shared`, never stored. `selectFloorOpen` mirrors the server's `awaiting_user` rule, so the UI never offers a command the server would refuse.
 
+### Summary and citations (`src/ui/summary/`)
+
+`SummaryPanel` renders `view.summary` (from `summary:synthesized`): the chair's points, then one card per member, previewing six members with a "Show all" toggle. Each citation chip is labelled with the cited message's author, looked up through `view.messageIndex`. A click calls `onShowMessage(messageId)`. The page answers by switching the transcript to **All council**, expanding the drawer and passing `TranscriptDrawer` a `jumpRequest` `{ messageId, nonce }`. The log scrolls to the message and highlights it on the next frame. Each nonce is honoured once, so a later tab switch that remounts the log does not replay an old jump.
+
 ### Hall: 3D with a 2D fallback
 
 `HallStage` (`src/scene3d/HallStage.tsx`) takes the same props as `Hall2D` (`src/ui/hall/Hall2D.tsx`). Server rendering and first paint always show the 2D hall. On the client, `useWebGLSupport` (`src/scene3d/webgl.ts`) decides, then `Hall3D` is loaded with `React.lazy`, so three.js lives only in that chunk. `SceneErrorBoundary` and `webglcontextlost` fall back to 2D for the rest of the page's life. The 3D / 2D toggle is stored in `localStorage` (`aether:hall-view`); `?view=2d` forces 2D. Seat positions come from `src/scene3d/layout.ts`, shared by both views. `hall-state.ts` maps a `SessionView` to per-seat display state for both.
@@ -216,7 +220,7 @@ The 3D scene components (`Amphitheater`, `Dais`, `Podium`, `AgentTotem`, `SubAge
 
 ### Replay (`src/ui/replay/`)
 
-Replay never calls the server once the archive is loaded. `replay.ts` builds a timeline from real event timestamps, each gap clamped to 1 ms..1.5 s, and rebuilds the view through the shared reducer with checkpoints every 200 events, so seeking is fast. `use-replay.ts` drives play, pause, speed (0.5x to 16x), scrub and beat steps. `ReplayWorkspace.tsx` renders the same `HallStage`, `TranscriptDrawer` and `PlanView` as the live page. The archive contract (`SessionArchiveSchema`, format `aether-council-session` v1) lives in `packages/shared/src/archive/` and is shared with the server's JSON exporter.
+Replay never calls the server once the archive is loaded. `replay.ts` builds a timeline from real event timestamps, each gap clamped to 1 ms..1.5 s, and rebuilds the view through the shared reducer with checkpoints every 200 events, so seeking is fast. `use-replay.ts` drives play, pause, speed (0.5x to 16x), scrub and beat steps. `ReplayWorkspace.tsx` renders the same `HallStage`, `TranscriptDrawer`, `SummaryPanel` and `PlanView` as the live page. The archive contract (`SessionArchiveSchema`, format `aether-council-session` v1) lives in `packages/shared/src/archive/` and is shared with the server's JSON exporter.
 
 ### Council editor (`src/ui/editor/`)
 
@@ -256,7 +260,7 @@ Replay never calls the server once the archive is loaded. `replay.ts` builds a t
 | Add an HTTP route                                   | The module's controller under `apps/server/src/modules/`, `apps/web/src/net/api.ts`, README route table                  |
 | Change an export format                             | `apps/server/src/modules/export/renderers/`; the archive schema is in `packages/shared/src/archive/`                     |
 | Change how a member looks in the hall               | `apps/web/src/ui/hall/hall-state.ts` (both views), `Hall2D.tsx`, `apps/web/src/scene3d/`                                 |
-| Change the transcript, floor or plan view           | `apps/web/src/ui/transcript/`, `ui/floor/`, `ui/plan/`                                                                   |
+| Change the transcript, floor, summary or plan view  | `apps/web/src/ui/transcript/`, `ui/floor/`, `ui/summary/`, `ui/plan/`                                                    |
 | Change stream or resync behaviour                   | `apps/web/src/net/session-stream.ts`, `apps/web/src/state/use-session-connection.ts`                                     |
 | Change replay timing or controls                    | `apps/web/src/ui/replay/`                                                                                                |
 | Change the council editor                           | `apps/web/src/ui/editor/`                                                                                                |

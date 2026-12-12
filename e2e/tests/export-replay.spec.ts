@@ -96,10 +96,12 @@ test.describe('exports and replay', () => {
     await page.getByRole('button', { name: 'Jump to the end' }).click();
     expect(await replayedIds(page)).toEqual(live);
     await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user');
+    await expect(page.getByTestId('summary-panel')).toBeVisible();
 
     // Play it through from the start at 16x.
     await page.getByRole('button', { name: 'Back to the start' }).click();
     await expect(entries(page)).toHaveCount(0);
+    await expect(page.getByTestId('summary-panel')).toHaveCount(0);
     await page.getByRole('button', { name: '16x' }).click();
     await page.getByRole('button', { name: 'Play' }).click();
     await expect(bar(page)).toHaveAttribute('data-playing', 'true');

@@ -5,6 +5,7 @@ import {
   selectSubAgents,
   type AgentId,
   type CouncilEvent,
+  type MessageId,
 } from '@aether/shared';
 import { useMemo, useState, type ReactNode } from 'react';
 import { HallStage } from '../../scene3d/HallStage';
@@ -17,7 +18,8 @@ import { AppHeader } from '../header/AppHeader';
 import { CameraPresets } from '../header/CameraPresets';
 import { MODE_LABEL, PHASE_LABEL } from '../labels';
 import { PlanView } from '../plan/PlanView';
-import { TranscriptDrawer } from '../transcript/TranscriptDrawer';
+import { SummaryPanel } from '../summary/SummaryPanel';
+import { TranscriptDrawer, type TranscriptJumpRequest } from '../transcript/TranscriptDrawer';
 import { ReplayBar } from './ReplayBar';
 import { phaseMarks, buildTimeline } from './replay';
 import { useReplay } from './use-replay';
@@ -40,6 +42,7 @@ export function ReplayWorkspace({ events, source, actions }: ReplayWorkspaceProp
   const [selected, setSelected] = useState<AgentId | null>(null);
   const [tab, setTab] = useState<TranscriptTab>('all');
   const [collapsed, setCollapsed] = useState(false);
+  const [jumpRequest, setJumpRequest] = useState<TranscriptJumpRequest | null>(null);
   const view = replay.view;
   const index = useMemo(() => (view ? indexCouncil(view.council) : null), [view]);
   const agents = useMemo(() => (view ? hallAgentsFromView(view) : {}), [view]);
@@ -50,6 +53,11 @@ export function ReplayWorkspace({ events, source, actions }: ReplayWorkspaceProp
     setSelected(id);
     // Same rule as the live page: selecting filters to the member, clearing returns to all.
     setTab((t) => (id ? 'agent' : t === 'agent' ? 'all' : t));
+  };
+  const showMessage = (messageId: MessageId) => {
+    setTab('all');
+    setCollapsed(false);
+    setJumpRequest((r) => ({ messageId, nonce: (r?.nonce ?? 0) + 1 }));
   };
 
   return (
@@ -126,11 +134,20 @@ export function ReplayWorkspace({ events, source, actions }: ReplayWorkspaceProp
               onClose={() => selectAgent(null)}
             />
           )}
+          {view.summary && (
+            <SummaryPanel
+              summary={view.summary}
+              index={index}
+              view={view}
+              onShowMessage={showMessage}
+            />
+          )}
           {view.plan && <PlanView plan={view.plan} index={index} />}
         </section>
         <TranscriptDrawer
           view={view}
           tab={tab}
+          jumpRequest={jumpRequest}
           selectedAgentId={selectedId}
           onTabChange={setTab}
           onSelectAgent={selectAgent}

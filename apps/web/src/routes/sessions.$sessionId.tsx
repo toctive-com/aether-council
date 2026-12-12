@@ -6,6 +6,7 @@ import {
   selectPendingPings,
   selectSubAgents,
   type AgentId,
+  type MessageId,
   type SessionView,
 } from '@aether/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -32,7 +33,8 @@ import { hallAgentsFromView } from '../ui/hall/hall-state';
 import { MODE_LABEL, PHASE_LABEL } from '../ui/labels';
 import { FloorPanel } from '../ui/floor/FloorPanel';
 import { PlanView } from '../ui/plan/PlanView';
-import { TranscriptDrawer } from '../ui/transcript/TranscriptDrawer';
+import { SummaryPanel } from '../ui/summary/SummaryPanel';
+import { TranscriptDrawer, type TranscriptJumpRequest } from '../ui/transcript/TranscriptDrawer';
 
 export const Route = createFileRoute('/sessions/$sessionId')({
   loader: ({ params }) => getSession(params.sessionId).catch(rethrowNotFound),
@@ -81,6 +83,7 @@ function SessionWorkspace({
   const selectAgent = useSessionStore((s) => s.selectAgent);
   const setTranscriptTab = useSessionStore((s) => s.setTranscriptTab);
   const [drawerCollapsed, setDrawerCollapsed] = useState(false);
+  const [jumpRequest, setJumpRequest] = useState<TranscriptJumpRequest | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const agents = useMemo(() => hallAgentsFromView(view), [view]);
@@ -110,6 +113,13 @@ function SessionWorkspace({
       () => sessionCommands.spotlight(sessionId, agentId),
       'The spotlight change did not reach the server.',
     );
+
+  /** Opens a cited message: whole-council tab, drawer expanded, then scroll + highlight. */
+  const showMessage = (messageId: MessageId) => {
+    setTranscriptTab('all');
+    setDrawerCollapsed(false);
+    setJumpRequest((r) => ({ messageId, nonce: (r?.nonce ?? 0) + 1 }));
+  };
 
   const selected = selectedAgentId && view.agents[selectedAgentId] ? selectedAgentId : null;
   // Card: the member you picked, else the one in the spotlight.
@@ -259,11 +269,20 @@ function SessionWorkspace({
               }
             />
           )}
+          {view.summary && (
+            <SummaryPanel
+              summary={view.summary}
+              index={index}
+              view={view}
+              onShowMessage={showMessage}
+            />
+          )}
           {view.plan && <PlanView plan={view.plan} index={index} />}
         </section>
         <TranscriptDrawer
           view={view}
           tab={transcriptTab}
+          jumpRequest={jumpRequest}
           selectedAgentId={selected}
           onTabChange={setTranscriptTab}
           onSelectAgent={selectAgent}

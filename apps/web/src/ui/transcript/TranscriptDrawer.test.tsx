@@ -12,7 +12,7 @@ import {
 import { createEventFactory, type EventFactory } from '@aether/shared/testing';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TranscriptTab } from '../../state/session-store';
 import { TranscriptDrawer, type TranscriptDrawerProps } from './TranscriptDrawer';
 
@@ -319,6 +319,71 @@ describe('TranscriptDrawer entries', () => {
     expect(entryOfKind('agent')[0]!.dataset.highlighted).toBe('true');
     // The deferral raised in m1 shares the message id but is not the target.
     expect(entryOfKind('deferral')[0]!.dataset.highlighted).toBeUndefined();
+  });
+
+  describe('jump requests', () => {
+    let frames: FrameRequestCallback[] = [];
+    let scrollIntoView = vi.fn();
+    beforeEach(() => {
+      frames = [];
+      scrollIntoView = vi.fn();
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+        frames[id - 1] = () => {};
+      });
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const flushFrames = () =>
+      act(() => {
+        const due = frames;
+        frames = [];
+        due.forEach((cb) => cb(0));
+      });
+    const highlighted = () => entries().filter((e) => e.dataset.highlighted === 'true');
+
+    it('scrolls to and highlights the requested message on the next frame', () => {
+      const { rerenderWith } = setup(debate().view());
+      rerenderWith({ jumpRequest: { messageId: 'm2', nonce: 1 } });
+      expect(highlighted()).toHaveLength(0);
+      flushFrames();
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+      expect(highlighted()).toEqual([entryOfKind('agent')[1]]);
+    });
+
+    it('honours each request once, even when a tab switch remounts the log', () => {
+      const view = debate().view();
+      const { rerenderWith } = setup(view, { tab: 'agent', selectedAgentId: 'security' });
+      // The parent switches to the whole council in the same update as the request.
+      rerenderWith({
+        tab: 'all',
+        selectedAgentId: 'security',
+        jumpRequest: { messageId: 'm2', nonce: 1 },
+      });
+      flushFrames();
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+      // Later tab changes remount the log again without replaying the old jump.
+      rerenderWith({
+        tab: 'agent',
+        selectedAgentId: 'security',
+        jumpRequest: { messageId: 'm2', nonce: 1 },
+      });
+      rerenderWith({
+        tab: 'all',
+        selectedAgentId: 'security',
+        jumpRequest: { messageId: 'm2', nonce: 1 },
+      });
+      flushFrames();
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+      // A new nonce repeats the jump for the same message.
+      rerenderWith({
+        tab: 'all',
+        selectedAgentId: 'security',
+        jumpRequest: { messageId: 'm2', nonce: 2 },
+      });
+      flushFrames();
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('only re-renders the entry that changed when a token arrives', () => {

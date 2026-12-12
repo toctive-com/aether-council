@@ -93,6 +93,38 @@ test.describe('council session', () => {
     await expect(entries(page).and(page.locator('[data-kind="finding"]'))).toHaveCount(0);
   });
 
+  test('the round ends with a cited summary whose citations open the transcript', async ({
+    page,
+  }) => {
+    await convene(page, 'Pricing debate');
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user', {
+      timeout: 30_000,
+    });
+    const summary = page.getByRole('region', { name: 'Council summary' });
+    await expect(summary).toBeVisible();
+    await expect(summary.getByTestId('summary-section')).toHaveCount(6);
+
+    // Start from a filtered, collapsed transcript: the citation has to undo both.
+    await selectSeat(page, 'security');
+    await page.getByRole('button', { name: 'Collapse council transcript' }).click();
+
+    const citation = summary
+      .locator('[data-testid="summary-section"][data-owner="economics"]')
+      .getByTestId('summary-citation')
+      .first();
+    const messageId = await citation.getAttribute('data-message-id');
+    expect(messageId).toBeTruthy();
+    await citation.click();
+
+    await expect(page.getByTestId('transcript')).toHaveAttribute('data-collapsed', 'false');
+    await expect(page.getByRole('tab', { selected: true })).toHaveText('All council');
+    const target = entries(page).and(
+      page.locator(`[data-kind="agent"][data-message-id="${messageId}"]`),
+    );
+    await expect(target).toHaveAttribute('data-highlighted', 'true');
+    await expect(target).toBeInViewport();
+  });
+
   test('explains a session that does not exist', async ({ page }) => {
     await page.goto('/sessions/00000000-0000-0000-0000-000000000000');
     await expect(page.getByRole('alert')).toContainText('Not found');

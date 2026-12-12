@@ -33,6 +33,17 @@ export interface TranscriptDrawerProps {
   collapsed: boolean;
   onToggleCollapsed(): void;
   className?: string;
+  /**
+   * Scroll to and highlight a message (e.g. a summary citation). A new `nonce` repeats the
+   * jump for the same message. The parent makes the message visible first: drawer expanded,
+   * on a tab that lists it.
+   */
+  jumpRequest?: TranscriptJumpRequest | null;
+}
+
+export interface TranscriptJumpRequest {
+  messageId: MessageId;
+  nonce: number;
 }
 
 /** Distance from the bottom (px) within which the log keeps following new content. */
@@ -69,6 +80,15 @@ export function TranscriptDrawer(props: TranscriptDrawerProps): JSX.Element {
     [],
   );
   const toggleCollapsed = () => props.onToggleCollapsed();
+
+  // Each request is honoured once, even when a tab switch remounts the log afterwards.
+  const handledJumpNonce = useRef<number | null>(null);
+  const takeJump = useCallback((): MessageId | null => {
+    const request = latestProps.current.jumpRequest;
+    if (!request || request.nonce === handledJumpNonce.current) return null;
+    handledJumpNonce.current = request.nonce;
+    return request.messageId;
+  }, []);
 
   const ids = useId();
   const panelId = `${ids}-panel`;
@@ -181,6 +201,8 @@ export function TranscriptDrawer(props: TranscriptDrawerProps): JSX.Element {
           council={council}
           entries={entries}
           onSelectAgent={selectAgent}
+          jumpNonce={props.jumpRequest?.nonce ?? null}
+          takeJump={takeJump}
           empty={<EmptyState view={view} tab={activeTab} agent={selectedAgent} />}
         />
       </div>
@@ -348,12 +370,17 @@ function TranscriptLog({
   council,
   entries,
   onSelectAgent,
+  jumpNonce,
+  takeJump,
   empty,
 }: {
   view: SessionView;
   council: CouncilIndex;
   entries: readonly TranscriptEntry[];
   onSelectAgent: (agentId: AgentId) => void;
+  /** Changes when the parent asks for a jump; `takeJump` yields the message once. */
+  jumpNonce: number | null;
+  takeJump: () => MessageId | null;
   empty: ReactNode;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -402,6 +429,20 @@ function TranscriptLog({
     clearTimeout(highlightTimer.current);
     highlightTimer.current = setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
   }, []);
+
+  // Next frame: a log remounted by the tab switch has laid out its entries by then. The
+  // request is taken inside the callback so a cancelled frame (StrictMode) does not lose it.
+  useEffect(() => {
+    if (jumpNonce === null) return;
+    const frame = requestAnimationFrame(() => {
+      const messageId = takeJump();
+      if (messageId === null) return;
+      // Reading a cited message is not following the live edge.
+      setPinned(false);
+      jumpTo(messageId);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jumpNonce, takeJump, jumpTo]);
 
   const visibleMessageIds = useMemo(() => {
     const ids = new Set<MessageId>();
