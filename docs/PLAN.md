@@ -88,23 +88,32 @@ SubAgent       { id, name, task, kind: "check"|"simulation"|"draft"|"estimate", 
 ### 2.2 Scope enforcement, done mechanically rather than by prompt alone
 
 1. **Structured output.** Agents return `{ claims: [{ text, scopeTag, citations: SubAgentId[] }], deferrals: [{ topic, toAgentId }] }`.
-2. **Guardrail validator** (deterministic): every `scopeTag` must be in the speaker's `scope.in`; citations may only reference the speaker's own sub-agents; deferral targets must exist.
+2. **Guardrail validator** (deterministic, `apps/server/src/agents/scope-guardrail.ts`): every `scopeTag` must be in the speaker's `scope.in`; citations may only reference the speaker's own sub-agents that have already reported; deferral targets must exist; at most 8 claims per turn.
+   - A claim on **another agent's tag** is dropped and **converted into a deferral to that tag's owner**, so overreach becomes the canonical "Outside my scope" line instead of silent loss.
+   - A bad citation is stripped and the claim is kept (`repaired`). Unknown or empty tags drop the claim (`dropped`).
+   - A deferral with no target, or an unknown one, is routed by `resolveDeferral` (`packages/shared/src/governance/deferral.ts`): first the speaker's own out-of-scope rules, then the other agents' scope signals. A deferral nobody owns is dropped.
 3. **Repair loop:** on a violation, retry once with the violation list attached. If the claim still fails, drop it and emit `agent:scope_violation`. That event is audit-only, recorded in the log and the export, and is never displayed as speech.
-4. **Deferrals** render as the canonical line _"Outside my scope — deferring to {Agent}"_ and become `agent:deferral` events that the orchestrator can route.
+4. **Deferrals** render as the canonical line _"Outside my scope — deferring to {Agent}."_ (`formatDeferralLine`) and become `agent:deferral` events that the orchestrator can route.
 5. **Context isolation.** Sub-agents see only the prompt and their parent's task brief, never other agents or other squads.
 
 ### 2.3 Cross-examination gate (Mode C)
 
-Agent B may challenge claim _c_ by agent A **iff `c.scopeTag ∈ B.watches`**. B's rebuttal must itself carry B's own tags; the guardrail enforces this. A's defense may only use A's tags. Example: Execution watches `sec.controls`, so it can flag the timeline impact of an MFA requirement, but it cannot judge whether MFA is adequate.
+Agent B may challenge claim _c_ by agent A **iff A owns `c.scopeTag` and `c.scopeTag ∈ B.watches`** (`canChallenge` / `challengeCandidates` in `packages/shared/src/governance/intersections.ts`; the orchestrator only picks from these candidates). B's rebuttal must itself carry B's own tags; the guardrail enforces this. A's defense may only use A's tags. Example: Execution watches `sec.controls`, so it can flag the timeline impact of an MFA requirement, but it cannot judge whether MFA is adequate.
 
 ### 2.4 Domain ping, or hand-raise (Mode B bystanders)
 
 For each validated claim from the active speaker, every listener is evaluated in two tiers:
 
-- **Tier 1 (deterministic, always on).** A ping fires if `claim.scopeTag ∈ listener.watches` or the text matches the listener's `signals` above a threshold.
+- **Tier 1 (deterministic, always on;** `apps/server/src/orchestrator/domain-ping.ts`**).** Severity per claim:
+  - `critical`: the claim's tag is one the listener watches **and** the text hits the listener's own signals;
+  - `notable`: the claim's tag is one the listener watches;
+  - `info`: no watched tag, but the text hits at least 2 signals of one of the listener's scope items.
+
+  The ping's `scopeTag` is the watched tag for watch-based pings, and the listener's own matched tag for signal-only pings. Signals match whole words, case-insensitively, with an optional plural suffix.
+
 - **Tier 2 (LLM mode only, optional).** A cheap-model classifier confirms the ping and writes `reasonInScope`.
 
-Pings are debounced to at most one per listener per speaker message, and appear as `agent:domain_ping`. Listeners never speak unless the user clicks the badge, uses `@all`, or uses `@Name`.
+Pings are debounced to the strongest one per listener per speaker message, listeners with a raised hand are suppressed, and pings appear as `agent:domain_ping`. Listeners never speak unless the user clicks the badge, uses `@all`, or uses `@Name`. Mentions (`parseMentions`) resolve agent ids first, then a unique name, role-title or first-word handle (`@devils-advocate`, `@product-lead`); e-mail addresses never match, and `all` is a reserved agent id.
 
 ### 2.5 Observer awareness buffer
 

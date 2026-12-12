@@ -14,6 +14,8 @@ export const MIN_AGENTS = 2;
 export const MAX_AGENTS = 12;
 export const MIN_SUB_AGENTS = 2;
 export const MAX_SUB_AGENTS = 4;
+/** Ids an agent may not take: `all` addresses the whole council in `@all` mentions. */
+export const RESERVED_AGENT_IDS: ReadonlySet<string> = new Set(['all']);
 
 /** Silhouettes the 3D hall can sculpt; each council member should get a distinct one. */
 export const AVATAR_SHAPES = [
@@ -122,6 +124,9 @@ function checkCouncilInvariants(council: CouncilShape, ctx: z.RefinementCtx): vo
   const tagOwners = new Map<ScopeTag, AgentId>();
 
   council.agents.forEach((agent, a) => {
+    if (RESERVED_AGENT_IDS.has(agent.id)) {
+      issue(['agents', a, 'id'], `"${agent.id}" is reserved (used by @${agent.id} mentions)`);
+    }
     if (agentIds.has(agent.id)) issue(['agents', a, 'id'], `Duplicate agent id "${agent.id}"`);
     agentIds.set(agent.id, a);
   });

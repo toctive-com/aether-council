@@ -197,6 +197,14 @@ describe('council invariants', () => {
       message: /at least 2 agents/,
     },
     {
+      name: 'the reserved id "all"',
+      mutate: (c) => {
+        c.agents[5]!.id = 'all';
+      },
+      path: 'agents.5.id',
+      message: /reserved/,
+    },
+    {
       name: 'malformed agent id',
       mutate: (c) => {
         c.agents[0]!.id = 'Architecture Agent';
