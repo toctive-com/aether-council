@@ -79,6 +79,26 @@ describe('assistant panel', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('is modal on phones: the page behind becomes inert until it closes', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const { button, panel } = await openPanel();
+      expect(panel.getAttribute('aria-modal')).toBe('true');
+      expect(panel.closest('[inert]')).toBeNull();
+      expect(button.closest('[inert]')).not.toBeNull();
+
+      await userEvent.keyboard('{Escape}');
+      expect(document.querySelector('[inert]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('toggles with Ctrl+K', async () => {
     renderApp();
     await userEvent.keyboard('{Control>}k{/Control}');

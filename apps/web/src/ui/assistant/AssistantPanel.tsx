@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useId, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { AssistantIcon } from './AssistantIcon';
 import { useAssistantStore } from './assistant-store';
 import { BrainBadge } from './BrainBadge';
@@ -17,13 +17,52 @@ const PHONE_QUERY = '(max-width: 639px)';
 const isPhone = () =>
   typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
 
+function subscribePhone(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const query = window.matchMedia(PHONE_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+/** True while the panel covers the whole screen (phone widths). */
+function usePhoneLayout(): boolean {
+  return useSyncExternalStore(subscribePhone, isPhone, () => false);
+}
+
+/**
+ * Makes everything outside `element` inert (no focus, hidden from assistive tech): each
+ * sibling along the path from the element up to <body>. Returns the undo.
+ */
+function inertOutside(element: HTMLElement): () => void {
+  const changed: HTMLElement[] = [];
+  for (
+    let node: HTMLElement | null = element;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    const parent: HTMLElement | null = node.parentElement;
+    if (!parent) break;
+    for (const sibling of Array.from<Element>(parent.children)) {
+      if (sibling === node || !(sibling instanceof HTMLElement)) continue;
+      if (sibling.hasAttribute('inert')) continue;
+      if (sibling.tagName === 'SCRIPT') continue;
+      sibling.setAttribute('inert', '');
+      changed.push(sibling);
+    }
+  }
+  return () => changed.forEach((el) => el.removeAttribute('inert'));
+}
+
 /**
  * The assistant as a non-modal side panel over the page: the page behind stays usable, so
  * focus is not trapped. Opening focuses the composer; Escape closes it and returns focus to
- * the header button. Full width on phones.
+ * the header button. On phones it covers the screen, so there it is modal: the page behind
+ * becomes inert, which keeps Tab and screen readers inside the panel.
  */
 export function AssistantPanel() {
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const phone = usePhoneLayout();
   const status = useAssistantStore((s) => s.status);
   const sending = useAssistantStore((s) => s.sending);
   const conversationId = useAssistantStore((s) => s.conversationId);
@@ -36,6 +75,12 @@ export function AssistantPanel() {
     focusById(ASSISTANT_COMPOSER_ID);
     void init();
   }, [init]);
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!phone || !panel) return;
+    return inertOutside(panel);
+  }, [phone]);
 
   const close = () => {
     setOpen(false);
@@ -55,9 +100,10 @@ export function AssistantPanel() {
 
   return (
     <div
+      ref={panelRef}
       id={ASSISTANT_PANEL_ID}
       role="dialog"
-      aria-modal="false"
+      aria-modal={phone}
       aria-labelledby={titleId}
       data-testid="assistant-panel"
       onKeyDown={onKeyDown}

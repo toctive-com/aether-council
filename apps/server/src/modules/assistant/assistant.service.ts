@@ -256,16 +256,23 @@ export class AssistantService {
             `“${record.name}” changed after I proposed this, so I didn't apply it. Ask me again and I'll redo it against the current version.`,
           );
         }
+        // The write itself re-checks the version: an editor save landing between the read
+        // above and this write must not be overwritten.
+        const expectedUpdatedAt = record.updatedAt;
+        const changedMeanwhile = stale(
+          `“${record.name}” changed after I proposed this, so I didn't apply it. Ask me again and I'll redo it against the current version.`,
+        );
         if (proposal.kind === 'delete_council') {
-          await this.councils.delete(record.id);
+          const deleted = await this.councils.delete(record.id, { expectedUpdatedAt });
+          if (!deleted) return changedMeanwhile;
           return {
             decision: { status: 'applied', result: { councilId: record.id } },
             message: `Deleted council “${record.name}”. Past sessions with it stay viewable and exportable.`,
           };
         }
         if (!proposal.after) return failed('This proposal has no changes to apply.');
-        const updated = await this.councils.update(proposal.after);
-        if (!updated) return stale(`“${name}” no longer exists, so I didn't apply this.`);
+        const updated = await this.councils.update(proposal.after, { expectedUpdatedAt });
+        if (!updated) return changedMeanwhile;
         return {
           decision: { status: 'applied', result: { councilId: updated.id } },
           message: `Updated council “${updated.name}”.`,

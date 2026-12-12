@@ -1,5 +1,5 @@
 import type { CouncilConfig } from '@aether/shared';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './db.js';
 import { councils } from './schema.js';
 
@@ -14,6 +14,19 @@ export interface CouncilRecord {
 }
 
 type Row = typeof councils.$inferSelect;
+
+/**
+ * Row filter for an optimistic write. Records expose `updatedAt` at millisecond precision
+ * (ISO strings), while Postgres stores microseconds, so the comparison truncates first.
+ */
+function whereVersion(id: string, expectedUpdatedAt: string | undefined): SQL | undefined {
+  const byId = eq(councils.id, id);
+  if (expectedUpdatedAt === undefined) return byId;
+  return and(
+    byId,
+    sql`date_trunc('milliseconds', ${councils.updatedAt}) = ${expectedUpdatedAt}::timestamptz`,
+  );
+}
 
 const toRecord = (row: Row): CouncilRecord => ({
   id: row.id,
@@ -53,19 +66,28 @@ export class CouncilsRepository {
     return rows[0] ? toRecord(rows[0]) : null;
   }
 
-  async update(config: CouncilConfig): Promise<CouncilRecord | null> {
+  /**
+   * Replaces a council's config. With `expectedUpdatedAt` (a `CouncilRecord.updatedAt`
+   * value) the write only happens if nobody saved the council since: null means the
+   * council is gone or changed, and nothing was written.
+   */
+  async update(
+    config: CouncilConfig,
+    options: { expectedUpdatedAt?: string } = {},
+  ): Promise<CouncilRecord | null> {
     const rows = await this.db
       .update(councils)
       .set({ ...columns(config), updatedAt: new Date() })
-      .where(eq(councils.id, config.id))
+      .where(whereVersion(config.id, options.expectedUpdatedAt))
       .returning();
     return rows[0] ? toRecord(rows[0]) : null;
   }
 
-  async delete(id: string): Promise<boolean> {
+  /** Deletes a council; with `expectedUpdatedAt`, only the version the caller saw. */
+  async delete(id: string, options: { expectedUpdatedAt?: string } = {}): Promise<boolean> {
     const rows = await this.db
       .delete(councils)
-      .where(eq(councils.id, id))
+      .where(whereVersion(id, options.expectedUpdatedAt))
       .returning({ id: councils.id });
     return rows.length > 0;
   }
