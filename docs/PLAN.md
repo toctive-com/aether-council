@@ -127,25 +127,30 @@ Each agent keeps a per-session buffer of the shared transcript. When it exceeds 
 
 ## 3. Event protocol
 
-Envelope: `{ seq, sessionId, ts, type, payload }`. `seq` doubles as the SSE `id`, which enables replay.
+Envelope: `{ seq, sessionId, ts, type, payload }`. `seq` starts at 1, is monotonic per session and doubles as the SSE `id`, which enables replay. Source of truth: `packages/shared/src/events/protocol.ts` (zod; every payload is a strict object).
 
-| Event                                         | Payload                                                                                             |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `session:started`                             | mode, promptKind, prompt, councilSnapshot, seed                                                     |
-| `session:phase`                               | phase (`dispatch`, `subagents`, `round`, `cross_exam`, `linking`, `synthesis`, `spotlight`, `idle`) |
-| `session:pacing`                              | speed, paused                                                                                       |
-| `subagent:working` / `subagent:completed`     | councilAgentId, subAgentId, taskSummary / findingSummary                                            |
-| `agent:speaking_start` / `agent:speaking_end` | councilAgentId, isSpotlightDiscussion, inReplyTo?                                                   |
-| `agent:token`                                 | councilAgentId, messageId, delta                                                                    |
-| `agent:message`                               | councilAgentId, messageId, text, scopeTags, citationsToSubAgents                                    |
-| `agent:deferral`                              | councilAgentId, topic, toAgentId                                                                    |
-| `agent:scope_violation`                       | councilAgentId, attemptedTag, action (`repaired` / `dropped`), audit only                           |
-| `agent:domain_ping`                           | councilAgentId, reasonInScope, triggeredByAgentId, triggeringMessageId                              |
-| `crossexam:challenge`                         | challengerId, targetMessageId, intersectingTag                                                      |
-| `user:message`                                | text, targetAgentId?, mentions[]                                                                    |
-| `plan:synthesized`                            | lanes by owner, DAG edges, critical path, issues                                                    |
-| `summary:synthesized`                         | sections with message-ID citations                                                                  |
-| `session:completed` / `session:error`         | — / code, message, recoverable                                                                      |
+| Event                                     | Payload                                                                                                                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `session:started`                         | mode (`problem` / `debate` / `goal`), prompt, council (full snapshot), seed, provider { kind, councilModel?, subAgentModel? }                                                                          |
+| `session:phase`                           | phase (`dispatch`, `subagents`, `round`, `cross_exam`, `linking`, `synthesis`, `awaiting_user`, `spotlight`)                                                                                           |
+| `session:pacing`                          | speed (0.25–4), paused                                                                                                                                                                                 |
+| `subagent:working` / `subagent:completed` | councilAgentId, subAgentId, taskSummary / findingSummary, severity (`info` / `notable` / `critical`)                                                                                                   |
+| `agent:speaking_start`                    | councilAgentId, messageId, turnKind (`position`, `challenge`, `defense`, `plan_contribution`, `spotlight_reply`, `invited`), isSpotlightDiscussion, inReplyToMessageId?                                |
+| `agent:token`                             | councilAgentId, messageId, delta                                                                                                                                                                       |
+| `agent:message`                           | councilAgentId, messageId, text, claims[] { text, scopeTag, citationsToSubAgents }, scopeTags, citationsToSubAgents (both must equal the distinct claim values; build with `buildAgentMessagePayload`) |
+| `agent:speaking_end`                      | councilAgentId, messageId                                                                                                                                                                              |
+| `agent:deferral`                          | councilAgentId, messageId, topic, toAgentId                                                                                                                                                            |
+| `agent:scope_violation`                   | councilAgentId, messageId, attemptedTag, action (`repaired` / `dropped`), detail. Audit only                                                                                                           |
+| `agent:domain_ping`                       | councilAgentId, reasonInScope, scopeTag, severity, triggeredByAgentId, triggeringMessageId                                                                                                             |
+| `agent:ping_resolved`                     | councilAgentId, resolution (`invited` / `dismissed` / `expired`)                                                                                                                                       |
+| `crossexam:challenge`                     | challengerId, targetAgentId, targetMessageId, intersectingTag                                                                                                                                          |
+| `spotlight:changed`                       | councilAgentId (null clears the spotlight)                                                                                                                                                             |
+| `user:message`                            | messageId, text, targetAgentId (nullable), mentions[] (agent ids or `all`)                                                                                                                             |
+| `plan:synthesized`                        | plan { goal, lanes by owner, order, criticalPath, issues }                                                                                                                                             |
+| `summary:synthesized`                     | summary { per-agent sections, chair points }; every point cites message ids                                                                                                                            |
+| `session:completed` / `session:error`     | — / code, message, recoverable                                                                                                                                                                         |
+
+**Session view.** `applyEvent` / `reduceEvents` in `packages/shared/src/reducer` fold events into a `SessionView`. Agent HUD status (`idle`, `consulting`, `speaking`, `listening`, `flagged`) is always derived by `selectAgentStatus`, never stored. Replayed events (`seq <= lastSeq`) are ignored. The first sequence gap is recorded in `seqGap` so the client can resync. Producer mistakes, such as a token for a finished message, are kept in `anomalies` instead of crashing the UI.
 
 **REST commands:** `POST /sessions` · `POST /sessions/:id/spotlight` · `POST /sessions/:id/messages` · `POST /sessions/:id/invite/:agentId` · `POST /sessions/:id/pacing` · `GET /sessions/:id/stream` (SSE) · `GET /sessions/:id/export?format=json|md|html` · CRUD on `/councils`.
 

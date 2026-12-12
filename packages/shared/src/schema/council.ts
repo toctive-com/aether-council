@@ -1,0 +1,221 @@
+import { z } from 'zod';
+import {
+  AgentIdSchema,
+  CouncilIdSchema,
+  ScopeTagSchema,
+  SubAgentIdSchema,
+  type AgentId,
+  type ScopeTag,
+  type SubAgentId,
+} from './ids.js';
+
+export const COUNCIL_SCHEMA_VERSION = 1;
+export const MIN_AGENTS = 2;
+export const MAX_AGENTS = 12;
+export const MIN_SUB_AGENTS = 2;
+export const MAX_SUB_AGENTS = 4;
+
+/** Silhouettes the 3D hall can sculpt; each council member should get a distinct one. */
+export const AVATAR_SHAPES = [
+  'obelisk',
+  'orb',
+  'prism',
+  'helix',
+  'crown',
+  'shard',
+  'ring',
+  'lattice',
+] as const;
+export type AvatarShape = (typeof AVATAR_SHAPES)[number];
+
+export const SUB_AGENT_KINDS = ['check', 'simulation', 'draft', 'estimate'] as const;
+export type SubAgentKind = (typeof SUB_AGENT_KINDS)[number];
+
+const text = (what: string, max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${what} is required`)
+    .max(max, `${what} must be at most ${max} characters`);
+
+export const HexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Color must be a 6-digit hex value like "#3f4bb8"');
+
+export const VoiceProfileSchema = z.strictObject({
+  /** Speech rate multiplier for the Web Speech API (1 = normal). */
+  rate: z.number().min(0.5).max(2),
+  /** Pitch for the Web Speech API (1 = normal). */
+  pitch: z.number().min(0).max(2),
+  /** Case-insensitive substring matched against available voice names. */
+  voiceHint: z.string().max(60).optional(),
+});
+
+/** One thing an agent is allowed to reason about. `signals` drive ping detection and the mock engine. */
+export const ScopeItemSchema = z.strictObject({
+  tag: ScopeTagSchema,
+  label: text('Scope label', 80),
+  signals: z
+    .array(z.string().trim().toLowerCase().min(2).max(40))
+    .min(1, 'Each scope item needs at least one signal keyword')
+    .max(24),
+});
+
+/** A topic an agent must not analyse, and who it defers to instead. */
+export const OutOfScopeRuleSchema = z.strictObject({
+  topic: text('Out-of-scope topic', 120),
+  deferTo: AgentIdSchema,
+});
+
+export const SubAgentSchema = z.strictObject({
+  id: SubAgentIdSchema,
+  name: text('Sub-agent name', 60),
+  task: text('Sub-agent task', 240),
+  kind: z.enum(SUB_AGENT_KINDS),
+  /** Must be a subset of the parent agent's in-scope tags. */
+  scopeTags: z.array(ScopeTagSchema).min(1, 'A sub-agent needs at least one scope tag'),
+});
+
+export const CouncilAgentSchema = z.strictObject({
+  id: AgentIdSchema,
+  name: text('Agent name', 60),
+  roleTitle: text('Role title', 80),
+  color: HexColorSchema,
+  avatar: z.strictObject({ shape: z.enum(AVATAR_SHAPES) }),
+  voice: VoiceProfileSchema.optional(),
+  scope: z.strictObject({
+    summary: text('Scope summary', 280),
+    in: z.array(ScopeItemSchema).min(1, 'An agent needs at least one in-scope item'),
+    out: z.array(OutOfScopeRuleSchema),
+  }),
+  /** Other agents' tags whose claims affect this agent's domain (cross-exam + domain pings). */
+  watches: z.array(ScopeTagSchema),
+  subAgents: z
+    .array(SubAgentSchema)
+    .min(MIN_SUB_AGENTS, `An agent needs at least ${MIN_SUB_AGENTS} sub-agents`)
+    .max(MAX_SUB_AGENTS, `An agent can have at most ${MAX_SUB_AGENTS} sub-agents`),
+});
+
+const CouncilConfigObjectSchema = z.strictObject({
+  schemaVersion: z.literal(COUNCIL_SCHEMA_VERSION),
+  id: CouncilIdSchema,
+  name: text('Council name', 80),
+  description: text('Council description', 400),
+  agents: z
+    .array(CouncilAgentSchema)
+    .min(MIN_AGENTS, `A council needs at least ${MIN_AGENTS} agents`)
+    .max(MAX_AGENTS, `A council can have at most ${MAX_AGENTS} agents`),
+});
+
+type CouncilShape = z.infer<typeof CouncilConfigObjectSchema>;
+
+/**
+ * Cross-field governance rules. Each issue carries a precise path so the council editor
+ * can highlight the offending field.
+ */
+function checkCouncilInvariants(council: CouncilShape, ctx: z.RefinementCtx): void {
+  const issue = (path: (string | number)[], message: string) =>
+    ctx.addIssue({ code: 'custom', path, message });
+
+  const agentIds = new Map<AgentId, number>();
+  const subAgentIds = new Map<SubAgentId, string>();
+  const tagOwners = new Map<ScopeTag, AgentId>();
+
+  council.agents.forEach((agent, a) => {
+    if (agentIds.has(agent.id)) issue(['agents', a, 'id'], `Duplicate agent id "${agent.id}"`);
+    agentIds.set(agent.id, a);
+  });
+
+  council.agents.forEach((agent, a) => {
+    agent.scope.in.forEach((item, i) => {
+      const owner = tagOwners.get(item.tag);
+      if (owner !== undefined) {
+        issue(
+          ['agents', a, 'scope', 'in', i, 'tag'],
+          owner === agent.id
+            ? `Scope tag "${item.tag}" is listed twice`
+            : `Scope tag "${item.tag}" is already owned by "${owner}"; each tag has exactly one owner`,
+        );
+      } else {
+        tagOwners.set(item.tag, agent.id);
+      }
+    });
+  });
+
+  council.agents.forEach((agent, a) => {
+    const ownTags = new Set(agent.scope.in.map((s) => s.tag));
+
+    agent.subAgents.forEach((sub, s) => {
+      const clash = subAgentIds.get(sub.id) ?? (agentIds.has(sub.id) ? 'an agent' : undefined);
+      if (clash !== undefined) {
+        issue(
+          ['agents', a, 'subAgents', s, 'id'],
+          `Sub-agent id "${sub.id}" is already used by ${clash}`,
+        );
+      }
+      subAgentIds.set(sub.id, `"${agent.id}"`);
+      sub.scopeTags.forEach((tag, t) => {
+        if (!ownTags.has(tag)) {
+          issue(
+            ['agents', a, 'subAgents', s, 'scopeTags', t],
+            `Sub-agent tag "${tag}" is not in ${agent.name}'s in-scope list`,
+          );
+        }
+      });
+    });
+
+    agent.scope.out.forEach((rule, r) => {
+      if (rule.deferTo === agent.id) {
+        issue(['agents', a, 'scope', 'out', r, 'deferTo'], 'An agent cannot defer to itself');
+      } else if (!agentIds.has(rule.deferTo)) {
+        issue(['agents', a, 'scope', 'out', r, 'deferTo'], `Unknown agent "${rule.deferTo}"`);
+      }
+    });
+
+    const seenWatches = new Set<ScopeTag>();
+    agent.watches.forEach((tag, w) => {
+      const owner = tagOwners.get(tag);
+      if (seenWatches.has(tag)) {
+        issue(['agents', a, 'watches', w], `Tag "${tag}" is watched twice`);
+      } else if (owner === undefined) {
+        issue(['agents', a, 'watches', w], `No agent owns the watched tag "${tag}"`);
+      } else if (owner === agent.id) {
+        issue(['agents', a, 'watches', w], `An agent cannot watch its own tag "${tag}"`);
+      }
+      seenWatches.add(tag);
+    });
+  });
+}
+
+export const CouncilConfigSchema = CouncilConfigObjectSchema.superRefine(checkCouncilInvariants);
+
+export type VoiceProfile = z.infer<typeof VoiceProfileSchema>;
+export type ScopeItem = z.infer<typeof ScopeItemSchema>;
+export type OutOfScopeRule = z.infer<typeof OutOfScopeRuleSchema>;
+export type SubAgent = z.infer<typeof SubAgentSchema>;
+export type CouncilAgent = z.infer<typeof CouncilAgentSchema>;
+export type CouncilConfig = z.infer<typeof CouncilConfigSchema>;
+/** Authoring shape (before defaults/normalisation), used by presets and the JSON editor. */
+export type CouncilConfigInput = z.input<typeof CouncilConfigSchema>;
+
+export interface ConfigIssue {
+  /** Dotted path into the config, e.g. `agents.2.subAgents.0.scopeTags.1`. Empty for root issues. */
+  path: string;
+  message: string;
+}
+
+export type ParseCouncilResult =
+  { ok: true; council: CouncilConfig } | { ok: false; issues: ConfigIssue[] };
+
+/** Validates untrusted council JSON (editor, import, API) into a typed config or a list of issues. */
+export function parseCouncilConfig(input: unknown): ParseCouncilResult {
+  const result = CouncilConfigSchema.safeParse(input);
+  if (result.success) return { ok: true, council: result.data };
+  return {
+    ok: false,
+    issues: result.error.issues.map((i) => ({
+      path: i.path.map(String).join('.'),
+      message: i.message,
+    })),
+  };
+}

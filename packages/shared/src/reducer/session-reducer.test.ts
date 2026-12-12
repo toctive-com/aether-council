@@ -1,0 +1,501 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { buildAgentMessagePayload, type CouncilEvent } from '../events/protocol.js';
+import { findPresetCouncil } from '../presets/index.js';
+import { createEventFactory, deepFreeze, type EventFactory } from '../testing/index.js';
+import {
+  selectAgentStatus,
+  selectAgentStatuses,
+  selectIsLive,
+  selectPendingPings,
+  selectSubAgents,
+  selectTranscript,
+} from './selectors.js';
+import { SessionReducerError, applyEvent, reduceEvents } from './session-reducer.js';
+import type { SessionView } from './session-view.js';
+
+const council = findPresetCouncil('strategy-council')!;
+
+let f: EventFactory;
+let state: SessionView;
+
+/** Applies events one by one, freezing every intermediate state to prove immutability. */
+function apply(...events: CouncilEvent[]): SessionView {
+  for (const e of events) state = deepFreeze(applyEvent(state, e));
+  return state;
+}
+
+function start(mode: 'problem' | 'debate' | 'goal' = 'problem') {
+  f = createEventFactory();
+  state = deepFreeze(
+    applyEvent(
+      null,
+      f.emit('session:started', {
+        mode,
+        prompt: 'Should we rebuild checkout?',
+        council,
+        seed: 7,
+        provider: { kind: 'mock' },
+      }),
+    ),
+  );
+}
+
+function speak(
+  agentId: string,
+  messageId: string,
+  text: string,
+  scopeTag: string,
+  cites: string[] = [],
+) {
+  return [
+    f.emit('agent:speaking_start', {
+      councilAgentId: agentId,
+      messageId,
+      turnKind: 'position',
+      isSpotlightDiscussion: false,
+    }),
+    f.emit('agent:token', { councilAgentId: agentId, messageId, delta: text }),
+    f.emit(
+      'agent:message',
+      buildAgentMessagePayload(agentId, messageId, [
+        { text, scopeTag, citationsToSubAgents: cites },
+      ]),
+    ),
+    f.emit('agent:speaking_end', { councilAgentId: agentId, messageId }),
+  ];
+}
+
+beforeEach(() => start());
+
+describe('session start', () => {
+  it('builds the initial view from session:started', () => {
+    expect(state.mode).toBe('problem');
+    expect(state.phase).toBe('dispatch');
+    expect(state.pacing).toEqual({ speed: 1, paused: false });
+    expect(state.lastSeq).toBe(1);
+    expect(Object.keys(state.agents)).toEqual(council.agents.map((a) => a.id));
+    expect(selectSubAgents(state, 'security').map((s) => [s.id, s.status])).toEqual([
+      ['threat-modeler', 'idle'],
+      ['access-data-guard', 'idle'],
+      ['compliance-policy-checker', 'idle'],
+    ]);
+    expect(Object.values(selectAgentStatuses(state))).toEqual(Array(6).fill('idle'));
+    expect(selectIsLive(state)).toBe(true);
+  });
+
+  it('refuses to start from anything but session:started', () => {
+    const other = createEventFactory();
+    other.emit('session:started', {
+      mode: 'problem',
+      prompt: 'x',
+      council,
+      seed: 1,
+      provider: { kind: 'mock' },
+    });
+    expect(() => applyEvent(null, other.emit('session:phase', { phase: 'round' }))).toThrow(
+      SessionReducerError,
+    );
+  });
+
+  it('refuses events from another session', () => {
+    const other = createEventFactory('other-session');
+    other.skip(5);
+    expect(() => applyEvent(state, other.emit('session:phase', { phase: 'round' }))).toThrow(
+      /other-session/,
+    );
+  });
+
+  it('returns null for an empty log', () => {
+    expect(reduceEvents([])).toBeNull();
+  });
+});
+
+describe('sub-agent consultation', () => {
+  it('marks the parent as consulting while a sub-agent works and records the finding', () => {
+    apply(
+      f.emit('session:phase', { phase: 'subagents' }),
+      f.emit('subagent:working', {
+        councilAgentId: 'architecture',
+        subAgentId: 'latency-bottleneck-analyst',
+        taskSummary: 'Trace the checkout path',
+      }),
+    );
+    expect(state.phase).toBe('subagents');
+    expect(selectAgentStatus(state, 'architecture')).toBe('consulting');
+    expect(selectAgentStatus(state, 'product')).toBe('idle');
+
+    apply(
+      f.emit('subagent:completed', {
+        councilAgentId: 'architecture',
+        subAgentId: 'latency-bottleneck-analyst',
+        findingSummary: 'Payment call dominates p99',
+        severity: 'critical',
+      }),
+    );
+    const sub = selectSubAgents(state, 'architecture')[0]!;
+    expect(sub).toMatchObject({
+      status: 'done',
+      findingSummary: 'Payment call dominates p99',
+      severity: 'critical',
+    });
+    expect(selectAgentStatus(state, 'architecture')).toBe('idle');
+    expect(state.transcript.at(-1)).toMatchObject({
+      kind: 'finding',
+      subAgentId: 'latency-bottleneck-analyst',
+    });
+  });
+
+  it('records an anomaly for unknown sub-agents instead of crashing', () => {
+    apply(
+      f.emit('subagent:working', {
+        councilAgentId: 'architecture',
+        subAgentId: 'ghost',
+        taskSummary: 'x',
+      }),
+    );
+    expect(state.anomalies.at(-1)?.message).toMatch(/Unknown sub-agent architecture\/ghost/);
+  });
+});
+
+describe('speaking turns', () => {
+  it('streams tokens into a draft entry, then finalises it', () => {
+    apply(
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('agent:token', { councilAgentId: 'product', messageId: 'm1', delta: 'Users ' }),
+      f.emit('agent:token', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        delta: 'abandon carts.',
+      }),
+    );
+    expect(selectAgentStatus(state, 'product')).toBe('speaking');
+    expect(selectAgentStatus(state, 'security')).toBe('listening');
+    expect(state.transcript.at(-1)).toMatchObject({
+      kind: 'agent',
+      text: 'Users abandon carts.',
+      streaming: true,
+    });
+
+    apply(
+      f.emit(
+        'agent:message',
+        buildAgentMessagePayload('product', 'm1', [
+          {
+            text: 'Users abandon carts at payment.',
+            scopeTag: 'prod.user-value',
+            citationsToSubAgents: ['user-journey-critic'],
+          },
+        ]),
+      ),
+    );
+    expect(state.transcript.at(-1)).toMatchObject({
+      text: 'Users abandon carts at payment.',
+      streaming: false,
+      scopeTags: ['prod.user-value'],
+      citationsToSubAgents: ['user-journey-critic'],
+    });
+    expect(state.activeSpeaker).toEqual({ agentId: 'product', messageId: 'm1' });
+
+    apply(f.emit('agent:speaking_end', { councilAgentId: 'product', messageId: 'm1' }));
+    expect(state.activeSpeaker).toBeNull();
+    expect(Object.values(selectAgentStatuses(state))).toEqual(Array(6).fill('idle'));
+    expect(state.anomalies).toEqual([]);
+  });
+
+  it('closes a draft that ends without a final message', () => {
+    apply(
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('agent:speaking_end', { councilAgentId: 'product', messageId: 'm1' }),
+    );
+    expect(state.transcript.at(-1)).toMatchObject({ streaming: false, text: '' });
+  });
+
+  it('flags protocol violations as anomalies', () => {
+    apply(...speak('product', 'm1', 'Done.', 'prod.user-value'));
+    apply(
+      f.emit('agent:token', { councilAgentId: 'product', messageId: 'm1', delta: 'late' }),
+      f.emit('agent:token', { councilAgentId: 'security', messageId: 'nope', delta: 'x' }),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'security',
+        messageId: 'm2',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'economics',
+        messageId: 'm3',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'economics',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+    );
+    expect(state.anomalies.map((a) => a.message)).toEqual([
+      'Token for finished message m1',
+      'No message nope from security',
+      'economics started speaking while security was still speaking',
+      'Message m1 already exists',
+    ]);
+    expect(state.transcript.find((e) => e.kind === 'agent' && e.messageId === 'm1')).toMatchObject({
+      text: 'Done.',
+    });
+  });
+});
+
+describe('governance events', () => {
+  it('records deferrals and challenges in the transcript and violations in the audit log', () => {
+    apply(
+      ...speak('security', 'm1', 'Require MFA for admins.', 'sec.access', ['access-data-guard']),
+      f.emit('agent:deferral', {
+        councilAgentId: 'security',
+        messageId: 'm1',
+        topic: 'When the MFA rollout fits the schedule',
+        toAgentId: 'execution',
+      }),
+      f.emit('crossexam:challenge', {
+        challengerId: 'execution',
+        targetAgentId: 'security',
+        targetMessageId: 'm1',
+        intersectingTag: 'sec.controls',
+      }),
+      f.emit('agent:scope_violation', {
+        councilAgentId: 'security',
+        messageId: 'm1',
+        attemptedTag: 'exec.milestones',
+        action: 'dropped',
+        detail: 'Set a launch date',
+      }),
+    );
+    expect(state.transcript.map((e) => e.kind)).toEqual(['agent', 'deferral', 'challenge']);
+    expect(state.violations).toEqual([
+      expect.objectContaining({
+        agentId: 'security',
+        attemptedTag: 'exec.milestones',
+        action: 'dropped',
+      }),
+    ]);
+  });
+
+  it('raises and clears hands, oldest ping first', () => {
+    apply(
+      ...speak('security', 'm1', 'Add a security review gate.', 'sec.controls'),
+      f.emit('agent:domain_ping', {
+        councilAgentId: 'execution',
+        reasonInScope: 'The review gate adds a dependency',
+        scopeTag: 'sec.controls',
+        severity: 'notable',
+        triggeredByAgentId: 'security',
+        triggeringMessageId: 'm1',
+      }),
+      f.emit('agent:domain_ping', {
+        councilAgentId: 'architecture',
+        reasonInScope: 'Gate touches deploy topology',
+        scopeTag: 'sec.controls',
+        severity: 'info',
+        triggeredByAgentId: 'security',
+        triggeringMessageId: 'm1',
+      }),
+    );
+    expect(selectAgentStatus(state, 'execution')).toBe('flagged');
+    expect(selectPendingPings(state).map((p) => p.agentId)).toEqual(['execution', 'architecture']);
+
+    apply(f.emit('agent:ping_resolved', { councilAgentId: 'execution', resolution: 'invited' }));
+    expect(selectAgentStatus(state, 'execution')).toBe('idle');
+    expect(selectPendingPings(state).map((p) => p.agentId)).toEqual(['architecture']);
+    expect(state.transcript.filter((e) => e.kind === 'ping')).toHaveLength(2);
+  });
+});
+
+describe('spotlight discussion', () => {
+  it('puts every other agent in listening state while one agent holds the spotlight', () => {
+    apply(
+      f.emit('session:phase', { phase: 'spotlight' }),
+      f.emit('spotlight:changed', { councilAgentId: 'economics' }),
+      f.emit('user:message', {
+        messageId: 'u1',
+        text: 'What does the cheapest option cost?',
+        targetAgentId: 'economics',
+        mentions: [],
+      }),
+    );
+    expect(state.spotlightAgentId).toBe('economics');
+    expect(selectAgentStatus(state, 'economics')).toBe('idle');
+    expect(selectAgentStatus(state, 'product')).toBe('listening');
+
+    apply(f.emit('spotlight:changed', { councilAgentId: null }));
+    expect(selectAgentStatus(state, 'product')).toBe('idle');
+  });
+
+  it('records an anomaly when spotlighting an unknown agent', () => {
+    apply(f.emit('spotlight:changed', { councilAgentId: 'legal' }));
+    expect(state.spotlightAgentId).toBeNull();
+    expect(state.anomalies).toHaveLength(1);
+  });
+});
+
+describe('transcript filters', () => {
+  beforeEach(() => {
+    start('goal');
+    apply(
+      f.emit('subagent:working', {
+        councilAgentId: 'security',
+        subAgentId: 'threat-modeler',
+        taskSummary: 't',
+      }),
+      f.emit('subagent:completed', {
+        councilAgentId: 'security',
+        subAgentId: 'threat-modeler',
+        findingSummary: 'f',
+        severity: 'info',
+      }),
+      ...speak('security', 'm1', 'Threat model signup.', 'sec.threats', ['threat-modeler']),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'execution',
+        messageId: 'p1',
+        turnKind: 'plan_contribution',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit(
+        'agent:message',
+        buildAgentMessagePayload('execution', 'p1', [
+          { text: 'Week 1: staff the team.', scopeTag: 'exec.capacity', citationsToSubAgents: [] },
+        ]),
+      ),
+      f.emit('agent:speaking_end', { councilAgentId: 'execution', messageId: 'p1' }),
+      f.emit('agent:deferral', {
+        councilAgentId: 'product',
+        messageId: 'p1',
+        topic: 'x',
+        toAgentId: 'security',
+      }),
+      f.emit('user:message', {
+        messageId: 'u1',
+        text: '@all thoughts?',
+        targetAgentId: null,
+        mentions: ['all'],
+      }),
+    );
+  });
+
+  it('"all" shows everything except raw sub-agent findings', () => {
+    expect(selectTranscript(state, { kind: 'all' }).map((e) => e.kind)).toEqual([
+      'agent',
+      'agent',
+      'deferral',
+      'user',
+    ]);
+  });
+
+  it('"agent" shows the agent, its squad, deferrals to it and messages addressed to it', () => {
+    expect(
+      selectTranscript(state, { kind: 'agent', agentId: 'security' }).map((e) => e.kind),
+    ).toEqual(['finding', 'agent', 'deferral', 'user']);
+  });
+
+  it('"plan" shows plan contributions only', () => {
+    const plan = selectTranscript(state, { kind: 'plan' });
+    expect(plan).toHaveLength(1);
+    expect(plan[0]).toMatchObject({ messageId: 'p1', turnKind: 'plan_contribution' });
+  });
+});
+
+describe('stream integrity', () => {
+  it('ignores replayed events, returning the same state object', () => {
+    const events = speak('product', 'm1', 'Hi.', 'prod.user-value');
+    apply(...events);
+    const before = state;
+    for (const e of events) expect(applyEvent(state, e)).toBe(before);
+  });
+
+  it('records the first sequence gap so the client can resync', () => {
+    f.skip(3);
+    apply(f.emit('session:phase', { phase: 'round' }));
+    expect(state.seqGap).toEqual({ expected: 2, received: 5 });
+    f.skip(2);
+    apply(f.emit('session:phase', { phase: 'synthesis' }));
+    expect(state.seqGap).toEqual({ expected: 2, received: 5 });
+    expect(state.phase).toBe('synthesis');
+  });
+
+  it('rebuilds the same view from the full log as from incremental application', () => {
+    const log: CouncilEvent[] = [];
+    f = createEventFactory();
+    log.push(
+      f.emit('session:started', {
+        mode: 'debate',
+        prompt: 'p',
+        council,
+        seed: 1,
+        provider: { kind: 'mock' },
+      }),
+      f.emit('session:pacing', { speed: 1.5, paused: true }),
+      ...speak('contrarian', 'm1', 'This assumes demand.', 'devil.assumptions', [
+        'premise-challenger',
+      ]),
+    );
+    let incremental: SessionView | null = null;
+    for (const e of log) incremental = applyEvent(incremental, e);
+    expect(reduceEvents(log)).toEqual(incremental);
+    expect(incremental?.pacing).toEqual({ speed: 1.5, paused: true });
+  });
+});
+
+describe('session end', () => {
+  it('keeps the session open on recoverable errors and closes it on fatal ones', () => {
+    apply(f.emit('session:error', { code: 'RATE_LIMIT', message: 'Slow down', recoverable: true }));
+    expect(state.closed).toBeNull();
+    expect(state.lastError?.code).toBe('RATE_LIMIT');
+
+    apply(f.emit('session:error', { code: 'PROVIDER_DOWN', message: 'Gone', recoverable: false }));
+    expect(state.closed).toBe('error');
+    expect(selectIsLive(state)).toBe(false);
+  });
+
+  it('stores the plan and summary and closes on completion', () => {
+    apply(
+      f.emit('plan:synthesized', {
+        plan: { goal: 'g', lanes: [], order: [], criticalPath: [], issues: [] },
+      }),
+      f.emit('summary:synthesized', { summary: { sections: [], chair: [] } }),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('session:completed', {}),
+    );
+    expect(state.plan?.goal).toBe('g');
+    expect(state.summary).toEqual({ sections: [], chair: [] });
+    expect(state.closed).toBe('completed');
+    expect(state.activeSpeaker).toBeNull();
+  });
+
+  it('flags a duplicate session:started', () => {
+    apply(
+      f.emit('session:started', {
+        mode: 'goal',
+        prompt: 'again',
+        council,
+        seed: 2,
+        provider: { kind: 'mock' },
+      }),
+    );
+    expect(state.prompt).toBe('Should we rebuild checkout?');
+    expect(state.anomalies[0]?.message).toMatch(/Duplicate session:started/);
+  });
+});

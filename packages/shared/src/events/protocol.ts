@@ -1,0 +1,321 @@
+import { z } from 'zod';
+import { CouncilConfigSchema } from '../schema/council.js';
+import {
+  AgentIdSchema,
+  MessageIdSchema,
+  ScopeTagSchema,
+  SessionIdSchema,
+  SubAgentIdSchema,
+} from '../schema/ids.js';
+import { CouncilSummarySchema, ExecutionPlanSchema } from '../schema/synthesis.js';
+
+/* ------------------------------------------------------------------ enums */
+
+/** What the user brought to the council (the HUD mode switcher). */
+export const SESSION_MODES = ['problem', 'debate', 'goal'] as const;
+export type SessionMode = (typeof SESSION_MODES)[number];
+
+export const SESSION_PHASES = [
+  'dispatch',
+  'subagents',
+  'round',
+  'cross_exam',
+  'linking',
+  'synthesis',
+  'awaiting_user',
+  'spotlight',
+] as const;
+export type SessionPhase = (typeof SESSION_PHASES)[number];
+
+export const PROVIDER_KINDS = ['mock', 'openrouter', 'openai', 'anthropic', 'gemini'] as const;
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
+
+export const TURN_KINDS = [
+  'position',
+  'challenge',
+  'defense',
+  'plan_contribution',
+  'spotlight_reply',
+  'invited',
+] as const;
+export type TurnKind = (typeof TURN_KINDS)[number];
+
+export const SEVERITIES = ['info', 'notable', 'critical'] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export const MIN_SPEED = 0.25;
+export const MAX_SPEED = 4;
+
+/* --------------------------------------------------------------- payloads */
+
+/** A single scoped statement; the guardrail validates every claim before it is streamed. */
+export const ClaimSchema = z.strictObject({
+  text: z.string().trim().min(1).max(1200),
+  scopeTag: ScopeTagSchema,
+  citationsToSubAgents: z.array(SubAgentIdSchema),
+});
+export type Claim = z.infer<typeof ClaimSchema>;
+
+const AgentMessagePayloadSchema = z
+  .strictObject({
+    councilAgentId: AgentIdSchema,
+    messageId: MessageIdSchema,
+    /** Full message text: the claims joined in order, exactly as streamed. */
+    text: z.string(),
+    claims: z.array(ClaimSchema),
+    /** Distinct tags across `claims`, in first-seen order. */
+    scopeTags: z.array(ScopeTagSchema),
+    /** Distinct sub-agent citations across `claims`, in first-seen order. */
+    citationsToSubAgents: z.array(SubAgentIdSchema),
+  })
+  .superRefine((m, ctx) => {
+    const tags = unique(m.claims.map((c) => c.scopeTag));
+    const cites = unique(m.claims.flatMap((c) => c.citationsToSubAgents));
+    if (!sameList(tags, m.scopeTags)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scopeTags'],
+        message: 'scopeTags must equal the distinct claim tags',
+      });
+    }
+    if (!sameList(cites, m.citationsToSubAgents)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['citationsToSubAgents'],
+        message: 'citationsToSubAgents must equal the distinct claim citations',
+      });
+    }
+  });
+
+function unique<T>(xs: readonly T[]): T[] {
+  return [...new Set(xs)];
+}
+function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** Builds a consistent `agent:message` payload from claims, so producers never hand-derive fields. */
+export function buildAgentMessagePayload(
+  councilAgentId: string,
+  messageId: string,
+  claims: readonly Claim[],
+): z.infer<typeof AgentMessagePayloadSchema> {
+  return {
+    councilAgentId,
+    messageId,
+    text: claims.map((c) => c.text).join(' '),
+    claims: [...claims],
+    scopeTags: unique(claims.map((c) => c.scopeTag)),
+    citationsToSubAgents: unique(claims.flatMap((c) => c.citationsToSubAgents)),
+  };
+}
+
+/* ----------------------------------------------------------------- events */
+
+const envelope = {
+  /** Monotonic per session, starting at 1. Doubles as the SSE event id. */
+  seq: z.int().min(1),
+  sessionId: SessionIdSchema,
+  ts: z.iso.datetime(),
+};
+
+const event = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
+  z.strictObject({ ...envelope, type: z.literal(type), payload });
+
+export const SessionStartedEvent = event(
+  'session:started',
+  z.strictObject({
+    mode: z.enum(SESSION_MODES),
+    prompt: z.string().trim().min(1).max(4000),
+    council: CouncilConfigSchema,
+    seed: z.int().min(0),
+    provider: z.strictObject({
+      kind: z.enum(PROVIDER_KINDS),
+      councilModel: z.string().optional(),
+      subAgentModel: z.string().optional(),
+    }),
+  }),
+);
+
+export const SessionPhaseEvent = event(
+  'session:phase',
+  z.strictObject({ phase: z.enum(SESSION_PHASES) }),
+);
+
+export const SessionPacingEvent = event(
+  'session:pacing',
+  z.strictObject({ speed: z.number().min(MIN_SPEED).max(MAX_SPEED), paused: z.boolean() }),
+);
+
+export const SubAgentWorkingEvent = event(
+  'subagent:working',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    subAgentId: SubAgentIdSchema,
+    taskSummary: z.string().min(1).max(400),
+  }),
+);
+
+export const SubAgentCompletedEvent = event(
+  'subagent:completed',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    subAgentId: SubAgentIdSchema,
+    findingSummary: z.string().min(1).max(800),
+    severity: z.enum(SEVERITIES),
+  }),
+);
+
+export const AgentSpeakingStartEvent = event(
+  'agent:speaking_start',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    messageId: MessageIdSchema,
+    turnKind: z.enum(TURN_KINDS),
+    isSpotlightDiscussion: z.boolean(),
+    inReplyToMessageId: MessageIdSchema.optional(),
+  }),
+);
+
+export const AgentTokenEvent = event(
+  'agent:token',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    messageId: MessageIdSchema,
+    delta: z.string().min(1),
+  }),
+);
+
+export const AgentMessageEvent = event('agent:message', AgentMessagePayloadSchema);
+
+export const AgentSpeakingEndEvent = event(
+  'agent:speaking_end',
+  z.strictObject({ councilAgentId: AgentIdSchema, messageId: MessageIdSchema }),
+);
+
+export const AgentDeferralEvent = event(
+  'agent:deferral',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    messageId: MessageIdSchema,
+    topic: z.string().min(1).max(240),
+    toAgentId: AgentIdSchema,
+  }),
+);
+
+export const AgentScopeViolationEvent = event(
+  'agent:scope_violation',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    messageId: MessageIdSchema,
+    attemptedTag: z.string().max(64),
+    action: z.enum(['repaired', 'dropped']),
+    detail: z.string().min(1).max(400),
+  }),
+);
+
+export const AgentDomainPingEvent = event(
+  'agent:domain_ping',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    reasonInScope: z.string().min(1).max(400),
+    scopeTag: ScopeTagSchema,
+    severity: z.enum(SEVERITIES),
+    triggeredByAgentId: AgentIdSchema,
+    triggeringMessageId: MessageIdSchema,
+  }),
+);
+
+export const AgentPingResolvedEvent = event(
+  'agent:ping_resolved',
+  z.strictObject({
+    councilAgentId: AgentIdSchema,
+    resolution: z.enum(['invited', 'dismissed', 'expired']),
+  }),
+);
+
+export const CrossExamChallengeEvent = event(
+  'crossexam:challenge',
+  z.strictObject({
+    challengerId: AgentIdSchema,
+    targetAgentId: AgentIdSchema,
+    targetMessageId: MessageIdSchema,
+    intersectingTag: ScopeTagSchema,
+  }),
+);
+
+export const SpotlightChangedEvent = event(
+  'spotlight:changed',
+  z.strictObject({ councilAgentId: AgentIdSchema.nullable() }),
+);
+
+export const UserMessageEvent = event(
+  'user:message',
+  z.strictObject({
+    messageId: MessageIdSchema,
+    text: z.string().trim().min(1).max(4000),
+    /** Agent the user is speaking to in spotlight mode; null for council-wide prompts. */
+    targetAgentId: AgentIdSchema.nullable(),
+    /** Resolved mentions: agent ids, or "all" for `@all`. */
+    mentions: z.array(z.union([AgentIdSchema, z.literal('all')])),
+  }),
+);
+
+export const PlanSynthesizedEvent = event(
+  'plan:synthesized',
+  z.strictObject({ plan: ExecutionPlanSchema }),
+);
+
+export const SummarySynthesizedEvent = event(
+  'summary:synthesized',
+  z.strictObject({ summary: CouncilSummarySchema }),
+);
+
+export const SessionCompletedEvent = event('session:completed', z.strictObject({}));
+
+export const SessionErrorEvent = event(
+  'session:error',
+  z.strictObject({
+    code: z.string().min(1).max(64),
+    message: z.string().min(1).max(1000),
+    recoverable: z.boolean(),
+  }),
+);
+
+export const CouncilEventSchema = z.discriminatedUnion('type', [
+  SessionStartedEvent,
+  SessionPhaseEvent,
+  SessionPacingEvent,
+  SubAgentWorkingEvent,
+  SubAgentCompletedEvent,
+  AgentSpeakingStartEvent,
+  AgentTokenEvent,
+  AgentMessageEvent,
+  AgentSpeakingEndEvent,
+  AgentDeferralEvent,
+  AgentScopeViolationEvent,
+  AgentDomainPingEvent,
+  AgentPingResolvedEvent,
+  CrossExamChallengeEvent,
+  SpotlightChangedEvent,
+  UserMessageEvent,
+  PlanSynthesizedEvent,
+  SummarySynthesizedEvent,
+  SessionCompletedEvent,
+  SessionErrorEvent,
+]);
+
+export type CouncilEvent = z.infer<typeof CouncilEventSchema>;
+export type CouncilEventType = CouncilEvent['type'];
+export type EventOfType<T extends CouncilEventType> = Extract<CouncilEvent, { type: T }>;
+export type EventPayload<T extends CouncilEventType> = EventOfType<T>['payload'];
+
+/** Every event type, in protocol order. */
+export const COUNCIL_EVENT_TYPES = CouncilEventSchema.options.map(
+  (o) => o.shape.type.value,
+) as readonly CouncilEventType[];
+
+/** Parses an untrusted event (SSE frame, DB row, imported transcript). Throws a ZodError on mismatch. */
+export function parseCouncilEvent(input: unknown): CouncilEvent {
+  return CouncilEventSchema.parse(input);
+}
