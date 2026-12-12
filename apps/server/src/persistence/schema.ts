@@ -1,4 +1,12 @@
-import type { CouncilConfig, ProviderKind, SessionMode } from '@aether/shared';
+import type {
+  AssistantProposal,
+  AssistantProposalKind,
+  AssistantProposalStatus,
+  AssistantToolTrace,
+  CouncilConfig,
+  ProviderKind,
+  SessionMode,
+} from '@aether/shared';
 import {
   boolean,
   index,
@@ -72,3 +80,62 @@ export const llmCache = pgTable('llm_cache', {
     .notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ---------------------------------------------------------------- assistant */
+
+/** One assistant chat. `title` stays null until the first message names it. */
+export const assistantConversations = pgTable(
+  'assistant_conversations',
+  {
+    id: text('id').primaryKey(),
+    title: text('title'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('assistant_conversations_updated_at_idx').on(t.updatedAt)],
+);
+
+/** Chat messages in order; `(conversation_id, seq)` is the identity. */
+export const assistantMessages = pgTable(
+  'assistant_messages',
+  {
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => assistantConversations.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    role: text('role').$type<'user' | 'assistant'>().notNull(),
+    text: text('text').notNull(),
+    /** Tools the assistant ran for this message, one line each. */
+    toolTrace: jsonb('tool_trace').$type<AssistantToolTrace[]>().notNull().default([]),
+    /** The proposal this message presented, if any (not a foreign key: proposals cascade too). */
+    proposalId: text('proposal_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.conversationId, t.seq] })],
+);
+
+/** What a proposal would do, as the card shows it; everything but its lifecycle columns. */
+export type AssistantProposalPayload = Pick<
+  AssistantProposal,
+  'summary' | 'councilId' | 'before' | 'after' | 'diff' | 'notes' | 'session'
+>;
+
+/** A validated write waiting for the user: pending → applied | rejected | stale | failed. */
+export const assistantProposals = pgTable(
+  'assistant_proposals',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => assistantConversations.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<AssistantProposalKind>().notNull(),
+    payload: jsonb('payload').$type<AssistantProposalPayload>().notNull(),
+    /** `updated_at` of the council when proposed; confirm compares it to detect staleness. */
+    baseUpdatedAt: timestamp('base_updated_at', { withTimezone: true }),
+    status: text('status').$type<AssistantProposalStatus>().notNull(),
+    result: jsonb('result').$type<NonNullable<AssistantProposal['result']>>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (t) => [index('assistant_proposals_conversation_idx').on(t.conversationId)],
+);

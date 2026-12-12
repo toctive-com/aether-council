@@ -13,8 +13,10 @@ import {
   AssistantPageContextSchema,
   AssistantProposalDecisionResponseSchema,
   AssistantProposalSchema,
+  AssistantStatusSchema,
   AssistantStepSchema,
   AssistantToolArgsSchemas,
+  CreateAssistantConversationBodySchema,
   SendAssistantMessageBodySchema,
   SendAssistantMessageResponseSchema,
   type AssistantProposal,
@@ -269,5 +271,27 @@ describe('proposals, messages and conversations', () => {
       'ASSISTANT_UNAVAILABLE',
       'CONVERSATION_NOT_FOUND',
     ]);
+  });
+});
+
+describe('conversation body and status', () => {
+  it('accepts an empty body or a trimmed title, and rejects blanks and extra keys', () => {
+    expect(CreateAssistantConversationBodySchema.parse({})).toEqual({});
+    expect(CreateAssistantConversationBodySchema.parse({ title: '  Plans ' })).toEqual({
+      title: 'Plans',
+    });
+    expect(CreateAssistantConversationBodySchema.safeParse({ title: '  ' }).success).toBe(false);
+    expect(CreateAssistantConversationBodySchema.safeParse({ name: 'x' }).success).toBe(false);
+  });
+
+  it('describes the brain for the UI badge', () => {
+    expect(AssistantStatusSchema.parse({ brain: 'rules', provider: 'mock', model: null })).toEqual({
+      brain: 'rules',
+      provider: 'mock',
+      model: null,
+    });
+    expect(
+      AssistantStatusSchema.safeParse({ brain: 'magic', provider: 'x', model: null }).success,
+    ).toBe(false);
   });
 });

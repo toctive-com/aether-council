@@ -220,6 +220,24 @@ export type AssistantConversation = z.infer<typeof AssistantConversationSchema>;
 
 /* ------------------------------------------------------- request/response */
 
+/** Body of `POST /api/assistant/conversations`; the title defaults to the first message. */
+export const CreateAssistantConversationBodySchema = z.strictObject({
+  title: z.string().trim().min(1, 'The title is empty').max(120).optional(),
+});
+export type CreateAssistantConversationBody = z.infer<typeof CreateAssistantConversationBodySchema>;
+
+/** Which brain answers: the deterministic interpreter (demo mode) or the configured LLM. */
+export const ASSISTANT_BRAIN_KINDS = ['rules', 'llm'] as const;
+export type AssistantBrainKind = (typeof ASSISTANT_BRAIN_KINDS)[number];
+
+/** `GET /api/assistant/status`, for the UI's badge. `model` is null for the rule brain. */
+export const AssistantStatusSchema = z.strictObject({
+  brain: z.enum(ASSISTANT_BRAIN_KINDS),
+  provider: z.string(),
+  model: z.string().nullable(),
+});
+export type AssistantStatus = z.infer<typeof AssistantStatusSchema>;
+
 export const MAX_ASSISTANT_MESSAGE_LENGTH = 4000;
 
 export const SendAssistantMessageBodySchema = z.strictObject({

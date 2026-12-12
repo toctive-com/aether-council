@@ -27,17 +27,28 @@ export async function startApp(options: CreateAppOptions & { env?: Record<string
   return app;
 }
 
-/** Empties session data and user councils; presets are re-seeded on the next boot. */
+/**
+ * Empties session data, assistant conversations and user councils; presets are re-seeded on
+ * the next boot. Tables a fresh database has not migrated yet are skipped.
+ */
 export async function resetDatabase(): Promise<void> {
   const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
   await client.connect();
   try {
-    const { rows } = await client.query<{ exists: boolean }>(
-      "select to_regclass('public.sessions') is not null as exists",
-    );
-    if (rows[0]?.exists)
+    const exists = async (table: string) => {
+      const { rows } = await client.query<{ exists: boolean }>(
+        'select to_regclass($1) is not null as exists',
+        [`public.${table}`],
+      );
+      return rows[0]?.exists === true;
+    };
+    if (await exists('sessions'))
       await client.query(
         'truncate session_events, sessions; delete from councils where not is_preset',
+      );
+    if (await exists('assistant_conversations'))
+      await client.query(
+        'truncate assistant_messages, assistant_proposals, assistant_conversations',
       );
   } finally {
     await client.end();
