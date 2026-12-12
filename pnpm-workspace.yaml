@@ -2,12 +2,9 @@ packages:
   - packages/*
   - apps/*
   - e2e
-minimumReleaseAgeExclude:
-  - eslint-scope@9.1.3
-  - eslint@10.17.0
-  - openai@7.73.0
-
 # Native binaries that must run their install scripts.
 allowBuilds:
   '@swc/core': true
   esbuild: true
+  # Transitive (via @google/genai); its postinstall is only a notice, nothing to build.
+  protobufjs: false
