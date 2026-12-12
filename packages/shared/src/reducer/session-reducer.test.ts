@@ -515,6 +515,57 @@ describe('session end', () => {
     expect(state.activeSpeaker).toBeNull();
   });
 
+  it('marks a message cut short when the session closes mid-turn', () => {
+    apply(
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('agent:token', { councilAgentId: 'product', messageId: 'm1', delta: 'Half a ' }),
+      f.emit('session:completed', {}),
+    );
+    const entry = state.transcript.at(-1);
+    expect(entry).toMatchObject({
+      kind: 'agent',
+      text: 'Half a ',
+      streaming: false,
+      cutShort: true,
+    });
+    expect(state.activeSpeaker).toBeNull();
+  });
+
+  it('a fatal error also cuts the turn short and hands back the floor', () => {
+    apply(
+      f.emit('session:exchange', { state: 'started' }),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        turnKind: 'spotlight_reply',
+        isSpotlightDiscussion: true,
+      }),
+      f.emit('session:error', { code: 'BOOM', message: 'Crashed', recoverable: false }),
+    );
+    expect(state.transcript.at(-1)).toMatchObject({ streaming: false, cutShort: true });
+    expect(state.responding).toBe(false);
+    expect(state.closed).toBe('error');
+  });
+
+  it('a recoverable error leaves the speaker streaming', () => {
+    apply(
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('session:error', { code: 'SLOW', message: 'Retrying', recoverable: true }),
+    );
+    expect(state.activeSpeaker?.messageId).toBe('m1');
+    expect(state.transcript.at(-1)).toMatchObject({ streaming: true });
+  });
+
   it('flags a duplicate session:started', () => {
     apply(
       f.emit('session:started', {

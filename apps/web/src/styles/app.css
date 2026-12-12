@@ -19,7 +19,7 @@
   /* text */
   --color-ink: #e8eaf4;
   --color-muted: #9aa1ba;
-  --color-faint: #6b7290;
+  --color-faint: #858ca8; /* ≥ 4.5:1 on every panel surface (WCAG AA) */
 
   /* interaction */
   --color-accent: #9aa3ff;

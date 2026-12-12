@@ -80,6 +80,24 @@ describe('session archive', () => {
     ).toThrow(/events\.2\.seq: seq 2 is not greater than 2/);
   });
 
+  it('rejects a log with missing events', () => {
+    const archive = sampleArchive();
+    const [a, , c] = archive.events;
+    expect(() => parseSessionArchive(JSON.stringify({ ...archive, events: [a, c] }))).toThrow(
+      /events\.1\.seq: seq 3 skips 2; events are missing/,
+    );
+  });
+
+  it('rejects a header that disagrees with session:started', () => {
+    const archive = sampleArchive();
+    const edited = { ...archive, session: { ...archive.session, prompt: 'Something else' } };
+    expect(() => parseSessionArchive(JSON.stringify(edited))).toThrow(
+      /session\.prompt: Does not match the session:started event/,
+    );
+    const reseeded = { ...archive, session: { ...archive.session, seed: 8 } };
+    expect(() => parseSessionArchive(JSON.stringify(reseeded))).toThrow(/session\.seed/);
+  });
+
   it('rejects an empty log and unknown keys', () => {
     const archive = sampleArchive();
     expect(() => parseSessionArchive(JSON.stringify({ ...archive, events: [] }))).toThrow(

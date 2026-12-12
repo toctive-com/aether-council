@@ -324,6 +324,37 @@ describe('renderHtmlTranscript', () => {
     expect(user.title).toBe('You → Security & Risk');
   });
 
+  it('marks a message cut short by the end of the session, in both formats', () => {
+    const f = createEventFactory('sess-cut');
+    const events = [
+      f.emit('session:started', {
+        mode: 'problem',
+        prompt: 'Tiny',
+        council,
+        seed: 1,
+        provider: { kind: 'mock' },
+      }),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'product',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit('agent:token', { councilAgentId: 'product', messageId: 'm1', delta: 'Half a ' }),
+      f.emit('session:completed', {}),
+    ];
+    const cut: ExportInput = {
+      view: reduceEvents(events)!,
+      events,
+      exportedAt: EXPORTED_AT,
+      status: 'closed',
+    };
+    const entry = buildHtmlPayload(cut).entries.find((e) => e.kind === 'agent')!;
+    expect(entry).toMatchObject({ streaming: false, cutShort: true, text: 'Half a ' });
+    expect(renderMarkdownReport(cut)).toContain('_cut short when the session ended_');
+    expect(renderMarkdownReport(cut)).not.toContain('still speaking');
+  });
+
   it('cannot be broken out of by session text', async () => {
     const hostile = '</script><img src=x onerror=alert(1)> & \u2028 <!-- -->';
     const source = await runSession('problem', { prompt: hostile });

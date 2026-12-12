@@ -260,19 +260,30 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
       return { ...s, summary: e.payload.summary };
 
     case 'session:completed':
-      return { ...s, closed: 'completed', activeSpeaker: null, responding: false };
+      return { ...cutShortActiveSpeech(s), closed: 'completed', responding: false };
 
     case 'session:error':
-      return {
-        ...s,
-        lastError: e.payload,
-        closed: e.payload.recoverable ? s.closed : 'error',
-        activeSpeaker: e.payload.recoverable ? s.activeSpeaker : null,
-      };
+      return e.payload.recoverable
+        ? { ...s, lastError: e.payload }
+        : { ...cutShortActiveSpeech(s), lastError: e.payload, closed: 'error', responding: false };
   }
 }
 
 /* ---------------------------------------------------------------- helpers */
+
+/** The session ended mid-turn: stop the active message streaming and mark its text partial. */
+function cutShortActiveSpeech(s: SessionView): SessionView {
+  const active = s.activeSpeaker;
+  if (!active) return s;
+  const index = s.messageIndex[active.messageId];
+  const entry = index === undefined ? undefined : s.transcript[index];
+  if (index === undefined || entry?.kind !== 'agent' || !entry.streaming) {
+    return { ...s, activeSpeaker: null };
+  }
+  const transcript = [...s.transcript];
+  transcript[index] = { ...entry, streaming: false, cutShort: true };
+  return { ...s, transcript, activeSpeaker: null };
+}
 
 function anomaly(s: SessionView, seq: number, message: string): SessionView {
   const entry: Anomaly = { seq, message };

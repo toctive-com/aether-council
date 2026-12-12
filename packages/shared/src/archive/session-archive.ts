@@ -40,6 +40,23 @@ export const SessionArchiveSchema = z
     if (first && first.type !== 'session:started') {
       issue(['events', 0, 'type'], 'The first event must be session:started');
     }
+    if (first?.type === 'session:started') {
+      // The header is a summary of the first event; a mismatch means the file was edited.
+      const started = first.payload;
+      const header = archive.session;
+      const expected: [keyof typeof header, unknown, unknown][] = [
+        ['mode', header.mode, started.mode],
+        ['prompt', header.prompt, started.prompt],
+        ['seed', header.seed, started.seed],
+        ['councilId', header.councilId, started.council.id],
+        ['councilName', header.councilName, started.council.name],
+        ['startedAt', header.startedAt, first.ts],
+      ];
+      for (const [field, actual, want] of expected) {
+        if (actual !== want) issue(['session', field], 'Does not match the session:started event');
+      }
+    }
+    // The stored log is gapless from seq 1, so anything else is a truncated or spliced file.
     let previousSeq = 0;
     archive.events.forEach((event, i) => {
       if (event.sessionId !== archive.session.id) {
@@ -47,6 +64,11 @@ export const SessionArchiveSchema = z
       }
       if (event.seq <= previousSeq) {
         issue(['events', i, 'seq'], `seq ${event.seq} is not greater than ${previousSeq}`);
+      } else if (event.seq !== previousSeq + 1) {
+        issue(
+          ['events', i, 'seq'],
+          `seq ${event.seq} skips ${previousSeq + 1}; events are missing`,
+        );
       }
       previousSeq = event.seq;
     });

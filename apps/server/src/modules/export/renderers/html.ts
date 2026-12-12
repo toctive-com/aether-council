@@ -52,6 +52,8 @@ export interface HtmlEntry {
   replyTo: HtmlRef | null;
   severity: Severity | null;
   streaming: boolean;
+  /** The session ended mid-message; the text is partial. */
+  cutShort: boolean;
 }
 
 export interface HtmlPlanStep {
@@ -185,6 +187,7 @@ function entryPayload(
     replyTo: null,
     severity: null,
     streaming: false,
+    cutShort: false,
   };
   const name = (id: string) => agentName(index, id);
   switch (entry.kind) {
@@ -201,6 +204,7 @@ function entryPayload(
         sources: entry.citationsToSubAgents.map((id) => subAgentName(index, id)),
         replyTo: entry.inReplyToMessageId ? ref(entry.inReplyToMessageId) : null,
         streaming: entry.streaming,
+        cutShort: entry.cutShort === true,
       };
     case 'user':
       return {
@@ -601,6 +605,7 @@ const SCRIPT = `
     if (entry.meta) head.appendChild(el('span', 'entry-meta', entry.meta));
     if (entry.severity) head.appendChild(el('span', 'sev sev-' + entry.severity, entry.severity));
     if (entry.streaming) head.appendChild(el('span', 'badge', 'still speaking'));
+    if (entry.cutShort) head.appendChild(el('span', 'badge', 'cut short'));
     if (entry.anchor) head.appendChild(el('span', 'entry-meta cite', entry.anchor));
     li.appendChild(head);
     li.appendChild(el('p', 'entry-text', entry.text || '(no text)'));

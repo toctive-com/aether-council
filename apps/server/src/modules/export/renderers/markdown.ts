@@ -283,6 +283,7 @@ function agentBlock(entry: AgentEntry, index: CouncilIndex, cite: Cite): string 
     TURN_KIND_LABELS[entry.turnKind],
     entry.scopeTags.length > 0 ? entry.scopeTags.map(code).join(', ') : null,
     entry.streaming ? '_still speaking_' : null,
+    entry.cutShort ? '_cut short when the session ended_' : null,
   ].filter((m): m is string => m !== null);
   const lines = [`<a id="${anchorId(entry.messageId)}"></a>`, meta.join(' · ')];
   if (entry.inReplyToMessageId) {

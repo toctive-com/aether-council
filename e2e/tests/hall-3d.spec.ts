@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { uniqueId } from '../support/unique-id.js';
 
 interface SceneState {
   hall: '2d' | '3d';
@@ -209,10 +210,11 @@ test.describe('3D council hall', () => {
         scopeTags: [`m${i}.main`],
       })),
     }));
+    const councilId = uniqueId('sixty-four');
     const res = await request.post('http://localhost:8797/api/councils', {
       data: {
         schemaVersion: 1,
-        id: 'sixty-four',
+        id: councilId,
         name: 'Sixty-Four Council',
         description: 'Tens of members.',
         agents,
@@ -221,7 +223,7 @@ test.describe('3D council hall', () => {
     expect(res.status()).toBe(201);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('/?council=sixty-four');
+    await page.goto(`/?council=${councilId}`);
     await expectDrawing(page);
     expect((await scene(page))?.agents).toHaveLength(64);
     expect(errors).toEqual([]);

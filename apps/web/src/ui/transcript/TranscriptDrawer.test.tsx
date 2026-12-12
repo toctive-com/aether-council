@@ -290,6 +290,15 @@ describe('TranscriptDrawer entries', () => {
     expect(entryOfKind('agent')[0]!.textContent).toContain('Tokenise card data.');
   });
 
+  it('notes a message cut short when the session ended mid-turn', () => {
+    const s = new Session().phase('round').start('security', 'm1').token('security', 'm1', 'Half');
+    s.push(s.f.emit('session:completed', {}));
+    setup(s.view());
+    const row = entryOfKind('agent')[0]!;
+    expect(within(row).queryByTestId('streaming-caret')).toBeNull();
+    expect(within(row).getByTestId('cut-short').textContent).toContain('cut short');
+  });
+
   it('calls onSelectAgent when an agent name is clicked', async () => {
     const user = userEvent.setup();
     const { spies } = setup(debate().view());

@@ -17,6 +17,11 @@ class FakeResponse extends EventEmitter {
     if (chunk) this.written.push(chunk);
     this.ended = true;
   }
+  destroyed = false;
+  destroy(): void {
+    this.destroyed = true;
+    this.emit('close');
+  }
   drain(): void {
     this.full = false;
     this.emit('drain');
@@ -69,5 +74,34 @@ describe('SseConnection', () => {
     expect(conn.backlog).toBe(0);
     conn.comment('ping');
     expect(res.written).toEqual(['a']);
+  });
+
+  it('drops a client that falls too far behind, without an end frame', () => {
+    const res = new FakeResponse();
+    res.full = true;
+    const conn = new SseConnection(res as unknown as ServerResponse, 100);
+    conn.write('x'.repeat(40)); // handed to the full socket
+    conn.write('y'.repeat(40));
+    conn.write('z'.repeat(40));
+    expect(conn.backlogBytes).toBe(80);
+    expect(res.destroyed).toBe(false);
+    conn.write('w'.repeat(40));
+    expect(res.destroyed).toBe(true);
+    expect(conn.isClosed).toBe(true);
+    expect(conn.backlog).toBe(0);
+    expect(res.written.join('')).not.toContain('event: end');
+    conn.write('late');
+    expect(res.written).toHaveLength(1);
+  });
+
+  it('counts queued bytes down as the socket drains', () => {
+    const res = new FakeResponse();
+    res.full = true;
+    const conn = new SseConnection(res as unknown as ServerResponse, 1000);
+    conn.write('a'.repeat(10));
+    conn.write('é'.repeat(10)); // two bytes each
+    expect(conn.backlogBytes).toBe(20);
+    res.drain();
+    expect(conn.backlogBytes).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { uniqueId } from '../support/unique-id.js';
 
 /** Seats in whichever hall is showing (3D renders an accessible button per seat). */
 const hall = (page: Page) =>
@@ -143,10 +144,11 @@ test.describe('large councils', () => {
         scopeTags: [`m${i}.main`],
       })),
     }));
+    const councilId = uniqueId('twelve');
     const created = await request.post('http://localhost:8797/api/councils', {
       data: {
         schemaVersion: 1,
-        id: 'twelve',
+        id: councilId,
         name: 'Twelve Council',
         description: 'Twelve members.',
         agents,
@@ -154,7 +156,7 @@ test.describe('large councils', () => {
     });
     expect(created.status()).toBe(201);
 
-    await page.goto('/?council=twelve');
+    await page.goto(`/?council=${councilId}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Twelve Council');
     await expect(seats(page)).toHaveCount(12);
 

@@ -13,6 +13,10 @@ export default defineConfig({
   fullyParallel: true,
   // Software WebGL is CPU-bound; more workers than this starve each other.
   workers: 3,
+  // Per-test budget. Under full load a browser context alone has taken 12 s to create and an
+  // axe scan 5–7 s (traces from Phase 13), so 30 s flaked. Individual waits keep their own,
+  // shorter timeouts, so a real hang still fails at the step that hangs.
+  timeout: 60_000,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   reporter: isCI ? 'github' : 'list',

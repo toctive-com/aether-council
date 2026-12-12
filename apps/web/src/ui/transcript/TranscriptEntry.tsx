@@ -215,6 +215,11 @@ function AgentMessage({
             style={{ backgroundColor: color }}
           />
         )}
+        {entry.cutShort && (
+          <span data-testid="cut-short" className="ml-1 text-xs text-faint italic">
+            — cut short when the session ended
+          </span>
+        )}
       </p>
 
       {(entry.scopeTags.length > 0 || sources.length > 0) && (

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { sessionExportUrl } from '../../net/api';
 
 const EXPORT_FORMATS = [
@@ -16,7 +17,8 @@ export function ExportLinks({ sessionId }: { sessionId: string }) {
           key={format}
           href={sessionExportUrl(sessionId, format)}
           download
-          aria-label={`Download ${label}`}
+          // The visible text (JSON, MD, HTML) must be part of the name (WCAG 2.5.3).
+          aria-label={`Download ${format.toUpperCase()} (${label})`}
           data-testid={`export-${format}`}
           className="rounded-md px-1.5 py-1 text-muted uppercase hover:text-ink"
         >
@@ -29,8 +31,40 @@ export function ExportLinks({ sessionId }: { sessionId: string }) {
 
 /** Compact "Export" disclosure for the session header. */
 export function ExportMenu({ sessionId }: { sessionId: string }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+
+  // Behave like a menu: Escape or a click/focus elsewhere closes it.
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      const root = ref.current;
+      if (!root || (event.target instanceof Node && root.contains(event.target))) return;
+      setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      ref.current?.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('focusin', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('focusin', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   return (
-    <details className="relative" data-testid="export-menu">
+    <details
+      ref={ref}
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      className="relative"
+      data-testid="export-menu"
+    >
       <summary className="cursor-pointer list-none rounded-full border border-line px-2.5 py-1 text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
         Export
       </summary>

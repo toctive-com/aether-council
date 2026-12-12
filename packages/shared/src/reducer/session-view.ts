@@ -62,6 +62,8 @@ export interface AgentEntry extends EntryBase {
   /** Grows with each token while `streaming`; replaced by the final text on `agent:message`. */
   readonly text: string;
   readonly streaming: boolean;
+  /** The session ended while this message was still streaming: `text` is partial. */
+  readonly cutShort?: boolean;
   readonly claims: readonly Claim[];
   readonly scopeTags: readonly ScopeTag[];
   readonly citationsToSubAgents: readonly SubAgentId[];

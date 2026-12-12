@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
-
-/** Unique per run and per worker, so parallel tests never fight over a council id. */
-const uniqueId = (prefix: string) =>
-  `${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+import { uniqueId } from '../support/unique-id.js';
 
 test.describe('council editor', () => {
   test('creates a council in the form, then runs a session with it', async ({ page }) => {
@@ -33,7 +30,8 @@ test.describe('council editor', () => {
 
     await page.getByRole('link', { name: 'Convene this council' }).click();
     await expect(page).toHaveURL(new RegExp(`council=${id}`));
-    await expect(page.getByRole('radio', { name: /E2E Launch Review/ })).toBeChecked();
+    // Earlier runs may have left councils with the same name; pick this run's by id.
+    await expect(page.locator(`input[name="council"][value="${id}"]`)).toBeChecked();
     await page.getByRole('button', { name: 'Architecture dilemma' }).click();
     await page.getByRole('button', { name: /^Convene/ }).click();
     await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 15_000 });
