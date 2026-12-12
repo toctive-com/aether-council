@@ -1,20 +1,100 @@
 @import 'tailwindcss';
 
+/*
+ * AetherCouncil design tokens. The hall is a dark chamber; HUD panels are smoked glass over
+ * it. One accent (aether violet) marks interaction; agent identity comes from each agent's
+ * own color in the council config; status and severity have their own fixed hues.
+ * Use these through Tailwind utilities (bg-panel, text-muted, border-line, text-status-speaking…).
+ */
 @theme {
-  --color-hall-bg: #0b0d14;
-  --color-hall-surface: #141826;
-  --color-hall-line: #262b3d;
-  --color-hall-ink: #e6e8f2;
-  --color-hall-muted: #8e94ab;
-  --color-hall-accent: #8f99ff;
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-display: 'Avenir Next', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  /* surfaces */
+  --color-hall: #07090f;
+  --color-hall-glow: #121733;
+  --color-panel: rgb(16 20 34 / 0.78);
+  --color-panel-solid: #111522;
+  --color-panel-raised: #1a2033;
+  --color-line: #262d44;
+  --color-line-strong: #39425f;
+
+  /* text */
+  --color-ink: #e8eaf4;
+  --color-muted: #9aa1ba;
+  --color-faint: #6b7290;
+
+  /* interaction */
+  --color-accent: #9aa3ff;
+  --color-accent-strong: #7c86ff;
+  --color-accent-soft: rgb(124 134 255 / 0.16);
+  --color-focus: #c4c9ff;
+
+  /* agent status (Idle, Consulting sub-agents, Speaking, Listening, Flagged) */
+  --color-status-idle: #5c6480;
+  --color-status-consulting: #56c2f0;
+  --color-status-speaking: #ffd27a;
+  --color-status-listening: #8b93c9;
+  --color-status-flagged: #f5a524;
+
+  /* severity */
+  --color-severity-info: #8b93c9;
+  --color-severity-notable: #f5c451;
+  --color-severity-critical: #ff6b6b;
+
+  /* feedback */
+  --color-danger: #ff7b7b;
+  --color-success: #5fd39b;
+
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --font-display:
+    'Avenir Next', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --radius-panel: 14px;
+  --shadow-panel: 0 12px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.04);
+
+  --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+  --animate-spin-slow: spin 6s linear infinite;
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 html,
 body {
   height: 100%;
-  background: var(--color-hall-bg);
-  color: var(--color-hall-ink);
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 35%, var(--color-hall-glow), transparent 70%),
+    var(--color-hall);
+  color: var(--color-ink);
   color-scheme: dark;
+}
+
+/* Smoked-glass HUD panel. */
+@utility panel {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,4 +1,11 @@
-import { API_PREFIX } from '@aether/shared';
+import { notFound } from '@tanstack/react-router';
+import {
+  API_PREFIX,
+  type CouncilConfig,
+  type ProviderKind,
+  type SessionMode,
+  type SessionView,
+} from '@aether/shared';
 
 /** Base URL of the Nest backend; the web app never runs orchestration itself. */
 export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
@@ -7,14 +14,163 @@ export function apiUrl(path: string): string {
   return `${API_URL}${API_PREFIX}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-export interface HealthResponse {
-  status: 'ok';
-  service: string;
-  uptimeSeconds: number;
+export interface ApiIssue {
+  path: string;
+  message: string;
 }
 
-export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  const res = await fetch(apiUrl('/health'), signal ? { signal } : {});
-  if (!res.ok) throw new Error(`Health check failed with HTTP ${res.status}`);
-  return (await res.json()) as HealthResponse;
+/** Any non-2xx answer (or unreachable server), with the server's stable error code. */
+export class ApiRequestError extends Error {
+  override readonly name = 'ApiRequestError';
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly issues: ApiIssue[] = [],
+  ) {
+    super(message);
+  }
 }
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      ...init,
+      headers: {
+        ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiRequestError(
+      0,
+      'NETWORK_ERROR',
+      'The council server is unreachable. Is it running?',
+    );
+  }
+  if (res.status === 204 || res.status === 202) return undefined as T;
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (body ?? {}) as Partial<{ error: string; message: string; issues: ApiIssue[] }>;
+    throw new ApiRequestError(
+      res.status,
+      err.error ?? `HTTP_${res.status}`,
+      err.message ?? `Request failed (${res.status})`,
+      err.issues ?? [],
+    );
+  }
+  return body as T;
+}
+
+/** Loader helper: turns a 404 into the router's not-found state, which survives SSR serialisation. */
+export function rethrowNotFound(error: unknown): never {
+  if (error instanceof ApiRequestError && error.status === 404) {
+    // TanStack Router's not-found signal is a plain object by design, not an Error.
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw notFound();
+  }
+  throw error;
+}
+
+const post = <T>(path: string, payload?: unknown, signal?: AbortSignal) =>
+  request<T>(path, {
+    method: 'POST',
+    ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
+    ...(signal ? { signal } : {}),
+  });
+
+/* ---------------------------------------------------------------- health */
+
+export interface HealthResponse {
+  status: 'ok' | 'degraded';
+  service: string;
+  uptimeSeconds: number;
+  database: 'ok' | 'unreachable';
+}
+
+export const fetchHealth = (signal?: AbortSignal) =>
+  request<HealthResponse>('/health', signal ? { signal } : {});
+
+/* -------------------------------------------------------------- councils */
+
+export interface CouncilSummary {
+  id: string;
+  name: string;
+  description: string;
+  isPreset: boolean;
+  agentCount: number;
+  updatedAt: string;
+}
+
+export interface CouncilRecord {
+  id: string;
+  name: string;
+  description: string;
+  config: CouncilConfig;
+  isPreset: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const listCouncils = () => request<CouncilSummary[]>('/councils');
+export const getCouncil = (id: string) =>
+  request<CouncilRecord>(`/councils/${encodeURIComponent(id)}`);
+
+/* -------------------------------------------------------------- sessions */
+
+/** Live statuses, plus `interrupted` for sessions a server restart cut short. */
+export type SessionStatus =
+  'idle' | 'running' | 'awaiting_user' | 'busy' | 'closed' | 'interrupted';
+
+export interface SessionRecord {
+  id: string;
+  councilId: string;
+  councilName: string;
+  mode: SessionMode;
+  prompt: string;
+  seed: number;
+  providerKind: ProviderKind;
+  status: string;
+  lastSeq: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SessionDetail {
+  session: SessionRecord;
+  status: SessionStatus;
+  live: boolean;
+  view: SessionView | null;
+}
+
+export interface CreateSessionInput {
+  councilId: string;
+  mode: SessionMode;
+  prompt: string;
+  seed?: number;
+  pacing?: { speed?: number; paused?: boolean };
+}
+
+const sessionPath = (id: string, rest = '') => `/sessions/${encodeURIComponent(id)}${rest}`;
+
+export const createSession = (input: CreateSessionInput) => post<SessionDetail>('/sessions', input);
+export const listSessions = () => request<(SessionRecord & { live: boolean })[]>('/sessions');
+export const getSession = (id: string) => request<SessionDetail>(sessionPath(id));
+
+export const sessionCommands = {
+  spotlight: (id: string, agentId: string | null) =>
+    post<void>(sessionPath(id, '/spotlight'), { agentId }),
+  message: (id: string, text: string) => post<void>(sessionPath(id, '/messages'), { text }),
+  invite: (id: string, agentId: string) => post<void>(sessionPath(id, '/invite'), { agentId }),
+  dismiss: (id: string, agentId: string) => post<void>(sessionPath(id, '/dismiss'), { agentId }),
+  pacing: (id: string, change: { speed?: number; paused?: boolean; step?: true }) =>
+    post<void>(sessionPath(id, '/pacing'), change),
+  close: (id: string) => post<void>(sessionPath(id, '/close')),
+};
+
+export const sessionStreamUrl = (id: string, afterSeq: number) =>
+  apiUrl(sessionPath(id, `/stream?after=${afterSeq}`));
+export const sessionExportUrl = (id: string, format: 'json' | 'md' | 'html') =>
+  apiUrl(sessionPath(id, `/export?format=${format}`));

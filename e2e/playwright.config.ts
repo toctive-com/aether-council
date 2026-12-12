@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { TEST_DATABASE_URL } from './global-setup.js';
 
 const WEB_PORT = 3100;
 const API_PORT = 8797;
@@ -8,6 +9,7 @@ const isCI = Boolean(process.env.CI);
 // The web bundle bakes VITE_API_URL at build time, so the web server command rebuilds with the E2E API port.
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './global-setup.ts',
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
@@ -27,8 +29,10 @@ export default defineConfig({
         SERVER_PORT: String(API_PORT),
         WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
         // Never write E2E sessions into the dev database.
-        DATABASE_URL:
-          process.env.DATABASE_URL_TEST ?? 'postgres://aether:aether@localhost:5442/aether_test',
+        DATABASE_URL: TEST_DATABASE_URL,
+        // Fast but still paced, so pause/step and streaming remain observable.
+        TIMING_SCALE: '0.05',
+        LLM_PROVIDER: 'mock',
       },
       reuseExistingServer: false,
       cwd: '..',

@@ -1,0 +1,112 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const seats = (page: Page) => page.getByTestId('hall-2d').locator('[data-agent-id]');
+const entries = (page: Page) => page.getByTestId('transcript').getByTestId('transcript-entry');
+
+async function convene(page: Page, sample: string, options: { paused?: boolean } = {}) {
+  await page.goto('/');
+  await page.getByRole('button', { name: sample }).click();
+  if (options.paused) await page.getByRole('checkbox', { name: 'Start paused' }).check();
+  await page.getByRole('button', { name: /^Convene/ }).click();
+  await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+}
+
+test.describe('start page', () => {
+  test('previews the chosen council and keeps council and mode in the URL', async ({ page }) => {
+    await page.goto('/');
+    await expect(seats(page)).toHaveCount(6);
+
+    await page.getByRole('radio', { name: /Design Council/ }).check();
+    await expect(page).toHaveURL(/council=design-council/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Design Council');
+
+    await page.getByRole('radio', { name: 'Open Debate' }).click();
+    await expect(page).toHaveURL(/mode=debate/);
+    await expect(page.getByRole('button', { name: 'Convene · Open Debate' })).toBeVisible();
+
+    await seats(page).first().click();
+    await expect(page.getByTestId('agent-card')).toContainText('UX Research');
+  });
+});
+
+test.describe('council session', () => {
+  test('runs a goal session to the end, streams the transcript and survives a reload', async ({
+    page,
+  }) => {
+    await convene(page, 'Launch goal');
+    await expect(page.getByTestId('session-mode')).toHaveText('Goal & Execution Plan');
+    await expect(page.getByTestId('provider-badge')).toHaveText('Demo mode');
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user', {
+      timeout: 30_000,
+    });
+
+    const agentEntries = entries(page).and(page.locator('[data-kind="agent"]'));
+    await expect(agentEntries).toHaveCount(6);
+    await expect(page.getByRole('tab', { name: /Goal plan/ })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user');
+    await expect(agentEntries).toHaveCount(6); // snapshot + resumed stream, no duplicates
+  });
+
+  test('pauses, steps and resumes a session', async ({ page }) => {
+    await convene(page, 'Architecture dilemma', { paused: true });
+    await expect(page.getByRole('button', { name: 'Resume' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'dispatch');
+
+    await page.getByRole('button', { name: 'Step' }).click();
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'subagents');
+    await expect(seats(page).and(page.locator('[data-status="consulting"]'))).toHaveCount(6);
+
+    await page.getByRole('button', { name: '2x' }).click();
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user', {
+      timeout: 30_000,
+    });
+    await expect(page.getByRole('button', { name: '2x' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('selecting an agent in the hall filters the transcript to it and its sub-agents', async ({
+    page,
+  }) => {
+    await convene(page, 'Pricing debate');
+    await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user', {
+      timeout: 30_000,
+    });
+
+    await page.getByTestId('hall-2d').locator('[data-agent-id="security"]').click();
+    await expect(page.getByTestId('agent-card')).toContainText('Security & Risk');
+    await expect(page.getByRole('tab', { selected: true })).toContainText('Security & Risk');
+    await expect(entries(page).and(page.locator('[data-kind="finding"]'))).toHaveCount(3);
+
+    await page.getByRole('tab', { name: 'All council' }).click();
+    await expect(entries(page).and(page.locator('[data-kind="finding"]'))).toHaveCount(0);
+  });
+
+  test('explains a session that does not exist', async ({ page }) => {
+    await page.goto('/sessions/00000000-0000-0000-0000-000000000000');
+    await expect(page.getByRole('alert')).toContainText('Not found');
+    await expect(page.getByRole('alert')).toContainText('There is nothing at this address.');
+  });
+});
+
+test.describe('councils', () => {
+  test('lists councils and shows each member’s lane', async ({ page }) => {
+    await page.goto('/councils');
+    await expect(page.getByTestId('council-item')).toHaveCount(3);
+    await page
+      .getByTestId('council-item')
+      .filter({ hasText: 'Programming Council' })
+      .getByRole('link', { name: 'View members' })
+      .click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Programming Council');
+    await expect(page.getByTestId('agent-card')).toHaveCount(6);
+    await expect(page.getByRole('table')).toContainText('Software Architect');
+
+    await page.getByRole('link', { name: 'Convene this council' }).click();
+    await expect(page).toHaveURL(/council=programming-council/);
+  });
+});

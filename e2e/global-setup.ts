@@ -1,0 +1,26 @@
+import pg from 'pg';
+
+export const TEST_DATABASE_URL =
+  process.env.DATABASE_URL_TEST ?? 'postgres://aether:aether@localhost:5442/aether_test';
+
+/**
+ * E2E must not depend on what other suites left in the shared test database: clear session
+ * data and user-made councils (presets are re-seeded by the server on boot). Skips quietly on
+ * a fresh database that has not been migrated yet.
+ */
+export default async function globalSetup(): Promise<void> {
+  const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ ready: boolean }>(
+      "select to_regclass('public.sessions') is not null as ready",
+    );
+    if (rows[0]?.ready) {
+      await client.query(
+        'truncate session_events, sessions; delete from councils where not is_preset',
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}

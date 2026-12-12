@@ -1,0 +1,395 @@
+import {
+  formatDeferralLine,
+  type AgentEntry,
+  type AgentId,
+  type ChallengeEntry,
+  type CouncilIndex,
+  type DeferralEntry,
+  type FindingEntry,
+  type MessageId,
+  type PingEntry,
+  type Severity,
+  type TranscriptEntry,
+  type TurnKind,
+  type UserEntry,
+} from '@aether/shared';
+import { memo, type CSSProperties, type ReactNode } from 'react';
+
+const TURN_LABEL: Record<TurnKind, string> = {
+  position: 'Position',
+  challenge: 'Challenge',
+  defense: 'Defense',
+  plan_contribution: 'Plan',
+  spotlight_reply: 'Reply',
+  invited: 'Invited',
+};
+
+const SEVERITY_PILL: Record<Severity, string> = {
+  info: 'border-severity-info/40 bg-severity-info/10 text-severity-info',
+  notable: 'border-severity-notable/40 bg-severity-notable/10 text-severity-notable',
+  critical: 'border-severity-critical/45 bg-severity-critical/12 text-severity-critical',
+};
+
+/** Fallback colour for an agent id the council does not know (should not happen). */
+const UNKNOWN_COLOR = 'var(--color-faint)';
+
+export interface TranscriptEntryProps {
+  entry: TranscriptEntry;
+  council: CouncilIndex;
+  /** Name of the agent an agent entry replies to, when it replies to one. */
+  replyToName: string | null;
+  /** Whether the replied-to entry is in the current list (so jumping to it is possible). */
+  replyTargetVisible: boolean;
+  highlighted: boolean;
+  onSelectAgent: (agentId: AgentId) => void;
+  onJumpTo: (messageId: MessageId) => void;
+}
+
+/**
+ * One transcript row. Memoised on props: the shared reducer replaces only the entry that
+ * changed, so a streamed token re-renders just the message being spoken.
+ */
+export const TranscriptEntryView = memo(function TranscriptEntryView(props: TranscriptEntryProps) {
+  const { entry } = props;
+  switch (entry.kind) {
+    case 'agent':
+      return <AgentMessage {...props} entry={entry} />;
+    case 'user':
+      return <UserMessage entry={entry} council={props.council} />;
+    case 'deferral':
+      return <DeferralLine entry={entry} council={props.council} />;
+    case 'challenge':
+      return <ChallengeLine entry={entry} council={props.council} />;
+    case 'ping':
+      return <PingLine entry={entry} council={props.council} />;
+    case 'finding':
+      return <FindingRow entry={entry} council={props.council} />;
+  }
+});
+
+/* ------------------------------------------------------------------ shared bits */
+
+function agentName(council: CouncilIndex, id: AgentId): string {
+  return council.agent(id)?.name ?? id;
+}
+
+function agentColor(council: CouncilIndex, id: AgentId): string {
+  return council.agent(id)?.color ?? UNKNOWN_COLOR;
+}
+
+function scopeLabel(council: CouncilIndex, tag: string): string {
+  return council.scopeItem(tag)?.label ?? tag;
+}
+
+function EntryShell({
+  entry,
+  messageId,
+  className,
+  style,
+  highlighted = false,
+  busy,
+  children,
+}: {
+  entry: TranscriptEntry;
+  messageId?: MessageId | undefined;
+  className: string;
+  style?: CSSProperties;
+  highlighted?: boolean;
+  busy?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <article
+      data-testid="transcript-entry"
+      data-kind={entry.kind}
+      data-message-id={messageId}
+      data-highlighted={highlighted || undefined}
+      aria-busy={busy}
+      className={`min-w-0 break-words transition-shadow duration-300 ${className} ${
+        highlighted ? 'ring-2 ring-accent/70 ring-offset-2 ring-offset-panel-solid' : ''
+      }`}
+      style={style}
+    >
+      {children}
+    </article>
+  );
+}
+
+function SeverityPill({ severity }: { severity: Severity }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase ${SEVERITY_PILL[severity]}`}
+    >
+      {severity}
+    </span>
+  );
+}
+
+function Dot({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-2 shrink-0 rounded-full"
+      style={{ backgroundColor: color }}
+    />
+  );
+}
+
+/* ---------------------------------------------------------------- agent message */
+
+function AgentMessage({
+  entry,
+  council,
+  replyToName,
+  replyTargetVisible,
+  highlighted,
+  onSelectAgent,
+  onJumpTo,
+}: TranscriptEntryProps & { entry: AgentEntry }) {
+  const agent = council.agent(entry.agentId);
+  const color = agent?.color ?? UNKNOWN_COLOR;
+  const name = agent?.name ?? entry.agentId;
+  const sources = entry.citationsToSubAgents.map((id) => council.subAgent(id)?.name ?? id);
+  const replyTo = entry.inReplyToMessageId;
+
+  return (
+    <EntryShell
+      entry={entry}
+      messageId={entry.messageId}
+      highlighted={highlighted}
+      busy={entry.streaming}
+      className="rounded-lg border border-l-[3px] border-line bg-panel-raised/70 py-2.5 pr-3 pl-3"
+      style={{ borderLeftColor: color }}
+    >
+      <header className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <button
+          type="button"
+          onClick={() => onSelectAgent(entry.agentId)}
+          className="min-w-0 truncate rounded-sm text-left text-[13px] font-semibold hover:underline"
+          style={{ color }}
+          title={`Show ${name} and its sub-agents`}
+        >
+          {name}
+        </button>
+        {agent && <span className="min-w-0 truncate text-xs text-faint">{agent.roleTitle}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {entry.isSpotlightDiscussion && (
+            <span
+              className="rounded-full border border-accent/40 px-1.5 py-px text-[10px] font-medium text-accent"
+              title="Spotlight discussion with you"
+            >
+              1-on-1
+            </span>
+          )}
+          <span className="text-[10px] font-medium tracking-wider text-muted uppercase">
+            {TURN_LABEL[entry.turnKind]}
+          </span>
+        </span>
+      </header>
+
+      {replyTo !== null && (
+        <p className="mt-0.5 text-xs text-faint">
+          {replyTargetVisible ? (
+            <button
+              type="button"
+              onClick={() => onJumpTo(replyTo)}
+              className="rounded-sm text-muted hover:text-accent hover:underline"
+            >
+              ↩ in reply to {replyToName ?? 'an earlier message'}
+            </button>
+          ) : (
+            <span>↩ in reply to {replyToName ?? 'an earlier message'}</span>
+          )}
+        </p>
+      )}
+
+      <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-ink">
+        {entry.text}
+        {entry.streaming && (
+          <span
+            aria-hidden
+            data-testid="streaming-caret"
+            className="ml-0.5 inline-block h-[1.05em] w-[2px] translate-y-[3px] animate-pulse-soft rounded-full motion-reduce:animate-none"
+            style={{ backgroundColor: color }}
+          />
+        )}
+      </p>
+
+      {(entry.scopeTags.length > 0 || sources.length > 0) && (
+        <footer className="mt-2 flex flex-col gap-1.5">
+          {entry.scopeTags.length > 0 && (
+            <ul className="flex flex-wrap gap-1" aria-label="Scope">
+              {entry.scopeTags.map((tag) => (
+                <li
+                  key={tag}
+                  title={tag}
+                  className="max-w-full truncate rounded-md border border-line bg-panel-solid/60 px-1.5 py-px text-[11px] text-muted"
+                >
+                  {scopeLabel(council, tag)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {sources.length > 0 && (
+            <p className="text-[11px] leading-snug text-faint">
+              <span className="text-muted">Sources:</span> {sources.join(', ')}
+            </p>
+          )}
+        </footer>
+      )}
+    </EntryShell>
+  );
+}
+
+/* ----------------------------------------------------------------- user message */
+
+function UserMessage({ entry, council }: { entry: UserEntry; council: CouncilIndex }) {
+  const target = entry.targetAgentId === null ? 'Council' : agentName(council, entry.targetAgentId);
+  return (
+    <EntryShell
+      entry={entry}
+      messageId={entry.messageId}
+      className="ml-auto flex w-fit max-w-[88%] flex-col items-end"
+    >
+      <p className="mb-1 text-[11px] text-faint">
+        You <span aria-hidden>→</span>
+        <span className="sr-only">to</span> <span className="text-muted">{target}</span>
+      </p>
+      <div className="max-w-full rounded-2xl rounded-br-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap text-ink">
+        {entry.text}
+      </div>
+      {entry.mentions.length > 0 && (
+        <ul className="mt-1 flex flex-wrap justify-end gap-1" aria-label="Mentions">
+          {entry.mentions.map((m) => (
+            <li
+              key={m}
+              className="inline-flex max-w-full items-center gap-1 truncate rounded-full border border-line px-1.5 py-px text-[11px] text-muted"
+            >
+              {m !== 'all' && <Dot color={agentColor(council, m)} />}@
+              {m === 'all' ? 'all' : agentName(council, m)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </EntryShell>
+  );
+}
+
+/* ----------------------------------------------------------------- compact lines */
+
+const LINE = 'flex min-w-0 items-start gap-2 px-1 text-xs leading-snug';
+
+function ArrowIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 16 16"
+      className="mt-px size-3.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 4v3.5A2.5 2.5 0 0 0 5.5 10H13" />
+      <path d="m10 7 3 3-3 3" />
+    </svg>
+  );
+}
+
+/** Crossed swords: a cross-examination challenge. */
+function SwordsIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 16 16"
+      className="mt-px size-3.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    >
+      <path d="M2.5 2.5 10 10M8.5 11.5l3-3M10.5 10.5l3 3" />
+      <path d="M13.5 2.5 6 10M7.5 11.5l-3-3M5.5 10.5l-3 3" />
+    </svg>
+  );
+}
+
+function AgentRef({ council, id }: { council: CouncilIndex; id: AgentId }) {
+  return (
+    <span className="font-medium" style={{ color: agentColor(council, id) }}>
+      {agentName(council, id)}
+    </span>
+  );
+}
+
+function DeferralLine({ entry, council }: { entry: DeferralEntry; council: CouncilIndex }) {
+  return (
+    <EntryShell entry={entry} messageId={entry.messageId} className={`${LINE} text-faint`}>
+      <ArrowIcon />
+      <p className="min-w-0">
+        <AgentRef council={council} id={entry.agentId} />
+        {': '}
+        <span className="italic">
+          {formatDeferralLine(agentName(council, entry.toAgentId), entry.topic)}
+        </span>
+      </p>
+    </EntryShell>
+  );
+}
+
+function ChallengeLine({ entry, council }: { entry: ChallengeEntry; council: CouncilIndex }) {
+  return (
+    <EntryShell
+      entry={entry}
+      className={`${LINE} rounded-md border border-dashed border-line-strong/70 py-1.5 text-muted`}
+    >
+      <SwordsIcon />
+      <p className="min-w-0">
+        <AgentRef council={council} id={entry.challengerId} /> challenges{' '}
+        <AgentRef council={council} id={entry.targetAgentId} /> on{' '}
+        <span className="text-ink" title={entry.intersectingTag}>
+          {scopeLabel(council, entry.intersectingTag)}
+        </span>
+      </p>
+    </EntryShell>
+  );
+}
+
+function PingLine({ entry, council }: { entry: PingEntry; council: CouncilIndex }) {
+  return (
+    <EntryShell
+      entry={entry}
+      className={`${LINE} rounded-md bg-status-flagged/8 py-1.5 text-status-flagged`}
+    >
+      <span aria-hidden className="shrink-0">
+        ✋
+      </span>
+      <p className="min-w-0">
+        <span className="font-medium">{agentName(council, entry.agentId)}</span> raised a hand (
+        {entry.severity}): <span className="text-ink/85">{entry.reasonInScope}</span>
+      </p>
+    </EntryShell>
+  );
+}
+
+function FindingRow({ entry, council }: { entry: FindingEntry; council: CouncilIndex }) {
+  const sub = council.subAgent(entry.subAgentId);
+  return (
+    <EntryShell
+      entry={entry}
+      className="ml-3 rounded-md border border-line/80 bg-panel-solid/50 px-2.5 py-2 text-xs"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <Dot color={agentColor(council, entry.agentId)} />
+        <span className="min-w-0 truncate font-medium text-ink">
+          {sub?.name ?? entry.subAgentId}
+        </span>
+        <span className="ml-auto">
+          <SeverityPill severity={entry.severity} />
+        </span>
+      </div>
+      <p className="mt-1 leading-snug text-muted">{entry.findingSummary}</p>
+    </EntryShell>
+  );
+}

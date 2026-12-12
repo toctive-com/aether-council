@@ -42,6 +42,16 @@ pnpm dev                  # web on http://localhost:3000, API on http://localhos
 Run `pnpm --filter @aether/e2e exec playwright install chromium` once before the first `pnpm e2e`.
 Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_TEST`), so `pnpm db:up` must be running.
 
+## Using the app
+
+1. **Convene.** On the start page, pick a council (built-in: Strategy, Programming, Design) and a mode: **Problem Analysis**, **Open Debate** or **Goal & Execution Plan**. Write a prompt or start from one of the three samples, then press **Convene** (or Ctrl/⌘ + Enter). Tick **Start paused** to step through from the first beat.
+2. **Watch the round.** In the hall, sub-agent orbs light up as each member consults its private squad, then members speak one at a time. The speaker is lit, the others listen, and a ✋ badge marks a hand raised on a member's own slice. Councils can have up to 64 members, seated in a tiered amphitheater.
+3. **Control the pace.** Use 1x / 1.5x / 2x, Pause / Resume, and Step (one beat at a time while paused). Pausing also stops new model calls.
+4. **Follow the transcript.** **All council** shows everyone. Select a member in the hall (click, or Tab and arrow keys) to switch to **Agent + sub-agents**: its messages, its squad's findings, deferrals to and from it, and messages addressed to it. In goal mode, **Goal plan** shows each member's lane of the plan. Every message shows its scope tags and the sub-agents it cites.
+5. **Councils page.** Lists every council with its members' lanes, out-of-scope rules and who may cross-examine whom.
+
+Reloading a session page restores it from the server and resumes the live stream where it left off. On a browser without WebGL, the hall is the 2D view (`?view=2d` forces it).
+
 ## LLM providers
 
 The app runs on the deterministic **mock** engine by default. To use a live model, set `LLM_PROVIDER` and the provider's variables in `.env` (see `.env.example`). The server checks them at boot and lists anything missing.
