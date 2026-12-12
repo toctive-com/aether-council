@@ -57,7 +57,13 @@ Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_T
    - **Form or JSON.** The editor shows one council two ways: a form (members, in-scope items with signal keywords, out-of-scope rules and who they defer to, watched tags, 2–4 sub-agents each) and the raw JSON. Every governance rule is checked as you type; problems show next to the field and in a list that jumps to them. Renaming a member or a tag updates every reference to it.
    - **Import / export.** **Import JSON** loads a file into the editor for review; **Export JSON** downloads the current council. Nothing is saved until you press **Create council** / **Save changes**.
 
-7. **3D hall and camera.** Where WebGL works, the hall is a 3D chamber. Orbit with drag, pan with right-drag or two fingers, and zoom with the wheel or a pinch. **Overview**, **Focus** (the selected member, else the speaker), **Table** and **Reset view** animate the camera; your own moves are never overridden in between. The **3D / 2D** switch in the hall's corner is remembered per browser.
+7. **Sessions, exports and replay.** **Sessions** in the top bar lists recent sessions.
+   - **Open** a session to return to it.
+   - **Replay** a session to watch it again in the hall: play or pause, choose a speed from 0.5x to 16x, scrub (marks show phase changes), step beat by beat, or jump to the end. A replay rebuilds the session from its stored event log, so it matches the original exactly.
+   - **Download** a session as JSON (the full event log), Markdown or a self-contained HTML page. A session page has the same options under **Export** and **Replay**.
+   - **Replay an archive file** opens a downloaded JSON archive in your browser, even one from another machine.
+
+8. **3D hall and camera.** Where WebGL works, the hall is a 3D chamber. Orbit with drag, pan with right-drag or two fingers, and zoom with the wheel or a pinch. **Overview**, **Focus** (the selected member, else the speaker), **Table** and **Reset view** animate the camera; your own moves are never overridden in between. The **3D / 2D** switch in the hall's corner is remembered per browser.
 
 Reloading a session page restores it from the server and resumes the live stream where it left off. Without WebGL, or if the 3D scene fails, the hall falls back to the 2D view automatically (`?view=2d` forces it). Keyboard and screen-reader users get every seat as a button in both views.
 

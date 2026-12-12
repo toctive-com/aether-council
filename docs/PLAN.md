@@ -274,6 +274,16 @@ Commands in the wrong status throw `SessionCommandError` (`INVALID_STATE`, `UNKN
 - **Cascading edits** (`council-draft.ts`, pure and unit-tested): renaming a member repoints deferrals to it; renaming or removing a tag follows it into the member's sub-agents and other members' watches; removing a member drops deferrals to it and watches on its tags. New members, scope items and sub-agents get collision-free ids and tags.
 - **Persistence.** Create (`POST`), save (`PUT`), delete (`DELETE`), import from a file, export to a download, and an unsaved-changes guard on leaving the page. CORS now allows `PUT` and `DELETE` (`@fastify/cors` defaults to `GET`/`HEAD`/`POST`), with a preflight regression test.
 
+**Phase 12 (done): exports and replay.**
+
+- **Archive schema in `shared`.** `SessionArchiveSchema` / `parseSessionArchive` moved from the server's JSON renderer to `packages/shared/src/archive/`, so the server (which writes archives) and the web app (which replays them) validate the same contract: format `aether-council-session` v1, `session:started` first, one session id, strictly increasing `seq`.
+- **Replay engine** (`apps/web/src/ui/replay/`, client-only). The replay plays the event log back through the shared reducer, so it rebuilds exactly the view the live session had. It never calls the server. Replay time follows real gaps between event timestamps, clamped to 1 ms–1.5 s, so long silences are shortened and same-millisecond events still play one at a time. The controls are play / pause, speeds 0.5x–16x, a scrubber with phase marks, beat steps (token deltas are skipped) and jumps to the start or end. Seeking rebuilds from checkpoints taken every 200 events.
+- **Routes.**
+  - `/sessions` lists recent sessions with Open, Replay and JSON / MD / HTML downloads.
+  - `/sessions/$sessionId/replay` loads the stored log via the JSON export.
+  - `/replay` opens a downloaded archive file locally; nothing is uploaded.
+  - The session header gains **Replay** and an **Export** menu, and the main nav gains **Sessions**.
+
 ## 6. Phased delivery
 
 Each phase ends with typecheck, lint and tests passing, a commit, and a stop for your approval.

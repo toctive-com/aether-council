@@ -39,6 +39,13 @@ export function AppHeader({ center, right }: { center?: ReactNode; right?: React
         >
           Councils
         </Link>
+        <Link
+          to="/sessions"
+          className="rounded-md px-2 py-1 text-muted hover:text-ink"
+          activeProps={{ className: 'rounded-md px-2 py-1 text-ink' }}
+        >
+          Sessions
+        </Link>
       </nav>
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-2">
         {center}

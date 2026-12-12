@@ -22,6 +22,7 @@ import { useSessionConnection } from '../state/use-session-connection';
 import { AgentCard } from '../ui/council/AgentCard';
 import { AgentRoster } from '../ui/council/AgentRoster';
 import { ROSTER_THRESHOLD } from '../ui/council/roster';
+import { ExportMenu } from '../ui/export/ExportMenu';
 import { AppHeader } from '../ui/header/AppHeader';
 import { CameraPresets } from '../ui/header/CameraPresets';
 import { ConnectionBadge, ProviderBadge } from '../ui/header/Badges';
@@ -139,6 +140,14 @@ function SessionWorkspace({
             >
               New session
             </Link>
+            <Link
+              to="/sessions/$sessionId/replay"
+              params={{ sessionId }}
+              className="rounded-full border border-line px-2.5 py-1 text-muted hover:text-ink"
+            >
+              Replay
+            </Link>
+            <ExportMenu sessionId={sessionId} />
           </div>
         }
         right={

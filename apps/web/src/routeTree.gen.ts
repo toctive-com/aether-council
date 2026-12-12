@@ -10,15 +10,23 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ReplayRouteImport } from './routes/replay'
 import { Route as CouncilsIndexRouteImport } from './routes/councils.index'
 import { Route as CouncilsCouncilIdRouteImport } from './routes/councils.$councilId'
 import { Route as CouncilsNewRouteImport } from './routes/councils.new'
+import { Route as SessionsIndexRouteImport } from './routes/sessions.index'
 import { Route as SessionsSessionIdRouteImport } from './routes/sessions.$sessionId'
 import { Route as CouncilsCouncilIdEditRouteImport } from './routes/councils.$councilId_.edit'
+import { Route as SessionsSessionIdReplayRouteImport } from './routes/sessions.$sessionId_.replay'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReplayRoute = ReplayRouteImport.update({
+  id: '/replay',
+  path: '/replay',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CouncilsIndexRoute = CouncilsIndexRouteImport.update({
@@ -36,6 +44,11 @@ const CouncilsNewRoute = CouncilsNewRouteImport.update({
   path: '/councils/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessionsIndexRoute = SessionsIndexRouteImport.update({
+  id: '/sessions/',
+  path: '/sessions/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessionsSessionIdRoute = SessionsSessionIdRouteImport.update({
   id: '/sessions/$sessionId',
   path: '/sessions/$sessionId',
@@ -46,66 +59,92 @@ const CouncilsCouncilIdEditRoute = CouncilsCouncilIdEditRouteImport.update({
   path: '/councils/$councilId/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessionsSessionIdReplayRoute = SessionsSessionIdReplayRouteImport.update({
+  id: '/sessions/$sessionId_/replay',
+  path: '/sessions/$sessionId/replay',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/replay': typeof ReplayRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/councils/': typeof CouncilsIndexRoute
+  '/sessions/': typeof SessionsIndexRoute
   '/councils/$councilId/edit': typeof CouncilsCouncilIdEditRoute
+  '/sessions/$sessionId/replay': typeof SessionsSessionIdReplayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/replay': typeof ReplayRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/councils': typeof CouncilsIndexRoute
+  '/sessions': typeof SessionsIndexRoute
   '/councils/$councilId/edit': typeof CouncilsCouncilIdEditRoute
+  '/sessions/$sessionId/replay': typeof SessionsSessionIdReplayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/replay': typeof ReplayRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
   '/councils/': typeof CouncilsIndexRoute
+  '/sessions/': typeof SessionsIndexRoute
   '/councils/$councilId_/edit': typeof CouncilsCouncilIdEditRoute
+  '/sessions/$sessionId_/replay': typeof SessionsSessionIdReplayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/replay'
     | '/councils/$councilId'
     | '/councils/new'
     | '/sessions/$sessionId'
     | '/councils/'
+    | '/sessions/'
     | '/councils/$councilId/edit'
+    | '/sessions/$sessionId/replay'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/replay'
     | '/councils/$councilId'
     | '/councils/new'
     | '/sessions/$sessionId'
     | '/councils'
+    | '/sessions'
     | '/councils/$councilId/edit'
+    | '/sessions/$sessionId/replay'
   id:
     | '__root__'
     | '/'
+    | '/replay'
     | '/councils/$councilId'
     | '/councils/new'
     | '/sessions/$sessionId'
     | '/councils/'
+    | '/sessions/'
     | '/councils/$councilId_/edit'
+    | '/sessions/$sessionId_/replay'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ReplayRoute: typeof ReplayRoute
   CouncilsCouncilIdRoute: typeof CouncilsCouncilIdRoute
   CouncilsNewRoute: typeof CouncilsNewRoute
   SessionsSessionIdRoute: typeof SessionsSessionIdRoute
   CouncilsIndexRoute: typeof CouncilsIndexRoute
+  SessionsIndexRoute: typeof SessionsIndexRoute
   CouncilsCouncilIdEditRoute: typeof CouncilsCouncilIdEditRoute
+  SessionsSessionIdReplayRoute: typeof SessionsSessionIdReplayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -115,6 +154,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/replay': {
+      id: '/replay'
+      path: '/replay'
+      fullPath: '/replay'
+      preLoaderRoute: typeof ReplayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/councils/': {
@@ -138,6 +184,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CouncilsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessions/': {
+      id: '/sessions/'
+      path: '/sessions'
+      fullPath: '/sessions/'
+      preLoaderRoute: typeof SessionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessions/$sessionId': {
       id: '/sessions/$sessionId'
       path: '/sessions/$sessionId'
@@ -152,16 +205,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CouncilsCouncilIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessions/$sessionId_/replay': {
+      id: '/sessions/$sessionId_/replay'
+      path: '/sessions/$sessionId/replay'
+      fullPath: '/sessions/$sessionId/replay'
+      preLoaderRoute: typeof SessionsSessionIdReplayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ReplayRoute: ReplayRoute,
   CouncilsCouncilIdRoute: CouncilsCouncilIdRoute,
   CouncilsNewRoute: CouncilsNewRoute,
   SessionsSessionIdRoute: SessionsSessionIdRoute,
   CouncilsIndexRoute: CouncilsIndexRoute,
+  SessionsIndexRoute: SessionsIndexRoute,
   CouncilsCouncilIdEditRoute: CouncilsCouncilIdEditRoute,
+  SessionsSessionIdReplayRoute: SessionsSessionIdReplayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

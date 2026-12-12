@@ -1,6 +1,8 @@
 import { notFound } from '@tanstack/react-router';
 import {
   API_PREFIX,
+  SessionArchiveSchema,
+  type SessionArchive,
   type CouncilConfig,
   type ProviderKind,
   type SessionMode,
@@ -176,6 +178,12 @@ export const sessionCommands = {
     post<void>(sessionPath(id, '/pacing'), change),
   close: (id: string) => post<void>(sessionPath(id, '/close')),
 };
+
+/** The full event log of a stored session, as its JSON archive (the replay source). */
+export async function fetchSessionArchive(id: string): Promise<SessionArchive> {
+  const body = await request<unknown>(sessionPath(id, '/export?format=json'));
+  return SessionArchiveSchema.parse(body);
+}
 
 export const sessionStreamUrl = (id: string, afterSeq: number) =>
   apiUrl(sessionPath(id, `/stream?after=${afterSeq}`));

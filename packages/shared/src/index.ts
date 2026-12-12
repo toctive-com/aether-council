@@ -11,6 +11,8 @@ export * from './reducer/session-view.js';
 export * from './reducer/session-reducer.js';
 export * from './reducer/selectors.js';
 
+export * from './archive/session-archive.js';
+
 export * from './presets/index.js';
 
 export * from './governance/signals.js';

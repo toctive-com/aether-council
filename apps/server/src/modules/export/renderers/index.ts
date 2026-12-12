@@ -16,10 +16,9 @@ export {
   SESSION_ARCHIVE_FORMAT,
   SESSION_ARCHIVE_VERSION,
   SessionArchiveSchema,
-  buildSessionArchive,
   parseSessionArchive,
-  renderJsonExport,
   type SessionArchive,
-} from './json.js';
+} from '@aether/shared';
+export { buildSessionArchive, renderJsonExport } from './json.js';
 export { MODE_LABELS, TURN_KIND_LABELS, exportTitle, renderMarkdownReport } from './markdown.js';
 export { buildHtmlPayload, renderHtmlTranscript, type HtmlPayload } from './html.js';
