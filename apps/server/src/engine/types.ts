@@ -1,6 +1,7 @@
 import type {
   AgentId,
   Claim,
+  EventPayload,
   CouncilIndex,
   MessageId,
   ProviderKind,
@@ -92,6 +93,23 @@ export interface CouncilEngine {
    * Deterministic engines use 0: a retry would reproduce the same draft.
    */
   readonly repairAttempts: number;
+  /** Models behind each tier, recorded on `session:started`. Absent for the mock engine. */
+  readonly models?: { readonly councilModel: string; readonly subAgentModel: string };
+
+  /**
+   * Tier-2 hand-raise review (PLAN §2.4): given tier-1 candidates for one speaker message,
+   * returns the ones that genuinely touch each listener's lane, optionally with a better
+   * reason. Optional: without it, tier-1 candidates are used as they are.
+   */
+  confirmPings?(
+    session: EngineSession,
+    request: {
+      speakerId: AgentId;
+      claims: readonly PriorClaim[];
+      candidates: readonly EventPayload<'agent:domain_ping'>[];
+    },
+    options?: CallOptions,
+  ): Promise<EventPayload<'agent:domain_ping'>[]>;
 
   runSubAgent(
     session: EngineSession,

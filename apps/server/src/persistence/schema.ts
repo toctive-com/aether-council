@@ -58,3 +58,17 @@ export const sessionEvents = pgTable(
   },
   (t) => [primaryKey({ columns: [t.sessionId, t.seq] })],
 );
+
+/**
+ * Provider responses keyed by a hash of everything that determines them (provider, model,
+ * prompts, schema, limits, seed, temperature). Makes LLM sessions replayable (LLM_REPLAY=1).
+ */
+export const llmCache = pgTable('llm_cache', {
+  key: text('key').primaryKey(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  response: jsonb('response')
+    .$type<{ text: string; model: string; usage: { inputTokens: number; outputTokens: number } }>()
+    .notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -3,8 +3,9 @@ import { APP_FILTER } from '@nestjs/core';
 import { SessionCommandErrorFilter } from './common/api-exception.filter.js';
 import { CLOCK, ENGINE_FACTORY, SERVER_CONFIG } from './common/tokens.js';
 import type { ServerConfig } from './config.js';
-import { createEngineFactory, type EngineFactory } from './engine/engine-factory.js';
+import type { EngineFactory } from './engine/engine-factory.js';
 import { CouncilsModule } from './modules/councils/councils.module.js';
+import { EngineModule } from './modules/engine/engine.module.js';
 import { ExportModule } from './modules/export/export.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { PersistenceModule } from './modules/persistence/persistence.module.js';
@@ -13,6 +14,7 @@ import { systemClock, type Clock } from './orchestrator/clock.js';
 
 export interface AppOverrides {
   clock?: Clock;
+  /** Replaces the configured reasoning backend (tests). */
   engineFactory?: EngineFactory;
 }
 
@@ -26,12 +28,21 @@ class CoreModule {
       providers: [
         { provide: SERVER_CONFIG, useValue: config },
         { provide: CLOCK, useValue: overrides.clock ?? systemClock },
-        {
-          provide: ENGINE_FACTORY,
-          useValue: overrides.engineFactory ?? createEngineFactory(config),
-        },
       ],
-      exports: [SERVER_CONFIG, CLOCK, ENGINE_FACTORY],
+      exports: [SERVER_CONFIG, CLOCK],
+    };
+  }
+}
+
+/** Test seam: a fixed engine factory instead of the configured provider. */
+@Global()
+@Module({})
+class EngineOverrideModule {
+  static register(factory: EngineFactory): DynamicModule {
+    return {
+      module: EngineOverrideModule,
+      providers: [{ provide: ENGINE_FACTORY, useValue: factory }],
+      exports: [ENGINE_FACTORY],
     };
   }
 }
@@ -44,6 +55,9 @@ export class AppModule {
       imports: [
         CoreModule.register(config, overrides),
         PersistenceModule,
+        overrides.engineFactory
+          ? EngineOverrideModule.register(overrides.engineFactory)
+          : EngineModule,
         HealthModule,
         CouncilsModule,
         SessionsModule,

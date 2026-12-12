@@ -17,6 +17,8 @@ export default defineConfig({
   ssr: { resolve: { conditions: ['@aether/source'] } },
   test: {
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    // Live provider tests spend real tokens; they run only via `pnpm test:live`.
+    exclude: ['**/node_modules/**', ...(process.env.LIVE_LLM === '1' ? [] : ['test/live/**'])],
     // Integration tests share one Postgres test database.
     fileParallelism: false,
   },

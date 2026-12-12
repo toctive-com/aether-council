@@ -1,28 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { loadServerConfig } from './config.js';
+import { ANTHROPIC_DEFAULT_MODELS, loadServerConfig } from './config.js';
 
 describe('loadServerConfig', () => {
   it('applies local-development defaults when nothing is set', () => {
-    expect(loadServerConfig({})).toEqual({
+    const cfg = loadServerConfig({});
+    expect(cfg).toMatchObject({
       port: 8787,
       host: '127.0.0.1',
       webOrigin: 'http://localhost:3000',
       databaseUrl: 'postgres://aether:aether@localhost:5442/aether',
       autoMigrate: true,
-      llmProvider: 'mock',
       timingScale: 1,
       sessionIdleTimeoutMs: 120 * 60_000,
     });
+    expect(cfg.llm).toMatchObject({
+      provider: 'mock',
+      councilModel: null,
+      subAgentModel: null,
+      replay: false,
+      sessionTokenBudget: 200_000,
+      temperature: 0,
+    });
   });
 
-  it('reads overrides from the environment', () => {
+  it('reads server overrides from the environment', () => {
     const cfg = loadServerConfig({
       SERVER_PORT: '9000',
       SERVER_HOST: '0.0.0.0',
       WEB_ORIGIN: 'http://x',
       DATABASE_URL: 'postgresql://u:p@db:5432/x',
       AUTO_MIGRATE: 'false',
-      LLM_PROVIDER: 'openrouter',
       TIMING_SCALE: '0',
       SESSION_IDLE_TIMEOUT_MINUTES: '5',
     });
@@ -31,10 +38,74 @@ describe('loadServerConfig', () => {
       host: '0.0.0.0',
       databaseUrl: 'postgresql://u:p@db:5432/x',
       autoMigrate: false,
-      llmProvider: 'openrouter',
       timingScale: 0,
       sessionIdleTimeoutMs: 300_000,
     });
+  });
+
+  it('configures OpenRouter with models, budget, replay and temperature', () => {
+    const cfg = loadServerConfig({
+      LLM_PROVIDER: 'openrouter',
+      OPENROUTER_API_KEY: 'sk-or-test',
+      COUNCIL_MODEL: 'vendor/big-model',
+      SUBAGENT_MODEL: 'vendor/small-model',
+      LLM_REPLAY: '1',
+      SESSION_TOKEN_BUDGET: '50000',
+      LLM_TEMPERATURE: '',
+    });
+    expect(cfg.llm).toMatchObject({
+      provider: 'openrouter',
+      councilModel: 'vendor/big-model',
+      subAgentModel: 'vendor/small-model',
+      replay: true,
+      sessionTokenBudget: 50_000,
+      temperature: null,
+      openrouter: {
+        apiKey: 'sk-or-test',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        appName: 'AetherCouncil',
+      },
+    });
+  });
+
+  it('defaults Anthropic models and lets the SDK resolve credentials', () => {
+    const cfg = loadServerConfig({ LLM_PROVIDER: 'anthropic' });
+    expect(cfg.llm).toMatchObject({
+      councilModel: ANTHROPIC_DEFAULT_MODELS.council,
+      subAgentModel: ANTHROPIC_DEFAULT_MODELS.subAgent,
+      anthropic: { apiKey: null },
+    });
+  });
+
+  it('accepts a local OpenAI-compatible server without an API key', () => {
+    const cfg = loadServerConfig({
+      LLM_PROVIDER: 'openai',
+      OPENAI_BASE_URL: 'http://localhost:11434/v1',
+      COUNCIL_MODEL: 'llama4',
+      SUBAGENT_MODEL: 'llama4',
+    });
+    expect(cfg.llm.openai).toEqual({ apiKey: null, baseUrl: 'http://localhost:11434/v1' });
+  });
+
+  it.each([
+    [
+      'openrouter without a key or models',
+      { LLM_PROVIDER: 'openrouter' },
+      /OPENROUTER_API_KEY[\s\S]*COUNCIL_MODEL[\s\S]*SUBAGENT_MODEL/,
+    ],
+    [
+      'openai without a key or base URL',
+      { LLM_PROVIDER: 'openai', COUNCIL_MODEL: 'm', SUBAGENT_MODEL: 'm' },
+      /OPENAI_API_KEY/,
+    ],
+    [
+      'gemini without a key',
+      { LLM_PROVIDER: 'gemini', COUNCIL_MODEL: 'm', SUBAGENT_MODEL: 'm' },
+      /GEMINI_API_KEY/,
+    ],
+    ['an out-of-range temperature', { LLM_TEMPERATURE: '3' }, /LLM_TEMPERATURE/],
+  ])('rejects %s', (_, env, message) => {
+    expect(() => loadServerConfig(env)).toThrow(message);
   });
 
   it.each(['abc', '0', '70000', '80.5'])('rejects invalid port %s', (port) => {

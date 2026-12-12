@@ -39,13 +39,15 @@ aether-council/
 │  ├─ governance/      intersections.ts, mentions.ts (shared by server + composer autocomplete)
 │  └─ presets/         strategy-council.json (default 6), programming-council.json, design-council.json
 ├─ apps/server/src/
-│  ├─ agents/          scope-guardrail.ts, awareness.ts (+ prompt-builder.ts in Phase 6)
+│  ├─ agents/          scope-guardrail.ts, awareness.ts, prompt-builder.ts
 │  ├─ orchestrator/    council-session.ts (round + spotlight + command guards), beat-gate.ts, clock.ts,
 │  │                   event-log.ts, domain-ping.ts, plan-builder.ts, summary-builder.ts,
 │  │                   concurrency.ts, speech.ts
 │  ├─ engine/          types.ts: the CouncilEngine interface (sub-agent runs, positions, challenges,
 │  │                   defenses, replies, plan steps, plan links) that mock and LLM backends implement
-│  ├─ providers/       types.ts, openai-compatible.ts, openrouter.ts, anthropic.ts, gemini.ts, cache.ts, registry.ts
+│  ├─ engine/llm/      types.ts (LlmClient), openai-compatible-client.ts (+ OpenRouter), anthropic-client.ts,
+│  │                   gemini-client.ts, caching-client.ts, budget.ts, output-schemas.ts, json.ts
+│  ├─ engine/          llm-engine.ts (LlmCouncilEngine: prompting + parsing), engine-factory.ts
 │  ├─ mock/            seeded-rng.ts, topic.ts (prompt key phrases), phrase-banks.ts, mock-engine.ts
 │  ├─ persistence/     schema.ts (Drizzle), db.ts, councils-repository.ts, sessions-repository.ts (sessions + event log),
 │  │                   event-persister.ts (ordered write-behind batches); migrations in apps/server/drizzle/
@@ -126,7 +128,7 @@ Each agent keeps a per-session buffer of the shared transcript. When it exceeds 
 ### 2.6 Determinism (requirement 7), with an honest caveat
 
 - **Mock mode:** fully deterministic. Every call derives its own seeded stream (cyrb53 hash → mulberry32) from `(seed, councilId, prompt, purpose, agent/sub-agent/message)`, so output never depends on call order; sub-agents can finish in any order. Text comes from generic templates per sub-agent kind and turn type, filled from each scope item's label and the prompt's key phrases. That makes **user-built councils work in mock mode** with no per-tag hand-writing. Scope items the prompt actually touches are discussed first and lean towards higher severity. Tunable `slipRate` (default 0.15) sometimes strays onto another agent's tag, so the guardrail's foreign-claim → deferral path is visible in demos. Mock plan links only point to agents earlier in council order, so mock plans are acyclic.
-- **LLM mode:** temperature 0 and `seed` where the provider supports it. Hosted LLMs are **not** bit-reproducible, so reproducibility is guaranteed by (a) the event log, which replays a session exactly, and (b) an `llm_cache` keyed on `hash(provider, model, messages)` with a `LLM_REPLAY=1` mode.
+- **LLM mode:** temperature 0 and `seed` where the provider accepts them (OpenAI-compatible, Gemini). Current Claude models reject sampling parameters, so the Anthropic adapter sends none. Hosted LLMs are **not** bit-reproducible, so reproducibility is guaranteed by (a) the event log, which replays a session exactly, and (b) the `llm_cache` table keyed on `sha256(provider, model, system, user, schema, maxTokens, seed, temperature)` with a `LLM_REPLAY=1` mode that never calls the provider.
 - Every message records its citations, deferrals and the prompt hash.
 
 ### 2.7 Goal plan synthesis
@@ -174,6 +176,26 @@ Envelope: `{ seq, sessionId, ts, type, payload }`. `seq` starts at 1, is monoton
 - Live sessions stay in memory until closed or idle for `SESSION_IDLE_TIMEOUT_MINUTES`. Sessions that were live when the process stopped are marked `interrupted` on boot and served read-only from the database (stream, detail, export).
 
 ---
+
+## 3b. LLM layer (Phase 6)
+
+```
+CouncilSession ─▶ LlmCouncilEngine ─▶ BudgetedLlmClient (per session) ─▶ CachingLlmClient (llm_cache) ─▶ provider client
+                  prompts + parsing      fresh-token cap                     sha256(request) / LLM_REPLAY        OpenRouter · OpenAI-compatible · Anthropic · Gemini
+```
+
+- **One interface per layer.** Providers implement `LlmClient.complete(request)`: a single-turn, schema-constrained call returning raw text. `LlmCouncilEngine` implements `CouncilEngine`: it owns every prompt (`agents/prompt-builder.ts`) and parses replies with zod (`engine/llm/output-schemas.ts`). Lengths are clamped to protocol limits after parsing, so a verbose model can never produce an invalid event.
+- **Structured output per provider:**
+  - OpenAI-compatible: `response_format: json_schema` (strict).
+  - OpenRouter: the same, plus `provider.require_parameters: true`.
+  - Anthropic: `output_config.format`, with effort `medium` for council turns and `low` for sub-agents. Thinking stays at the model default; the system prompt is marked for prompt caching; `fallbacks: "default"` is set on models that support server-side refusal fallbacks.
+  - Gemini: `responseJsonSchema`.
+
+  Replies wrapped in prose or code fences are still accepted.
+
+- **Repair.** The engine reports `repairAttempts = 1`, so the orchestrator re-asks once with `formatViolationsForRepair` feedback when the guardrail finds violations. Separately, a reply that is not valid JSON for the schema is retried once with the parse error.
+- **Tier-2 hand-raises.** `confirmPings` asks the sub-agent model to keep only tier-1 candidates that genuinely touch the listener's lane, and to reword the reason in the listener's voice. It can drop or reword, never add. If it fails, tier-1 candidates stand and a recoverable error is shown.
+- **Failure handling.** Refusals, truncation, empty replies, cache misses in replay mode and an exhausted budget are typed `LlmError`s. The orchestrator turns each into a recoverable error for that turn, so the round continues.
 
 ## 4. Session lifecycle and orchestration
 

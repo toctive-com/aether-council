@@ -18,7 +18,8 @@
     "e2e": "pnpm --filter @aether/e2e test",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
-    "db:migrate": "pnpm --filter @aether/server db:migrate"
+    "db:migrate": "pnpm --filter @aether/server db:migrate",
+    "test:live": "pnpm --filter @aether/server test:live"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -164,7 +164,7 @@ export class CouncilSession {
     this.engine = options.engine;
     this.timing = { ...DEFAULT_TIMING, ...options.timing };
     this.limits = { ...DEFAULT_LIMITS, ...options.limits };
-    this.models = options.models ?? {};
+    this.models = options.models ?? options.engine.models ?? {};
     const clock = options.clock ?? systemClock;
     this.log = new SessionEventLog(this.id, clock);
     this.gate = new BeatGate(clock, options.pacing, (pacing) => {
@@ -283,7 +283,7 @@ export class CouncilSession {
               { signal: this.abort.signal },
             ),
         });
-        if (turn && agentId === target) this.raiseHands(target, turn, new Set(responders));
+        if (turn && agentId === target) await this.raiseHands(target, turn, new Set(responders));
       }
       this.statusValue = 'awaiting_user';
     });
@@ -738,17 +738,53 @@ export class CouncilSession {
   }
 
   /** Mode B bystanders: tier-1 pings on the spotlighted agent's reply. */
-  private raiseHands(speakerId: AgentId, turn: TurnResult, responders: ReadonlySet<AgentId>): void {
+  /**
+   * Mode B bystanders: tier-1 detection on the spotlighted agent's reply, then tier-2 review
+   * by the engine when it offers one. If the review fails, tier-1 candidates stand: a
+   * missed hand-raise is worse than an extra one the user can dismiss.
+   */
+  private async raiseHands(
+    speakerId: AgentId,
+    turn: TurnResult,
+    responders: ReadonlySet<AgentId>,
+  ): Promise<void> {
     const suppress = new Set(responders);
     for (const id of this.index.agentIds) if (this.view.agents[id]?.pendingPing) suppress.add(id);
-    const pings = detectDomainPings({
+    const candidates = detectDomainPings({
       index: this.index,
       speakerId,
       messageId: turn.messageId,
       claims: turn.result.claims,
       suppress,
     });
-    for (const ping of pings) this.log.append('agent:domain_ping', ping);
+    let pings = candidates;
+    if (candidates.length > 0 && this.engine.confirmPings) {
+      await this.gate.whenRunnable(this.abort.signal);
+      try {
+        pings = await this.engine.confirmPings(
+          this.engineSession(),
+          {
+            speakerId,
+            claims: turn.result.claims.map((claim) => ({
+              agentId: speakerId,
+              messageId: turn.messageId,
+              claim,
+            })),
+            candidates,
+          },
+          { signal: this.abort.signal },
+        );
+      } catch (error) {
+        this.rethrowIfAborted();
+        this.reportRecoverable(
+          `Hand-raise review failed; using keyword matches: ${errorMessage(error)}`,
+        );
+      }
+    }
+    // Only listeners tier 1 proposed may raise a hand; the review can drop or reword, never add.
+    const allowed = new Set(candidates.map((c) => c.councilAgentId));
+    for (const ping of pings)
+      if (allowed.has(ping.councilAgentId)) this.log.append('agent:domain_ping', ping);
   }
 
   /* ------------------------------------------------------------ helpers */

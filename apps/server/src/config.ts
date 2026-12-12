@@ -44,19 +44,111 @@ const positiveNumber = (name: string, fallback: number, { allowZero = false } = 
       return value;
     });
 
-const EnvSchema = z.object({
-  SERVER_PORT: port('SERVER_PORT', 8787),
-  SERVER_HOST: z.string().min(1).default('127.0.0.1'),
-  WEB_ORIGIN: z.string().min(1).default('http://localhost:3000'),
-  DATABASE_URL: z
-    .string()
-    .default(DEFAULT_DATABASE_URL)
-    .refine((v) => /^postgres(ql)?:\/\//.test(v), 'DATABASE_URL must be a postgres:// URL'),
-  AUTO_MIGRATE: bool(true),
-  LLM_PROVIDER: z.enum(['mock', 'openrouter', 'openai', 'anthropic', 'gemini']).default('mock'),
-  TIMING_SCALE: positiveNumber('TIMING_SCALE', 1, { allowZero: true }),
-  SESSION_IDLE_TIMEOUT_MINUTES: positiveNumber('SESSION_IDLE_TIMEOUT_MINUTES', 120),
-});
+const optionalString = z
+  .string()
+  .optional()
+  .transform((v) => (v === undefined || v.trim() === '' ? null : v.trim()));
+
+/** Defaults when LLM_PROVIDER=anthropic and no models are configured. */
+export const ANTHROPIC_DEFAULT_MODELS = {
+  council: 'claude-opus-5-5',
+  subAgent: 'claude-haiku-5-5',
+} as const;
+
+const EnvSchema = z
+  .object({
+    SERVER_PORT: port('SERVER_PORT', 8787),
+    SERVER_HOST: z.string().min(1).default('127.0.0.1'),
+    WEB_ORIGIN: z.string().min(1).default('http://localhost:3000'),
+    DATABASE_URL: z
+      .string()
+      .default(DEFAULT_DATABASE_URL)
+      .refine((v) => /^postgres(ql)?:\/\//.test(v), 'DATABASE_URL must be a postgres:// URL'),
+    AUTO_MIGRATE: bool(true),
+    LLM_PROVIDER: z.enum(['mock', 'openrouter', 'openai', 'anthropic', 'gemini']).default('mock'),
+    TIMING_SCALE: positiveNumber('TIMING_SCALE', 1, { allowZero: true }),
+    SESSION_IDLE_TIMEOUT_MINUTES: positiveNumber('SESSION_IDLE_TIMEOUT_MINUTES', 120),
+    COUNCIL_MODEL: optionalString,
+    SUBAGENT_MODEL: optionalString,
+    LLM_REPLAY: bool(false),
+    SESSION_TOKEN_BUDGET: positiveNumber('SESSION_TOKEN_BUDGET', 200_000),
+    /** Empty = let the provider decide (some reasoning models reject a temperature). */
+    LLM_TEMPERATURE: z
+      .string()
+      .optional()
+      .transform((raw, ctx) => {
+        if (raw === undefined) return 0;
+        if (raw.trim() === '') return null;
+        const value = Number(raw);
+        if (!Number.isFinite(value) || value < 0 || value > 2) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `LLM_TEMPERATURE must be between 0 and 2, got "${raw}"`,
+          });
+          return z.NEVER;
+        }
+        return value;
+      }),
+    OPENROUTER_API_KEY: optionalString,
+    OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
+    OPENROUTER_APP_NAME: z.string().default('AetherCouncil'),
+    OPENAI_API_KEY: optionalString,
+    OPENAI_BASE_URL: optionalString,
+    ANTHROPIC_API_KEY: optionalString,
+    GEMINI_API_KEY: optionalString,
+  })
+  .superRefine((e, ctx) => {
+    const need = (ok: boolean, path: string, message: string) => {
+      if (!ok) ctx.addIssue({ code: 'custom', path: [path], message });
+    };
+    const models = (provider: string) => {
+      need(e.COUNCIL_MODEL !== null, 'COUNCIL_MODEL', `is required for LLM_PROVIDER=${provider}`);
+      need(e.SUBAGENT_MODEL !== null, 'SUBAGENT_MODEL', `is required for LLM_PROVIDER=${provider}`);
+    };
+    switch (e.LLM_PROVIDER) {
+      case 'openrouter':
+        need(
+          e.OPENROUTER_API_KEY !== null,
+          'OPENROUTER_API_KEY',
+          'is required for LLM_PROVIDER=openrouter',
+        );
+        models('openrouter');
+        break;
+      case 'openai':
+        need(
+          e.OPENAI_API_KEY !== null || e.OPENAI_BASE_URL !== null,
+          'OPENAI_API_KEY',
+          'is required for LLM_PROVIDER=openai unless OPENAI_BASE_URL points at a local server',
+        );
+        models('openai');
+        break;
+      case 'gemini':
+        need(e.GEMINI_API_KEY !== null, 'GEMINI_API_KEY', 'is required for LLM_PROVIDER=gemini');
+        models('gemini');
+        break;
+      default:
+        break; // mock needs nothing; anthropic resolves credentials like the SDK and has default models
+    }
+  });
+
+export type LlmProviderKind = 'mock' | 'openrouter' | 'openai' | 'anthropic' | 'gemini';
+
+export interface LlmConfig {
+  provider: LlmProviderKind;
+  /** Resolved models; null only for the mock provider. */
+  councilModel: string | null;
+  subAgentModel: string | null;
+  /** Serve responses only from the cache; a miss is an error (reproducible re-runs, CI). */
+  replay: boolean;
+  /** Fresh (uncached) input + output tokens one session may spend. */
+  sessionTokenBudget: number;
+  temperature: number | null;
+  openrouter: { apiKey: string | null; baseUrl: string; appName: string };
+  openai: { apiKey: string | null; baseUrl: string | null };
+  /** null = let the Anthropic SDK resolve credentials (env, `ant auth login` profile). */
+  anthropic: { apiKey: string | null };
+  gemini: { apiKey: string | null };
+}
 
 export interface ServerConfig {
   port: number;
@@ -65,7 +157,7 @@ export interface ServerConfig {
   databaseUrl: string;
   /** Run pending migrations on boot (local convenience; disable for managed deploys). */
   autoMigrate: boolean;
-  llmProvider: 'mock' | 'openrouter' | 'openai' | 'anthropic' | 'gemini';
+  llm: LlmConfig;
   /** Multiplies every pacing delay; 0 makes sessions run instantly (tests, E2E). */
   timingScale: number;
   sessionIdleTimeoutMs: number;
@@ -85,7 +177,26 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     webOrigin: e.WEB_ORIGIN,
     databaseUrl: e.DATABASE_URL,
     autoMigrate: e.AUTO_MIGRATE,
-    llmProvider: e.LLM_PROVIDER,
+    llm: {
+      provider: e.LLM_PROVIDER,
+      councilModel:
+        e.COUNCIL_MODEL ??
+        (e.LLM_PROVIDER === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS.council : null),
+      subAgentModel:
+        e.SUBAGENT_MODEL ??
+        (e.LLM_PROVIDER === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS.subAgent : null),
+      replay: e.LLM_REPLAY,
+      sessionTokenBudget: e.SESSION_TOKEN_BUDGET,
+      temperature: e.LLM_TEMPERATURE,
+      openrouter: {
+        apiKey: e.OPENROUTER_API_KEY,
+        baseUrl: e.OPENROUTER_BASE_URL,
+        appName: e.OPENROUTER_APP_NAME,
+      },
+      openai: { apiKey: e.OPENAI_API_KEY, baseUrl: e.OPENAI_BASE_URL },
+      anthropic: { apiKey: e.ANTHROPIC_API_KEY },
+      gemini: { apiKey: e.GEMINI_API_KEY },
+    },
     timingScale: e.TIMING_SCALE,
     sessionIdleTimeoutMs: e.SESSION_IDLE_TIMEOUT_MINUTES * 60_000,
   };

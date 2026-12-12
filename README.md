@@ -34,12 +34,30 @@ pnpm dev                  # web on http://localhost:3000, API on http://localhos
 | `pnpm check`      | Typecheck, lint and format check                                                           |
 | `pnpm test`       | Unit and integration tests (Vitest)                                                        |
 | `pnpm e2e`        | Builds and runs the apps on ports 3100/8797, then Playwright                               |
+| `pnpm test:live`  | Opt-in: one real council round against OpenRouter (spends tokens)                          |
 | `pnpm db:up`      | Starts Postgres and waits until it is healthy                                              |
 | `pnpm db:down`    | Stops Postgres (data persists in the `aether-pgdata` volume)                               |
 | `pnpm db:migrate` | Applies pending migrations (the server also does this on boot unless `AUTO_MIGRATE=false`) |
 
 Run `pnpm --filter @aether/e2e exec playwright install chromium` once before the first `pnpm e2e`.
 Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_TEST`), so `pnpm db:up` must be running.
+
+## LLM providers
+
+The app runs on the deterministic **mock** engine by default. To use a live model, set `LLM_PROVIDER` and the provider's variables in `.env` (see `.env.example`). The server checks them at boot and lists anything missing.
+
+| Provider               | Required                                                                     | Notes                                                                                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openrouter` (primary) | `OPENROUTER_API_KEY`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`                      | Requests set `provider.require_parameters`, so OpenRouter only routes to models that honour the JSON schema.                                                   |
+| `openai`               | `COUNCIL_MODEL`, `SUBAGENT_MODEL`, and `OPENAI_API_KEY` or `OPENAI_BASE_URL` | Also any OpenAI-compatible server (Ollama, LM Studio, vLLM) via `OPENAI_BASE_URL`.                                                                             |
+| `anthropic`            | nothing (defaults to `claude-opus-5-5` and `claude-haiku-5-5`)               | Credentials: `ANTHROPIC_API_KEY`, or the SDK's own resolution such as `ant auth login`. Server-side refusal fallbacks are enabled on models that support them. |
+| `gemini`               | `GEMINI_API_KEY`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`                          |                                                                                                                                                                |
+
+- **Two tiers.** Council agents use `COUNCIL_MODEL`; sub-agents and the hand-raise review use the cheaper `SUBAGENT_MODEL`.
+- **Scope is enforced after the model answers.** A reply that breaks scope rules gets one retry with the violations listed; anything still out of scope is dropped (or turned into a deferral) and recorded in the scope audit. A reply that is not valid JSON gets one retry with the parse error.
+- **Cost control.** `SESSION_TOKEN_BUDGET` caps fresh tokens per session; once spent, further turns are skipped with a visible error. Pausing a session stops new model calls.
+- **Reproducibility.** Every response is cached in Postgres by a hash of the full request. `LLM_REPLAY=1` serves only cached responses, so a session can be re-run exactly without calling the provider.
+- **Live smoke test.** `pnpm test:live` runs one full council round against OpenRouter using `OPENROUTER_API_KEY`, `COUNCIL_MODEL` and `SUBAGENT_MODEL` from the environment or `.env`. It spends real tokens and is skipped by `pnpm test`.
 
 ## HTTP API
 
