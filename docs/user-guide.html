@@ -342,6 +342,7 @@
       <li data-i18n="top.li10"><a href="#hall">The hall: 3D, 2D, camera</a></li>
       <li data-i18n="top.li11"><a href="#councils">Building your own council</a></li>
       <li data-i18n="top.li12"><a href="#sessions">Replay and export</a></li>
+      <li data-i18n="top.li17"><a href="#assistant">The assistant</a></li>
       <li data-i18n="top.li13"><a href="#live">Using a real model</a></li>
       <li data-i18n="top.li14"><a href="#keys">Keyboard shortcuts</a></li>
       <li data-i18n="top.li15"><a href="#faq">Troubleshooting</a></li>
@@ -359,8 +360,9 @@
         <li data-i18n="top.li7"><a href="#modes">The three modes</a></li><li data-i18n="top.li8"><a href="#floor">Taking the floor</a></li>
         <li data-i18n="top.li9"><a href="#plan">Execution plans</a></li><li data-i18n="top.li10"><a href="#hall">The hall: 3D, 2D, camera</a></li>
         <li data-i18n="top.li11"><a href="#councils">Building your own council</a></li><li data-i18n="top.li12"><a href="#sessions">Replay and export</a></li>
-        <li data-i18n="top.li13"><a href="#live">Using a real model</a></li><li data-i18n="top.li14"><a href="#keys">Keyboard shortcuts</a></li>
-        <li data-i18n="top.li15"><a href="#faq">Troubleshooting</a></li><li data-i18n="top.li16"><a href="#glossary">Glossary</a></li>
+        <li data-i18n="top.li17"><a href="#assistant">The assistant</a></li><li data-i18n="top.li13"><a href="#live">Using a real model</a></li>
+        <li data-i18n="top.li14"><a href="#keys">Keyboard shortcuts</a></li><li data-i18n="top.li15"><a href="#faq">Troubleshooting</a></li>
+        <li data-i18n="top.li16"><a href="#glossary">Glossary</a></li>
       </ol>
     </details>
 
@@ -674,8 +676,40 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
     </section>
 
     <!-- 13 -->
+    <section class="chapter" id="assistant">
+      <div class="kicker" data-i18n="assistant.div1">13 · The assistant</div>
+      <h2 data-i18n="assistant.h21">Ask for a change, then confirm it</h2>
+      <p data-i18n="assistant.p1">The assistant runs the platform for you in plain language. It can design, create, edit and delete councils, add or remove members and sub-agents, start a session, find past sessions, and explain how anything here works. Press <span class="ui">Assistant</span> in the top bar, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> on any page, to open it in a side panel.</p>
+      <ul>
+        <li data-i18n="assistant.li1">The panel knows which page you are on. On a council's page, “this council” means that council.</li>
+        <li data-i18n="assistant.li2">Each lookup it makes shows as a small chip above its reply, so you can see what it read.</li>
+        <li data-i18n="assistant.li3"><kbd>Esc</kbd> closes the panel. The page behind it stays usable while it is open; on a phone it fills the screen.</li>
+      </ul>
+      <h3 data-i18n="assistant.h31">Nothing changes until you confirm</h3>
+      <p data-i18n="assistant.p2">Questions are answered straight away. A request that would change something comes back as a <strong>proposal</strong>: a card that previews the new council, shows what an edit changes (members added, removed and changed), or warns before a deletion. Press <span class="ui">Confirm</span> (or <span class="ui">Delete council</span>) to apply it, or <span class="ui">Reject</span> to drop it.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th data-i18n="assistant.th1">Status</th><th data-i18n="assistant.th2">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td data-i18n="assistant.td1"><span class="ui">Awaiting your OK</span></td><td data-i18n="assistant.td2">Waiting for your decision. Nothing has changed yet.</td></tr>
+          <tr><td data-i18n="assistant.td3"><span class="ui">Applied</span></td><td data-i18n="assistant.td4">Done. The card links to the council or the session, and the page refreshes.</td></tr>
+          <tr><td data-i18n="assistant.td5"><span class="ui">Rejected</span></td><td data-i18n="assistant.td6">You rejected it; nothing was changed.</td></tr>
+          <tr><td data-i18n="assistant.td7"><span class="ui">Out of date</span></td><td data-i18n="assistant.td8">The council changed after the proposal was made (for example in the editor), so it was not applied. Ask again and the assistant redoes it on the current version.</td></tr>
+          <tr><td data-i18n="assistant.td9"><span class="ui">Failed</span></td><td data-i18n="assistant.td10">It couldn't be applied; the card says why.</td></tr>
+        </tbody>
+      </table></div>
+      <h3 data-i18n="assistant.h32">Demo mode and a live model</h3>
+      <p data-i18n="assistant.p3">Without a model provider, the assistant runs in demo mode. Its badge reads <span class="ui">Demo mode · fixed commands</span>; click it to list the commands it understands, such as <code>create a council called Launch Review with members Legal, Security and Marketing</code>, <code>add a member Compliance to this council</code>, <code>start a debate with this council about pricing</code> or <code>help</code>, typed as shown. With a model configured (see <a href="#live">Using a real model</a>) you can ask in your own words, for example “design a council to review vendor contracts”, and the badge names the model.</p>
+      <h3 data-i18n="assistant.h33">The full page</h3>
+      <p data-i18n="assistant.p4"><span class="ui">Open full page</span> in the panel shows the same conversation at <code>/assistant</code>, with your conversation list (switch, start a <span class="ui">New</span> one, or delete one) and a <strong>live preview</strong>: the hall and roster of the council the latest proposal would create or change, with the member count before and after and a <span class="ui">New</span> badge on added members. <span class="ui">Open in panel</span> takes you back to where you were.</p>
+      <div class="callout">
+        <div class="tag" data-i18n="assistant.div2">Good to know</div>
+        <p data-i18n="assistant.p5">Built-in councils are read-only: ask the assistant to copy one, then change the copy. There is no undo after you confirm, but a council can always be edited again, and a deletion always asks first.</p>
+      </div>
+    </section>
+
+    <!-- 14 -->
     <section class="chapter" id="live">
-      <div class="kicker" data-i18n="live.div1">13 · Using a real model</div>
+      <div class="kicker" data-i18n="live.div1">14 · Using a real model</div>
       <h2 data-i18n="live.h21">From demo mode to live AI</h2>
       <p data-i18n="live.p1">Set <code>LLM_PROVIDER</code> and the provider's variables in <code>.env</code>, then restart. The server checks the settings at start-up and tells you what is missing. Keys stay on the server and never reach the browser.</p>
       <div class="table-wrap"><table>
@@ -692,12 +726,13 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
         <li data-i18n="live.li2"><strong>Spending cap.</strong> <code>SESSION_TOKEN_BUDGET=auto</code> scales with council size (20,000 tokens per member plus 4,000 per sub-agent). When it runs out, further turns are skipped with a visible message.</li>
         <li data-i18n="live.li3"><strong>Lanes still hold.</strong> A model's reply is checked before it is shown: an off-lane claim gets one chance to be fixed, and is otherwise dropped or turned into a deferral and recorded in the scope audit.</li>
         <li data-i18n="live.li4"><strong>Re-runs for free.</strong> Every model response is cached. <code>LLM_REPLAY=1</code> answers only from the cache, so you can re-run a session exactly without calling the provider.</li>
+        <li data-i18n="live.li5"><strong>The assistant</strong> uses <code>COUNCIL_MODEL</code> too. Leave <code>LLM_TEMPERATURE</code> unset: many current models reject a temperature, and OpenRouter then answers “No endpoints found”.</li>
       </ul>
     </section>
 
-    <!-- 14 -->
+    <!-- 15 -->
     <section class="chapter" id="keys">
-      <div class="kicker" data-i18n="keys.div1">14 · Keyboard shortcuts</div>
+      <div class="kicker" data-i18n="keys.div1">15 · Keyboard shortcuts</div>
       <h2 data-i18n="keys.h21">Everything works from the keyboard</h2>
       <div class="table-wrap"><table>
         <thead><tr><th data-i18n="keys.th1">Where</th><th data-i18n="keys.th2">Keys</th><th data-i18n="keys.th3">Does</th></tr></thead>
@@ -708,15 +743,16 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
           <tr><td data-i18n="keys.td7">Hall</td><td data-i18n="keys.td10"><kbd>Enter</kbd> or <kbd>Space</kbd></td><td data-i18n="keys.td11">Select or deselect a member</td></tr>
           <tr><td data-i18n="keys.td12">Floor</td><td data-i18n="keys.td13"><kbd>Enter</kbd> / <kbd>Shift</kbd> + <kbd>Enter</kbd></td><td data-i18n="keys.td14">Send / new line</td></tr>
           <tr><td data-i18n="keys.td15">Mention list</td><td data-i18n="keys.td16"><kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd> or <kbd>Tab</kbd>, <kbd>Esc</kbd></td><td data-i18n="keys.td17">Choose, insert, close</td></tr>
+          <tr><td data-i18n="keys.td21">Any page</td><td data-i18n="keys.td22"><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd></td><td data-i18n="keys.td23">Open or close the assistant</td></tr>
           <tr><td data-i18n="keys.td18">Export menu</td><td data-i18n="keys.td19"><kbd>Esc</kbd></td><td data-i18n="keys.td20">Close</td></tr>
         </tbody>
       </table></div>
       <p class="muted" data-i18n="keys.p1">Every seat in both the 3D and 2D halls is also a labelled button for screen readers, and announces its member's status. Animations respect your system's reduced-motion setting.</p>
     </section>
 
-    <!-- 15 -->
+    <!-- 16 -->
     <section class="chapter faq" id="faq">
-      <div class="kicker" data-i18n="faq.div1">15 · Troubleshooting</div>
+      <div class="kicker" data-i18n="faq.div1">16 · Troubleshooting</div>
       <h2 data-i18n="faq.h21">Common questions</h2>
       <details><summary data-i18n="faq.summary1">The app says “The council server is unreachable”.</summary><div class="a"><p data-i18n="faq.p1">The server isn't running, or can't reach the database. Run <code>pnpm db:up</code>, then <code>pnpm dev</code>, and check the terminal for a configuration error. The badge in the top-right corner turns to <span class="ui">Server online</span> once it is back.</p></div></details>
       <details><summary data-i18n="faq.summary2">A member refused to answer my question.</summary><div class="a"><p data-i18n="faq.p2">That is a deferral: the question is outside its lane. The reply names the member who owns the topic. @mention that member instead, or ask the whole council.</p></div></details>
@@ -725,11 +761,12 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       <details><summary data-i18n="faq.summary5">The 3D hall is blank or slow.</summary><div class="a"><p data-i18n="faq.p5">Switch to <span class="ui">2D</span> in the hall's corner (the choice is remembered), or open the page with <code>?view=2d</code>. The app also falls back to 2D on its own if 3D fails.</p></div></details>
       <details><summary data-i18n="faq.summary6">Turns are being skipped with a budget message.</summary><div class="a"><p data-i18n="faq.p6">The session used up its token budget. Raise <code>SESSION_TOKEN_BUDGET</code> in <code>.env</code> (or keep <code>auto</code>) and start a new session.</p></div></details>
       <details><summary data-i18n="faq.summary7">My council won't save.</summary><div class="a"><p data-i18n="faq.p7">The status next to the tabs lists what is wrong; click an issue to jump to the field. Built-in councils can't be edited; copy one first.</p></div></details>
+      <details><summary data-i18n="faq.summary8">The assistant says it didn't understand me.</summary><div class="a"><p data-i18n="faq.p8">In demo mode it understands only a fixed set of commands. Click <span class="ui">Demo mode · fixed commands</span> in its header for the list, or set up a model (see <a href="#live">Using a real model</a>) to talk to it freely.</p></div></details>
     </section>
 
-    <!-- 16 -->
+    <!-- 17 -->
     <section class="chapter" id="glossary">
-      <div class="kicker" data-i18n="glossary.div1">16 · Glossary</div>
+      <div class="kicker" data-i18n="glossary.div1">17 · Glossary</div>
       <h2 data-i18n="glossary.h21">Terms at a glance</h2>
       <dl class="glossary">
         <dt data-i18n="round.span7">Awaiting you</dt><dd data-i18n="glossary.dd1">The round is over and the floor is open for your questions.</dd>
@@ -741,6 +778,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
         <dt data-i18n="glossary.dt4">Finding</dt><dd data-i18n="glossary.dd7">A sub-agent's report to its member, marked info, notable or critical.</dd>
         <dt data-i18n="glossary.dt5">Hand-raise</dt><dd data-i18n="glossary.dd8">A watching member asking to speak because a reply touched its lane. You invite or dismiss it.</dd>
         <dt data-i18n="glossary.dt6">Lane / scope</dt><dd data-i18n="glossary.dd9">The set of topics a member owns and may make claims about.</dd>
+        <dt data-i18n="glossary.dt11">Proposal</dt><dd data-i18n="glossary.dd14">A change the assistant has prepared for you to review. Nothing happens until you confirm it, and you can reject it instead.</dd>
         <dt data-i18n="glossary.dt7">Scope audit</dt><dd data-i18n="glossary.dd10">The record (in the downloads) of any claims that were corrected or dropped for being outside their speaker's lane.</dd>
         <dt data-i18n="glossary.dt8">Seed</dt><dd data-i18n="glossary.dd11">A number that makes demo sessions repeatable: same prompt, mode and seed, same session.</dd>
         <dt data-i18n="glossary.dt9">Spotlight / 1-on-1</dt><dd data-i18n="glossary.dd12">A discussion where one member answers you first while the others listen.</dd>
@@ -818,6 +856,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "top.li14": "<a href=\"#keys\">اختصارات لوحة المفاتيح<\/a>",
 "top.li15": "<a href=\"#faq\">حل المشكلات<\/a>",
 "top.li16": "<a href=\"#glossary\">مسرد المصطلحات<\/a>",
+"top.li17": "<a href=\"#assistant\">المساعد<\/a>",
 "idea.div1": "01 · الفكرة",
 "idea.h21": "متخصصون كُثر، لكلٍّ منهم جزء واحد من المشكلة",
 "idea.p1": "اطرح سؤالًا كبيرًا على مساعد ذكاء اصطناعي واحد، وستحصل على إجابة واحدة ممزوجة: قليل من البنية التقنية، وقليل من التكلفة، وقليل من المخاطر، من دون أن تعرف مصدر كل جزء. أما <bdi>AetherCouncil<\/bdi> فيوزّع هذا العمل على <strong>مجلس<\/strong> من الأعضاء. يملك كل عضو <strong>نطاقًا<\/strong> ضيقًا (الأمن، اقتصاديات الوحدة، التسليم…)، ولا يُسمح له بإصدار أحكام إلا داخله، ويُحيل كل ما عداه إلى العضو الذي يملكه.",
@@ -1022,7 +1061,33 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "sessions.td7": "HTML",
 "sessions.td8": "صفحة واحدة مستقلة فيها سجل الجلسة وعوامل تصفية لكل عضو",
 "sessions.td9": "إرسالها إلى شخص لا يملك <bdi>AetherCouncil<\/bdi>.",
-"live.div1": "13 · استخدام نموذج حقيقي",
+"assistant.div1": "13 · المساعد",
+"assistant.h21": "اطلب التغيير، ثم أكّده",
+"assistant.p1": "يدير المساعد المنصة نيابةً عنك بلغة بسيطة. يستطيع تصميم المجالس وإنشاءها وتعديلها وحذفها، وإضافة الأعضاء والوكلاء الفرعيين أو إزالتهم، وبدء جلسة، والعثور على الجلسات السابقة، وشرح طريقة عمل أي شيء هنا. اضغط <span class=\"ui\">Assistant<\/span> (المساعد) في الشريط العلوي، أو <span dir=\"ltr\"><kbd>Ctrl<\/kbd>/<kbd>⌘<\/kbd> + <kbd>K<\/kbd><\/span> في أي صفحة، لفتحه في لوحة جانبية.",
+"assistant.li1": "تعرف اللوحة الصفحة التي أنت فيها. ففي صفحة أحد المجالس تعني عبارة <bdi>“this council”<\/bdi> (هذا المجلس) ذلك المجلس نفسه.",
+"assistant.li2": "تظهر كل عملية بحث يجريها كشارة صغيرة فوق ردّه، فترى ما الذي اطّلع عليه.",
+"assistant.li3": "<kbd>Esc<\/kbd> يغلق اللوحة. وتبقى الصفحة خلفها قابلة للاستخدام ما دامت مفتوحة؛ أما على الهاتف فتملأ الشاشة.",
+"assistant.h31": "لا يتغير شيء حتى تؤكّد",
+"assistant.p2": "يُجاب عن الأسئلة فورًا. أما الطلب الذي سيغيّر شيئًا فيعود على هيئة <strong>مقترح<\/strong>: بطاقة تعرض معاينة للمجلس الجديد، أو ما سيغيّره التعديل (الأعضاء المضافون والمحذوفون والمعدَّلون)، أو تحذيرًا قبل الحذف. اضغط <span class=\"ui\">Confirm<\/span> (تأكيد) أو <span class=\"ui\">Delete council<\/span> (حذف المجلس) لتطبيقه، أو <span class=\"ui\">Reject<\/span> (رفض) لتجاهله.",
+"assistant.th1": "الحالة",
+"assistant.th2": "المعنى",
+"assistant.td1": "<span class=\"ui\">Awaiting your OK<\/span> (بانتظار موافقتك)",
+"assistant.td2": "ينتظر قرارك. لم يتغير شيء بعد.",
+"assistant.td3": "<span class=\"ui\">Applied<\/span> (طُبِّق)",
+"assistant.td4": "تم. تحتوي البطاقة على روابط إلى المجلس أو الجلسة، وتُحدَّث الصفحة.",
+"assistant.td5": "<span class=\"ui\">Rejected<\/span> (مرفوض)",
+"assistant.td6": "رفضته؛ لم يتغير شيء.",
+"assistant.td7": "<span class=\"ui\">Out of date<\/span> (لم يعد صالحًا)",
+"assistant.td8": "تغيّر المجلس بعد إعداد المقترح (في المحرر مثلًا)، فلم يُطبَّق. اطلبه مجددًا ليعيد المساعد إعداده على النسخة الحالية.",
+"assistant.td9": "<span class=\"ui\">Failed<\/span> (فشل)",
+"assistant.td10": "تعذّر تطبيقه؛ وتوضح البطاقة السبب.",
+"assistant.h32": "الوضع التجريبي والنموذج الحقيقي",
+"assistant.p3": "من دون مزوّد نماذج يعمل المساعد في الوضع التجريبي. تظهر شارته <span class=\"ui\">Demo mode · fixed commands<\/span> (الوضع التجريبي · أوامر محددة)؛ انقر عليها لعرض الأوامر التي يفهمها، مثل <code>create a council called Launch Review with members Legal, Security and Marketing<\/code> و<code>add a member Compliance to this council<\/code> و<code>start a debate with this council about pricing<\/code> و<code>help<\/code>، وتُكتب بالإنجليزية كما هي. ومع نموذج مُعدّ (انظر <a href=\"#live\">استخدام نموذج حقيقي<\/a>) يمكنك الطلب بكلماتك، مثل «صمّم مجلسًا لمراجعة عقود الموردين»، وتعرض الشارة اسم النموذج.",
+"assistant.h33": "الصفحة الكاملة",
+"assistant.p4": "يعرض <span class=\"ui\">Open full page<\/span> (فتح الصفحة الكاملة) في اللوحة المحادثةَ نفسها على <code>/assistant<\/code>، مع قائمة محادثاتك (للتبديل بينها، أو بدء محادثة جديدة بزر <span class=\"ui\">New<\/span>، أو حذف إحداها) و<strong>معاينة حية<\/strong>: القاعة وقائمة أعضاء المجلس الذي سينشئه أحدث مقترح أو يغيّره، مع عدد الأعضاء قبل التغيير وبعده، وشارة <span class=\"ui\">New<\/span> (جديد) على الأعضاء المضافين. ويعيدك <span class=\"ui\">Open in panel<\/span> (الفتح في اللوحة) إلى حيث كنت.",
+"assistant.div2": "من المفيد أن تعرف",
+"assistant.p5": "المجالس المدمجة للقراءة فقط: اطلب من المساعد نسخ أحدها، ثم عدّل النسخة. لا يوجد تراجع بعد التأكيد، لكن يمكن دائمًا تعديل المجلس مرة أخرى، ويطلب الحذف تأكيدك دائمًا.",
+"live.div1": "14 · استخدام نموذج حقيقي",
 "live.h21": "من الوضع التجريبي إلى الذكاء الاصطناعي الحقيقي",
 "live.p1": "اضبط <code>LLM_PROVIDER<\/code> ومتغيرات المزوّد في <code>.env<\/code>، ثم أعد التشغيل. يتحقق الخادم من الإعدادات عند بدء التشغيل ويخبرك بما ينقص. تبقى المفاتيح على الخادم ولا تصل إلى المتصفح أبدًا.",
 "live.th1": "المزوّد",
@@ -1035,7 +1100,8 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "live.li2": "<strong>سقف للإنفاق.<\/strong> القيمة <code>SESSION_TOKEN_BUDGET=auto<\/code> تتناسب مع حجم المجلس (20,000 رمز (token) لكل عضو و4,000 لكل وكيل فرعي). وعند نفادها تُتخطى الأدوار التالية مع رسالة ظاهرة.",
 "live.li3": "<strong>النطاقات تبقى صامدة.<\/strong> يُفحص رد النموذج قبل عرضه: الادعاء الخارج عن النطاق يُمنح فرصة واحدة للتصحيح، وإلا حُذف أو حُوّل إلى إحالة وسُجّل في تدقيق النطاق.",
 "live.li4": "<strong>إعادة التشغيل مجانًا.<\/strong> كل استجابة من النموذج تُخزَّن مؤقتًا. والإعداد <code>LLM_REPLAY=1<\/code> يجيب من الذاكرة المؤقتة فقط، فتستطيع إعادة تشغيل جلسة بالضبط دون استدعاء المزوّد.",
-"keys.div1": "14 · اختصارات لوحة المفاتيح",
+"live.li5": "<strong>المساعد<\/strong> يستخدم <code>COUNCIL_MODEL<\/code> أيضًا. اترك <code>LLM_TEMPERATURE<\/code> دون قيمة: كثير من النماذج الحالية ترفض ضبط درجة الحرارة، فيردّ OpenRouter حينها بالرسالة <bdi>“No endpoints found”<\/bdi>.",
+"keys.div1": "15 · اختصارات لوحة المفاتيح",
 "keys.h21": "كل شيء يعمل من لوحة المفاتيح",
 "keys.th1": "المكان",
 "keys.th2": "المفاتيح",
@@ -1060,8 +1126,11 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "keys.td18": "قائمة التصدير",
 "keys.td19": "<kbd>Esc<\/kbd>",
 "keys.td20": "إغلاق",
+"keys.td21": "أي صفحة",
+"keys.td22": "<span dir=\"ltr\"><kbd>Ctrl<\/kbd>/<kbd>⌘<\/kbd> + <kbd>K<\/kbd><\/span>",
+"keys.td23": "فتح المساعد أو إغلاقه",
 "keys.p1": "كل مقعد في القاعتين الثلاثية والثنائية الأبعاد هو أيضًا زر موسوم لقارئات الشاشة، يعلن حالة عضوه. وتحترم الحركات إعداد تقليل الحركة في نظامك.",
-"faq.div1": "15 · حل المشكلات",
+"faq.div1": "16 · حل المشكلات",
 "faq.h21": "أسئلة شائعة",
 "faq.summary1": "<span>يعرض التطبيق الرسالة <bdi>“The council server is unreachable”<\/bdi> (تعذّر الوصول إلى خادم المجلس).<\/span>",
 "faq.p1": "الخادم لا يعمل، أو لا يستطيع الوصول إلى قاعدة البيانات. شغّل <code>pnpm db:up<\/code> ثم <code>pnpm dev<\/code>، وابحث في الطرفية عن خطأ في الإعدادات. تتحول الشارة في الزاوية العليا إلى <span class=\"ui\">Server online<\/span> حين يعود الخادم.",
@@ -1077,7 +1146,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "faq.p6": "استهلكت الجلسة ميزانيتها من الرموز (tokens). ارفع قيمة <code>SESSION_TOKEN_BUDGET<\/code> في <code>.env<\/code> (أو أبقِ <code>auto<\/code>) وابدأ جلسة جديدة.",
 "faq.summary7": "<span>مجلسي لا يُحفظ.<\/span>",
 "faq.p7": "تسرد الحالة المعروضة بجوار التبويبات ما هو الخطأ؛ انقر على أي مشكلة للانتقال إلى الحقل. لا يمكن تعديل المجالس المدمجة، فانسخ أحدها أولًا.",
-"glossary.div1": "16 · مسرد المصطلحات",
+"faq.summary8": "<span>يقول المساعد إنه لم يفهمني.<\/span>",
+"faq.p8": "في الوضع التجريبي لا يفهم إلا مجموعة محددة من الأوامر. انقر <span class=\"ui\">Demo mode · fixed commands<\/span> في رأسه لعرض القائمة، أو اضبط نموذجًا (انظر <a href=\"#live\">استخدام نموذج حقيقي<\/a>) لتحادثه بحرية.",
+"glossary.div1": "17 · مسرد المصطلحات",
 "glossary.h21": "المصطلحات في لمحة",
 "glossary.dd1": "انتهت الجولة وأصبحت الكلمة متاحة لأسئلتك.",
 "glossary.dt1": "النبضة <span class=\"muted\">(<bdi>Beat<\/bdi>)<\/span>",
@@ -1102,6 +1173,8 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "glossary.dd12": "نقاش يجيبك فيه عضو واحد أولًا بينما يستمع الآخرون.",
 "glossary.dt10": "الكلمات الدالّة <span class=\"muted\">(<bdi>Signal keywords<\/bdi>)<\/span>",
 "glossary.dd13": "كلمات مرتبطة بموضوع تُنبّه المجلس إلى أن الحديث يمسّه.",
+"glossary.dt11": "المقترح <span class=\"muted\">(<bdi>Proposal<\/bdi>)<\/span>",
+"glossary.dd14": "تغيير أعدّه المساعد لتراجعه. لا يحدث شيء حتى تؤكّده، ويمكنك رفضه بدلًا من ذلك.",
 "glossary.footer1": "دليل استخدام <bdi>AetherCouncil v1<\/bdi>. وثائق المطورين: <a href=\"ARCHITECTURE.md\">ARCHITECTURE.md<\/a>، <a href=\"EVENT_PROTOCOL.md\">EVENT_PROTOCOL.md<\/a>، <a href=\"COUNCIL_CONFIG.md\">COUNCIL_CONFIG.md<\/a>. التُقطت لقطات الشاشة من التطبيق في الوضع التجريبي."
 };
   var UI = { en: { copy: 'Copy', copied: 'Copied' }, ar: { copy: 'نسخ', copied: 'تم النسخ' } };

@@ -338,3 +338,8 @@ Found while writing the reference docs in Phase 13. The code is right in each ca
 - **Plans.** Plan steps tagged outside their owner's lane are left out of the plan.
 - **Sub-agent concurrency.** `CouncilSession`'s built-in default is 4; the server always passes `SUBAGENT_CONCURRENCY` (default 8).
 - **Interrupted sessions (§3).** Sessions are marked `interrupted` on graceful shutdown as well as on boot.
+- **Temperature (§2.6).** No temperature is sent unless `LLM_TEMPERATURE` is set. Recent Claude and reasoning models reject one, and OpenRouter's `require_parameters` routing then finds no endpoint.
+
+## 10. Additions after v1
+
+- **Platform assistant.** A conversational assistant in a side panel and at `/assistant`. It creates, edits and deletes councils and starts sessions, but only through proposals you confirm. It runs in demo mode without a provider. See [ASSISTANT.md](ASSISTANT.md).

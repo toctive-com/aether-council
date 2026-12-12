@@ -9,6 +9,7 @@ A 3D council hall where a council of strictly scoped AI agents, each with a priv
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)     | How the packages fit together, data flow, server modules, web routes, testing strategy  |
 | [docs/EVENT_PROTOCOL.md](docs/EVENT_PROTOCOL.md) | Every session event, SSE transport, reducer guarantees, archive format, adding an event |
 | [docs/COUNCIL_CONFIG.md](docs/COUNCIL_CONFIG.md) | Writing a council: every field and validation rule, with a complete worked example      |
+| [docs/ASSISTANT.md](docs/ASSISTANT.md)           | The platform assistant: panel and page, proposals and confirmation, demo commands, API  |
 | [docs/PLAN.md](docs/PLAN.md)                     | The original design and phased delivery plan, with notes on what each phase shipped     |
 
 ## Workspace
@@ -74,6 +75,8 @@ Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_T
 
 8. **3D hall and camera.** Where WebGL works, the hall is a 3D chamber. Orbit with drag, pan with right-drag or two fingers, and zoom with the wheel or a pinch. **Overview**, **Focus** (the selected member, else the speaker), **Table** and **Reset view** animate the camera; your own moves are never overridden in between. The **3D / 2D** switch in the hall's corner is remembered per browser.
 
+9. **Assistant.** Press **Assistant** in the top bar (or Ctrl/⌘ + K) to open a side panel on any page, or **Open full page** for `/assistant`, which adds your conversation list and a live preview of the council being proposed. Ask it to create, edit or delete councils, add members and sub-agents, start a session, find past sessions, or explain how something works. Every change arrives as a proposal card (a preview or a diff) that you **Confirm** or **Reject**; nothing changes before that, and a proposal goes **Out of date** if the council changed meanwhile. Without an LLM provider it runs in demo mode and understands a fixed list of commands. See [docs/ASSISTANT.md](docs/ASSISTANT.md).
+
 Reloading a session page restores it from the server and resumes the live stream where it left off. Without WebGL, or if the 3D scene fails, the hall falls back to the 2D view automatically (`?view=2d` forces it). Keyboard and screen-reader users get every seat as a button in both views.
 
 ## Configuration
@@ -104,6 +107,18 @@ With `pnpm dev` running (mock mode is enough; it is deterministic for a given se
 
 Afterwards, open **Sessions** to replay any of the three at up to 16x, or download it as JSON, Markdown or HTML. Each workflow is also covered end to end by `pnpm e2e`.
 
+## Trying the assistant
+
+Mock mode is enough: the assistant then runs in demo mode with a fixed set of commands (click **Demo mode · fixed commands** in the panel for the list).
+
+1. Press **Assistant** in the top bar (or Ctrl/⌘ + K) and send `create a council called Launch Review with members Legal, Security and Marketing`. A **New council** card lists the three members with their lanes and sub-agents. Press **Confirm**, then **Open council**.
+2. On the council's page, send `add a member Compliance to this council with sub-agents Regulation Scanner and Audit Checker`. The **Council change** card shows the diff and notes that the generated description is updated. Confirm it; the page refreshes with four members.
+3. Send `remove Marketing from this council`, then press **Reject**: nothing changes. Send it again, change the council in the editor (**Edit council** → **Save changes**), then press **Confirm** on the card: it turns **Out of date** instead of overwriting your edit.
+4. Send `start a debate with this council about whether to launch in Q3`, **Confirm**, then **Open session**.
+5. Press **Open full page**: the same conversation, with your conversation list and a live preview of the latest pending proposal. Finish with `delete council Launch Review` and **Delete council**.
+
+With a live provider you can talk to it freely ("design a council to review vendor contracts"). See [docs/ASSISTANT.md](docs/ASSISTANT.md) for the full command list, limits and API. These flows are covered end to end by `e2e/tests/assistant.spec.ts`.
+
 ## LLM providers
 
 The app runs on the deterministic **mock** engine by default. To use a live model, set `LLM_PROVIDER` and the provider's variables in `.env` (see `.env.example`). The server checks them at boot and lists anything missing.
@@ -117,6 +132,8 @@ The app runs on the deterministic **mock** engine by default. To use a live mode
 
 - **Two tiers.** Council agents use `COUNCIL_MODEL`; sub-agents and the hand-raise review use the cheaper `SUBAGENT_MODEL`.
 - **Scope is enforced after the model answers.** A reply that breaks scope rules gets one retry with the violations listed; anything still out of scope is dropped (or turned into a deferral) and recorded in the scope audit. A reply that is not valid JSON gets one retry with the parse error.
+- **Temperature.** None is sent unless `LLM_TEMPERATURE` is set. Recent Claude models and many reasoning models reject one, and with `require_parameters` OpenRouter then answers 404 "No endpoints found that can handle the requested parameters" (the app's error message points this out). Failed model calls are logged on the server with provider, model, status and a redacted message.
+- **The assistant** uses `COUNCIL_MODEL` with its own per-message limits (6 steps, 150,000 tokens); see [docs/ASSISTANT.md](docs/ASSISTANT.md#live-mode).
 - **Cost control.** `SESSION_TOKEN_BUDGET` caps fresh tokens per session. The default, `auto`, scales with council size (20,000 per member plus 4,000 per sub-agent); set a number for a fixed cap. Once spent, further turns are skipped with a visible error. Pausing a session stops new model calls.
 - **Reproducibility.** Every response is cached in Postgres by a hash of the full request. `LLM_REPLAY=1` serves only cached responses, so a session can be re-run exactly without calling the provider.
 - **Live smoke test.** `pnpm test:live` runs one full council round against OpenRouter using `OPENROUTER_API_KEY`, `COUNCIL_MODEL` and `SUBAGENT_MODEL` from the environment or `.env`. It spends real tokens and is skipped by `pnpm test`.
@@ -147,3 +164,5 @@ All routes are under `/api`. Errors always have the shape `{ "error": "<CODE>", 
 | `GET /sessions/:id/export?format=json\|md\|html` | Download the session                                                                      | 200                  | 404, 422                                                     |
 
 Commands on a session that has ended (closed, idle-timed-out, or interrupted by a server restart) return 409 `SESSION_NOT_LIVE`; it can still be streamed and exported.
+
+The assistant's routes (`/assistant/status`, `/assistant/conversations…`, `/assistant/proposals/:id/confirm|reject`) are listed in [docs/ASSISTANT.md](docs/ASSISTANT.md#http-api).
