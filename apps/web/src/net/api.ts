@@ -20,8 +20,17 @@ import {
   type SessionView,
 } from '@aether/shared';
 
-/** Base URL of the Nest backend; the web app never runs orchestration itself. */
-export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
+/**
+ * Base URL of the Nest backend; the web app never runs orchestration itself.
+ *
+ * - Browser: `VITE_API_URL` (build time). An empty value means same origin: production
+ *   serves the app and proxies `/api` from one host (see `serve.mjs`).
+ * - Server-side rendering: `API_INTERNAL_URL` (runtime) when set, so loaders call the API
+ *   over the private network instead of the public URL; otherwise the browser value.
+ */
+const PUBLIC_API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
+export const API_URL: string =
+  (import.meta.env.SSR ? process.env.API_INTERNAL_URL : undefined) || PUBLIC_API_URL;
 
 export function apiUrl(path: string): string {
   return `${API_URL}${API_PREFIX}${path.startsWith('/') ? path : `/${path}`}`;

@@ -1,0 +1,15 @@
+# Keep the build context small and free of secrets.
+**/node_modules
+**/dist
+**/.output
+**/.turbo
+**/coverage
+**/*.log
+.git
+.env
+.env.*
+!.env.example
+e2e/test-results
+e2e/playwright-report
+docs/progress.html
+docs/ASSISTANT_PLAN.md

@@ -59,5 +59,16 @@ export default tseslint.config(
     files: ['**/*.config.{js,ts}', 'eslint.config.js'],
     ...tseslint.configs.disableTypeChecked,
   },
+  {
+    // Plain Node entry point (production web server), outside the TypeScript projects.
+    files: ['apps/web/serve.mjs'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      globals: globals.node,
+      parserOptions: { projectService: false, project: null },
+    },
+    // Its startup line is the server's only log output.
+    rules: { ...tseslint.configs.disableTypeChecked.rules, 'no-console': 'off' },
+  },
   prettier,
 );

@@ -10,6 +10,7 @@ A 3D council hall where a council of strictly scoped AI agents, each with a priv
 | [docs/EVENT_PROTOCOL.md](docs/EVENT_PROTOCOL.md) | Every session event, SSE transport, reducer guarantees, archive format, adding an event |
 | [docs/COUNCIL_CONFIG.md](docs/COUNCIL_CONFIG.md) | Writing a council: every field and validation rule, with a complete worked example      |
 | [docs/ASSISTANT.md](docs/ASSISTANT.md)           | The platform assistant: panel and page, proposals and confirmation, demo commands, API  |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)         | Production images, the Compose stack, environment and the Coolify deployment            |
 | [docs/PLAN.md](docs/PLAN.md)                     | The original design and phased delivery plan, with notes on what each phase shipped     |
 
 ## Workspace
@@ -83,19 +84,20 @@ Reloading a session page restores it from the server and resumes the live stream
 
 All settings come from environment variables, read from `.env` at the repo root (copy `.env.example`; every variable is documented there). The server validates them at boot and refuses to start with a list of what is wrong.
 
-| Variable                                       | Default                                      | Purpose                                                                   |
-| ---------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
-| `DATABASE_URL` / `DATABASE_URL_TEST`           | local Docker Postgres on port 5442           | App database / the database used by integration tests and E2E             |
-| `AUTO_MIGRATE`                                 | `true`                                       | Apply pending migrations on boot                                          |
-| `LLM_PROVIDER`                                 | `mock`                                       | `mock`, `openrouter`, `openai`, `anthropic` or `gemini` (see below)       |
-| `COUNCIL_MODEL` / `SUBAGENT_MODEL`             | provider-specific                            | Models for council members and for sub-agents                             |
-| `SESSION_TOKEN_BUDGET`                         | `auto`                                       | Fresh-token cap per session                                               |
-| `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, not sent                                | Cache-only replay; sampling temperature (many current models reject one)  |
-| `SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`     | `8787`, `127.0.0.1`, `http://localhost:3000` | API address and the one browser origin allowed by CORS                    |
-| `TIMING_SCALE`                                 | `1`                                          | Multiplies every pacing delay; `0` is instant (tests use `0.05`)          |
-| `SESSION_IDLE_TIMEOUT_MINUTES`                 | `120`                                        | Idle live sessions are closed (still viewable, replayable and exportable) |
-| `COUNCIL_CONCURRENCY` / `SUBAGENT_CONCURRENCY` | `4` / `8`                                    | Engine calls in flight per session                                        |
-| `VITE_API_URL`                                 | `http://localhost:8787`                      | API base URL, baked into the web bundle at build time                     |
+| Variable                                       | Default                                      | Purpose                                                                     |
+| ---------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------- |
+| `DATABASE_URL` / `DATABASE_URL_TEST`           | local Docker Postgres on port 5442           | App database / the database used by integration tests and E2E               |
+| `AUTO_MIGRATE`                                 | `true`                                       | Apply pending migrations on boot                                            |
+| `LLM_PROVIDER`                                 | `mock`                                       | `mock`, `openrouter`, `openai`, `anthropic` or `gemini` (see below)         |
+| `COUNCIL_MODEL` / `SUBAGENT_MODEL`             | provider-specific                            | Models for council members and for sub-agents                               |
+| `SESSION_TOKEN_BUDGET`                         | `auto`                                       | Fresh-token cap per session                                                 |
+| `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, not sent                                | Cache-only replay; sampling temperature (many current models reject one)    |
+| `SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`     | `8787`, `127.0.0.1`, `http://localhost:3000` | API address and the one browser origin allowed by CORS                      |
+| `TIMING_SCALE`                                 | `1`                                          | Multiplies every pacing delay; `0` is instant (tests use `0.05`)            |
+| `SESSION_IDLE_TIMEOUT_MINUTES`                 | `120`                                        | Idle live sessions are closed (still viewable, replayable and exportable)   |
+| `COUNCIL_CONCURRENCY` / `SUBAGENT_CONCURRENCY` | `4` / `8`                                    | Engine calls in flight per session                                          |
+| `VITE_API_URL`                                 | `http://localhost:8787`                      | API base URL, baked into the web bundle at build time (empty = same origin) |
+| `API_INTERNAL_URL`                             | unset                                        | Web server only: API URL for server-side rendering and the `/api` proxy     |
 
 ## Trying the three workflows
 
