@@ -179,6 +179,27 @@ test.describe('3D council hall', () => {
     await expectDrawing(page);
   });
 
+  test('switches 3D → 2D → 3D without a reload', async ({ page }) => {
+    await page.goto('/');
+    await expectDrawing(page);
+    const toggle = page.getByRole('group', { name: 'Hall view' });
+    for (let round = 0; round < 2; round++) {
+      await toggle.getByRole('button', { name: '2D' }).click();
+      await expect(page.getByTestId('hall-2d')).toBeVisible();
+      // Unmounting the canvas releases its WebGL context; that is not a failure.
+      await page.waitForTimeout(800);
+      await expect(page.getByText('3D view unavailable on this device')).toHaveCount(0);
+      await expect(toggle.getByRole('button', { name: '3D' })).toBeVisible();
+      await toggle.getByRole('button', { name: '3D' }).click();
+      await expect(page.getByTestId('hall-3d')).toBeVisible({ timeout: 20_000 });
+      await expect(toggle.getByRole('button', { name: '3D' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    }
+    await expectDrawing(page);
+  });
+
   test('?view=2d forces the fallback hall', async ({ page }) => {
     await page.goto('/?view=2d');
     await expect(page.getByTestId('hall-2d')).toBeVisible();

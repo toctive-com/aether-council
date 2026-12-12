@@ -123,6 +123,11 @@ test.describe('council session', () => {
     );
     await expect(target).toHaveAttribute('data-highlighted', 'true');
     await expect(target).toBeInViewport();
+
+    // On a phone the transcript is a bounded, scrolling panel, not the full log's height.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const box = await page.getByTestId('transcript').boundingBox();
+    expect(box?.height).toBeLessThanOrEqual(844 * 0.7 + 1);
   });
 
   test('explains a session that does not exist', async ({ page }) => {

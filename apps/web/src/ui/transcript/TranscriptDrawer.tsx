@@ -32,6 +32,7 @@ export interface TranscriptDrawerProps {
   onSelectAgent(agentId: AgentId | null): void;
   collapsed: boolean;
   onToggleCollapsed(): void;
+  /** Sizing and placement. The drawer sets no height of its own; the page decides it. */
   className?: string;
   /**
    * Scroll to and highlight a message (e.g. a summary citation). A new `nonce` repeats the
@@ -101,7 +102,7 @@ export function TranscriptDrawer(props: TranscriptDrawerProps): JSX.Element {
         data-testid="transcript"
         data-collapsed="true"
         aria-label="Council transcript"
-        className={`panel flex h-full w-12 shrink-0 flex-col items-center gap-3 py-3 ${props.className ?? ''}`}
+        className={`panel flex w-12 shrink-0 flex-col items-center gap-3 py-3 ${props.className ?? ''}`}
       >
         <button
           type="button"
@@ -141,7 +142,7 @@ export function TranscriptDrawer(props: TranscriptDrawerProps): JSX.Element {
       data-testid="transcript"
       data-collapsed="false"
       aria-label="Council transcript"
-      className={`@container panel flex h-full min-h-0 w-full max-w-[440px] min-w-0 flex-col overflow-hidden ${props.className ?? ''}`}
+      className={`@container panel flex min-h-0 w-full max-w-[440px] min-w-0 flex-col overflow-hidden ${props.className ?? ''}`}
     >
       <header className="flex items-center gap-2 border-b border-line px-3.5 pt-3 pb-2.5">
         <h2 className="font-display text-sm font-semibold tracking-wide text-ink">

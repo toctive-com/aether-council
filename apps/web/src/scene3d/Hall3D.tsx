@@ -2,7 +2,7 @@ import type { AgentStatus } from '@aether/shared';
 import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Hall2DProps } from '../ui/hall/Hall2D';
 import { describeSeat, idleHallAgent } from '../ui/hall/hall-state';
@@ -45,6 +45,7 @@ export default function Hall3D(props: Hall3DProps) {
   const setActive = useCameraStore((s) => s.setActive);
   const showNames = council.agents.length <= ARC_MAX;
   const labels = useLabelRegistry();
+  const contextLost = useContextLossListener(props.onContextLost);
   const [quality, setQuality] = useState<QualityTier>(() =>
     initialTier(
       {
@@ -147,12 +148,7 @@ export default function Hall3D(props: Hall3DProps) {
         dpr={tier.dpr}
         camera={{ fov: 42, near: 0.1, far: 400, position: [0, 18, 26] }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => {
-          gl.domElement.addEventListener('webglcontextlost', (event) => {
-            event.preventDefault();
-            props.onContextLost();
-          });
-        }}
+        onCreated={({ gl }) => contextLost.watch(gl.domElement)}
         onPointerMissed={() => selectedAgentId && onSelectAgent(null)}
         aria-hidden
       >
@@ -325,4 +321,29 @@ function FrameCounter() {
     if (window.__aether) window.__aether.frames += 1;
   });
   return null;
+}
+
+/**
+ * Reports a lost WebGL context, but only while the hall is mounted. Unmounting the canvas
+ * (e.g. switching to the 2D hall) makes R3F release the context on purpose with
+ * `forceContextLoss()`, which fires the same event; that must not count as a failure.
+ * The listener goes in a layout effect: Hall3D's layout cleanup runs before the Canvas
+ * child's, so it is detached before R3F disposes the renderer.
+ */
+function useContextLossListener(onContextLost: () => void) {
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const latest = useRef(onContextLost);
+  useLayoutEffect(() => {
+    latest.current = onContextLost;
+  });
+  useLayoutEffect(() => {
+    if (!canvas) return;
+    const onLost = (event: Event) => {
+      event.preventDefault();
+      latest.current();
+    };
+    canvas.addEventListener('webglcontextlost', onLost);
+    return () => canvas.removeEventListener('webglcontextlost', onLost);
+  }, [canvas]);
+  return { watch: setCanvas };
 }
