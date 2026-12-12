@@ -1,5 +1,7 @@
 import {
   CouncilConfigSchema,
+  PRESET_COUNCILS,
+  SESSION_MODES,
   findPresetCouncil,
   type CouncilConfig,
   type CouncilEvent,
@@ -170,5 +172,48 @@ describe('parallel drafting', () => {
     } finally {
       process.off('unhandledRejection', unhandled);
     }
+  });
+});
+
+describe('parallel drafting is invisible in the event log', () => {
+  async function eventLog(
+    council: CouncilConfig,
+    mode: (typeof SESSION_MODES)[number],
+    draftConcurrency: number,
+    slipRate?: number,
+  ): Promise<string> {
+    const session = new CouncilSession({
+      council,
+      mode,
+      prompt: 'Ship the platform migration without downtime before the launch date',
+      sessionId: 'equivalence',
+      engine: new MockCouncilEngine(slipRate === undefined ? {} : { slipRate }),
+      seed: 7,
+      clock: createInstantClock(),
+      timing: ZERO,
+      limits: { draftConcurrency },
+    });
+    await session.start();
+    return JSON.stringify(session.events());
+  }
+
+  const cases = [...PRESET_COUNCILS, largeCouncil(64)].flatMap((council) =>
+    SESSION_MODES.map((mode) => [council.id, mode, council] as const),
+  );
+
+  it.each(cases)(
+    '%s / %s: drafting 8 or 64 at once logs exactly what one at a time does',
+    async (_id, mode, council) => {
+      const sequential = await eventLog(council, mode, 1);
+      expect(await eventLog(council, mode, 8)).toBe(sequential);
+      expect(await eventLog(council, mode, 64)).toBe(sequential);
+    },
+  );
+
+  it('holds when drafts need scope repairs', async () => {
+    const council = findPresetCouncil('strategy-council')!;
+    const sequential = await eventLog(council, 'debate', 1, 0.5);
+    expect(sequential).toContain('agent:scope_violation');
+    expect(await eventLog(council, 'debate', 8, 0.5)).toBe(sequential);
   });
 });

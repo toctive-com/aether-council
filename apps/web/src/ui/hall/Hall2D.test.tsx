@@ -232,6 +232,19 @@ describe('Hall2D', () => {
     ).toBeTruthy();
   });
 
+  it('names a seat by its monogram first when captions are hidden (label in name)', () => {
+    renderHall({ council: councilOf(12) });
+    const first = seat('member-0');
+    expect(first.dataset.captioned).toBeUndefined();
+    expect(first.getAttribute('aria-label')).toMatch(/^M0, Member 0 Delegate, Role 0 — /);
+  });
+
+  it('keeps the caption-first name when the caption is shown', () => {
+    renderHall();
+    expect(seat('product').dataset.captioned).toBe('true');
+    expect(seat('product').getAttribute('aria-label')).toMatch(/^Product & Scope, Product Lead/);
+  });
+
   it('selects with Enter and Space and deselects an already selected seat', async () => {
     const user = userEvent.setup();
     const { onSelectAgent, rerender, props } = renderHall();

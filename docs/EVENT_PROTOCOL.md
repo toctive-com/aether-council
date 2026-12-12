@@ -521,7 +521,7 @@ data: {}
 
 ### Backpressure
 
-`SseConnection` (`apps/server/src/modules/sessions/sse.ts`) writes frames through an in-memory queue. When `res.write` returns `false`, it stops writing until `drain`, and queued frames are then written in order. On `close`, the queue is dropped. `end()` flushes whatever is still queued in the final `res.end`. The queue is capped at `DEFAULT_MAX_QUEUED_BYTES` (32 MiB, well above a full replay of a 64-member session). A client that falls further behind has its socket destroyed without an `end` frame, so the browser's `EventSource` reconnects and resumes from `Last-Event-ID`. `backlog` and `backlogBytes` expose the queue for tests.
+`SseConnection` (`apps/server/src/modules/sessions/sse.ts`) writes frames through an in-memory queue. When `res.write` returns `false`, it stops writing until `drain`, and queued frames are then written in order. On `close`, the queue is dropped. `end()` flushes whatever is still queued in the final `res.end`. The queue is capped at `DEFAULT_MAX_QUEUED_BYTES` (32 MiB). One full 64-member round is about 1 MB of frames and each `@all` exchange adds about 0.7 MB, so only a very long session replayed from `seq` 0 could reach it; the web client never does that (it loads a snapshot, then streams with `?after=`). A client that falls further behind has its socket destroyed without an `end` frame, so the browser's `EventSource` reconnects and resumes from `Last-Event-ID`. `backlog` and `backlogBytes` expose the queue for tests.
 
 ### Client
 

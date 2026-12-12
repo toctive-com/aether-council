@@ -147,7 +147,14 @@ export class SessionsService
       onError: (error) =>
         this.logger.error(`Persisting session ${session.id} failed`, error as Error),
     });
-    session.subscribe((event) => persister.enqueue(event));
+    session.subscribe((event) => {
+      persister.enqueue(event);
+      // A fatal error ends the session on its own: release it like a close, once the
+      // orchestrator has finished appending.
+      if (event.type === 'session:error' && !event.payload.recoverable) {
+        void Promise.resolve().then(() => this.close(session.id));
+      }
+    });
     this.live.set(session.id, { session, persister, lastActivity: Date.now() });
 
     void session.start().then(() => persister.flush().catch(() => undefined));
@@ -176,11 +183,13 @@ export class SessionsService
   /** The live session for a command; 409 when the session exists but is no longer live. */
   async command(id: string): Promise<CouncilSession> {
     const entry = this.live.get(id);
-    if (entry) {
+    // A session that has just ended (closed, or failed fatally) may still be in memory until
+    // it is released; it is no more continuable than one already evicted.
+    if (entry && entry.session.status !== 'closed') {
       entry.lastActivity = Date.now();
       return entry.session;
     }
-    await this.requireRecord(id);
+    if (!entry) await this.requireRecord(id);
     throw ApiError.conflict(
       'SESSION_NOT_LIVE',
       'This session has ended; it can be viewed and exported but not continued',
@@ -209,9 +218,16 @@ export class SessionsService
       await this.requireRecord(id);
       return;
     }
-    await entry.session.close();
-    await entry.persister.flush();
-    this.live.delete(id);
+    try {
+      await entry.session.close();
+      await entry.persister.flush();
+    } catch (error) {
+      // The persister has already logged the write failure. Keeping the session in memory
+      // would not repair the stored log, and every later close would fail the same way.
+      this.logger.error(`Session ${id} closed, but its event log is incomplete`, error as Error);
+    } finally {
+      this.live.delete(id);
+    }
   }
 
   async openEventSource(id: string, afterSeq: number): Promise<EventSource> {

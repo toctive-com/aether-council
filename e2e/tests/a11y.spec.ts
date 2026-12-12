@@ -1,16 +1,20 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { uniqueId } from '../support/unique-id.js';
 
 const API = 'http://localhost:8797/api';
 
 /**
- * A 2D hall seat shows a decorative monogram ("PS", aria-hidden) before its caption. axe's
- * label-in-name heuristic still counts the monogram as visible text, but the seat's accessible
- * name begins with exactly the visible caption ("Product & Scope, Product Lead — …"), which is
- * what WCAG 2.5.3 asks for. Only that rule on seats is ignored.
+ * A captioned 2D hall seat shows a decorative monogram ("PS", aria-hidden) before its caption.
+ * axe's label-in-name heuristic still counts the monogram as visible text, but the seat's
+ * accessible name begins with exactly the visible caption ("Product & Scope, Product Lead — …"),
+ * which is what WCAG 2.5.3 asks for. Only that rule, and only on captioned seats, is ignored;
+ * uncaptioned seats (large councils, narrow screens) name their monogram and are checked.
  */
-const isSeatMonogram = (rule: string, html: string) =>
-  rule === 'label-content-name-mismatch' && html.includes('data-hall-seat');
+const isCaptionedSeatMonogram = (rule: string, html: string) =>
+  rule === 'label-content-name-mismatch' &&
+  html.includes('data-hall-seat') &&
+  html.includes('data-captioned');
 
 /** WCAG 2.1 A/AA violations on the page as it stands, reported compactly. */
 async function violations(page: Page) {
@@ -18,7 +22,7 @@ async function violations(page: Page) {
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   return violations
-    .map((v) => ({ ...v, nodes: v.nodes.filter((n) => !isSeatMonogram(v.id, n.html)) }))
+    .map((v) => ({ ...v, nodes: v.nodes.filter((n) => !isCaptionedSeatMonogram(v.id, n.html)) }))
     .filter((v) => v.nodes.length > 0)
     .map((v) => ({
       id: v.id,
@@ -76,5 +80,45 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await expect(page.locator('main').first()).toBeVisible();
       expect(await violations(page), path).toEqual([]);
     }
+  });
+
+  test('a 12-member council, where seats show only monograms, at desktop and phone widths', async ({
+    page,
+    request,
+  }) => {
+    const councilId = uniqueId('a11y-twelve');
+    const agents = Array.from({ length: 12 }, (_, i) => ({
+      id: `member-${i}`,
+      name: `Member ${i}`,
+      roleTitle: 'Specialist',
+      color: '#5b9dff',
+      avatar: { shape: 'orb' },
+      scope: {
+        summary: `Lane ${i}`,
+        in: [{ tag: `m${i}.main`, label: `Lane ${i}`, signals: [`lane${i}`] }],
+        out: [],
+      },
+      watches: [],
+      subAgents: [0, 1].map((k) => ({
+        id: `m${i}-s${k}`,
+        name: `Check ${k}`,
+        task: 'Check it.',
+        kind: 'check',
+        scopeTags: [`m${i}.main`],
+      })),
+    }));
+    const created = await request.post(`${API}/councils`, {
+      data: { schemaVersion: 1, id: councilId, name: 'Twelve Council', description: 'x', agents },
+    });
+    expect(created.status()).toBe(201);
+
+    await page.goto(`/?council=${councilId}&view=2d`);
+    await expect(page.locator('[data-hall-seat]')).toHaveCount(12);
+    await expect(page.locator('[data-hall-seat][data-captioned]')).toHaveCount(0);
+    expect(await violations(page)).toEqual([]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('[data-hall-seat]')).toHaveCount(12);
+    expect(await violations(page)).toEqual([]);
   });
 });

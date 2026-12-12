@@ -776,10 +776,17 @@ function SeatView({
       transform={`translate(${fmt(x)} ${fmt(y)})`}
       role="button"
       tabIndex={0}
-      aria-label={describeSeat(agent, state)}
+      // Without a caption the monogram is the only visible label, so the name must contain
+      // it for speech-input users ("click PS"); WCAG 2.5.3 label in name.
+      aria-label={
+        showCaption
+          ? describeSeat(agent, state)
+          : `${agentInitials(agent.name)}, ${describeSeat(agent, state)}`
+      }
       aria-pressed={selected}
       aria-describedby={describedBy}
       data-hall-seat=""
+      data-captioned={showCaption || undefined}
       data-agent-id={agent.id}
       data-status={status}
       data-selected={selected || undefined}

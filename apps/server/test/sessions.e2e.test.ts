@@ -2,6 +2,7 @@ import type { SessionView } from '@aether/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { systemClock, type Clock } from '../src/orchestrator/clock.js';
 import { TEST_DATABASE_URL, resetDatabase, startApp, waitFor } from './harness.js';
 
 let app: NestFastifyApplication;
@@ -211,6 +212,67 @@ describe('restart', () => {
       expect(cmd.json()).toMatchObject({ error: 'SESSION_NOT_LIVE' });
     } finally {
       await second.close();
+    }
+  });
+});
+
+describe('ending badly', () => {
+  it('still releases a session whose event log can no longer be written', async () => {
+    const id = await createSession();
+    await awaitingUser(id);
+    await waitFor(async () =>
+      (await storedEvents(id)).length === (await detail(id)).view!.lastSeq ? true : undefined,
+    );
+    // Break the stored log's continuity, as a lost write would: the next batch is refused.
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query('update sessions set last_seq = 0 where id = $1', [id]);
+    } finally {
+      await client.end();
+    }
+
+    const close = await post(`/api/sessions/${id}/close`);
+    expect(close.statusCode).toBe(204);
+    expect((await detail(id)).live).toBe(false);
+    const cmd = await post(`/api/sessions/${id}/spotlight`, { agentId: 'security' });
+    expect(cmd.json()).toMatchObject({ error: 'SESSION_NOT_LIVE' });
+    // Closing again is a no-op, not a repeat of the failure.
+    expect((await post(`/api/sessions/${id}/close`)).statusCode).toBe(204);
+  });
+
+  it('answers SESSION_NOT_LIVE once a session has failed fatally, and releases it', async () => {
+    // Every pacing wait fails: the round dies with an unexpected (fatal) orchestrator error.
+    const failingClock: Clock = {
+      now: () => systemClock.now(),
+      sleep: () => Promise.reject(new Error('clock broke')),
+    };
+    const broken = await startApp({ clock: failingClock });
+    try {
+      const res = await broken.inject({
+        method: 'POST',
+        url: '/api/sessions',
+        payload: { councilId: 'strategy-council', mode: 'problem', prompt: 'Will it hold?' },
+      });
+      expect(res.statusCode).toBe(201);
+      const id = res.json<Detail>().session.id;
+      const ended = await waitFor(async () => {
+        const d = (
+          await broken.inject({ method: 'GET', url: `/api/sessions/${id}` })
+        ).json<Detail>();
+        return d.live ? undefined : d;
+      });
+      expect(ended.view?.closed).toBe('error');
+      expect(ended.view?.lastError?.code).toBe('ORCHESTRATOR_ERROR');
+      const cmd = await broken.inject({
+        method: 'POST',
+        url: `/api/sessions/${id}/messages`,
+        payload: { text: 'Hello?' },
+      });
+      expect(cmd.statusCode).toBe(409);
+      expect(cmd.json()).toMatchObject({ error: 'SESSION_NOT_LIVE' });
+    } finally {
+      await broken.close();
     }
   });
 });

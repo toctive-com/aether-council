@@ -10,7 +10,8 @@ export const REPLAY_SPEEDS = [0.5, 1, 2, 4, 8, 16] as const;
  */
 export function useReplay(events: readonly CouncilEvent[], initialSpeed = 1) {
   const timeline = useMemo(() => buildTimeline(events), [events]);
-  const [cursor] = useState(() => new ReplayCursor(events));
+  // Follows the log: a revalidated loader can hand over a longer log for the same session.
+  const cursor = useMemo(() => new ReplayCursor(events), [events]);
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(initialSpeed);

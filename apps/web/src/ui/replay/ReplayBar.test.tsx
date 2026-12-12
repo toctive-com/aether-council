@@ -77,6 +77,21 @@ describe('ReplayBar with useReplay', () => {
     expect(count()).toBe(events.length);
   });
 
+  it('follows a longer log handed over for the same replay', () => {
+    const short = events.slice(0, 3);
+    function Probe({ log }: { log: typeof events }) {
+      const replay = useReplay(log);
+      return <ReplayBar replay={replay} marks={[]} />;
+    }
+    const { rerender } = render(<Probe log={short} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to the end' }));
+    expect(count()).toBe(3);
+    rerender(<Probe log={events} />);
+    expect(bar().dataset.total).toBe(String(events.length));
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to the end' }));
+    expect(count()).toBe(events.length);
+  });
+
   describe('playback', () => {
     let now = 0;
     let frames: FrameRequestCallback[] = [];
