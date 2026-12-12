@@ -19,3 +19,10 @@ export * from './governance/signals.js';
 export * from './governance/mentions.js';
 export * from './governance/intersections.js';
 export * from './governance/deferral.js';
+
+export * from './assistant/resolve.js';
+export * from './assistant/inputs.js';
+export * from './assistant/defaults.js';
+export * from './assistant/edits.js';
+export * from './assistant/diff.js';
+export * from './assistant/protocol.js';

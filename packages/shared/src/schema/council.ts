@@ -34,7 +34,8 @@ export type AvatarShape = (typeof AVATAR_SHAPES)[number];
 export const SUB_AGENT_KINDS = ['check', 'simulation', 'draft', 'estimate'] as const;
 export type SubAgentKind = (typeof SUB_AGENT_KINDS)[number];
 
-const text = (what: string, max: number) =>
+/** Required, trimmed text with a human-readable length message (shared by every text field). */
+export const requiredText = (what: string, max: number) =>
   z
     .string()
     .trim()
@@ -57,7 +58,7 @@ export const VoiceProfileSchema = z.strictObject({
 /** One thing an agent is allowed to reason about. `signals` drive ping detection and the mock engine. */
 export const ScopeItemSchema = z.strictObject({
   tag: ScopeTagSchema,
-  label: text('Scope label', 80),
+  label: requiredText('Scope label', 80),
   signals: z
     .array(z.string().trim().toLowerCase().min(2).max(40))
     .min(1, 'Each scope item needs at least one signal keyword')
@@ -66,14 +67,14 @@ export const ScopeItemSchema = z.strictObject({
 
 /** A topic an agent must not analyse, and who it defers to instead. */
 export const OutOfScopeRuleSchema = z.strictObject({
-  topic: text('Out-of-scope topic', 120),
+  topic: requiredText('Out-of-scope topic', 120),
   deferTo: AgentIdSchema,
 });
 
 export const SubAgentSchema = z.strictObject({
   id: SubAgentIdSchema,
-  name: text('Sub-agent name', 60),
-  task: text('Sub-agent task', 240),
+  name: requiredText('Sub-agent name', 60),
+  task: requiredText('Sub-agent task', 240),
   kind: z.enum(SUB_AGENT_KINDS),
   /** Must be a subset of the parent agent's in-scope tags. */
   scopeTags: z.array(ScopeTagSchema).min(1, 'A sub-agent needs at least one scope tag'),
@@ -81,13 +82,13 @@ export const SubAgentSchema = z.strictObject({
 
 export const CouncilAgentSchema = z.strictObject({
   id: AgentIdSchema,
-  name: text('Agent name', 60),
-  roleTitle: text('Role title', 80),
+  name: requiredText('Agent name', 60),
+  roleTitle: requiredText('Role title', 80),
   color: HexColorSchema,
   avatar: z.strictObject({ shape: z.enum(AVATAR_SHAPES) }),
   voice: VoiceProfileSchema.optional(),
   scope: z.strictObject({
-    summary: text('Scope summary', 280),
+    summary: requiredText('Scope summary', 280),
     in: z.array(ScopeItemSchema).min(1, 'An agent needs at least one in-scope item'),
     out: z.array(OutOfScopeRuleSchema),
   }),
@@ -102,8 +103,8 @@ export const CouncilAgentSchema = z.strictObject({
 const CouncilConfigObjectSchema = z.strictObject({
   schemaVersion: z.literal(COUNCIL_SCHEMA_VERSION),
   id: CouncilIdSchema,
-  name: text('Council name', 80),
-  description: text('Council description', 400),
+  name: requiredText('Council name', 80),
+  description: requiredText('Council description', 400),
   agents: z
     .array(CouncilAgentSchema)
     .min(MIN_AGENTS, `A council needs at least ${MIN_AGENTS} agents`)
