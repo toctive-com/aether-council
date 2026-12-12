@@ -234,17 +234,20 @@ Commands in the wrong status throw `SessionCommandError` (`INVALID_STATE`, `UNKN
 
 ## 5. 3D hall: implementation notes
 
-- **Layout (`layout.ts`):** a pure function `(agentCount) → seats` shared by the 2D and 3D halls. Up to 8 agents sit on one arc; larger councils (up to 64) form a tiered amphitheater of concentric 200° rows across the dais from the user, with agents spread across rows in proportion to row capacity. Consumers scale by `layoutExtent`. It is unit-tested for every size from 2 to 64.
-- **Environment:** a tiered stepped floor built with `LatheGeometry`, radial floor inlay through a custom shader or decal, instanced columns and ribs, and a dais with a holo-table.
-- **Topic core:** geometry and color morph by mode (debate is a contested twin-lobe shape, problem a faceted icosahedron, goal a lattice). It pulses on each beat, and beam links connect the core to the active agent.
-- **Agents:** a totem on each podium; status ring colors for each of the 5 states; troika `Text` nameplates. While listening, each totem slerps its rotation toward the speaker.
-- **Sub-agents:** instanced orbs orbiting each podium. Packets travel along pooled `QuadraticBezierCurve3` arcs from parent to child and back, and drei `Html` tooltips appear on hover or while working.
-- **Speaker:** drei volumetric `SpotLight` cone plus a pulse ring.
-- **Quality tiers:** drei `PerformanceMonitor` toggles bloom (`@react-three/postprocessing`), shadows and DPR.
-- **Fallbacks:** if WebGL is missing, `Hall2D` (an SVG ring) renders with the same click and hover behavior and the same HUD. `SceneErrorBoundary` falls back to `Hall2D` when a context is lost.
-- **Testability:** in test builds, `window.__aether` exposes scene state (agent statuses, camera target, active spotlight), so E2E tests assert behavior instead of pixel diffs.
+**Built in Phase 8:**
 
----
+- **Stage.** `HallStage` (`scene3d/HallStage.tsx`) takes the same props as `Hall2D`.
+  - Server rendering and the first paint show the 2D hall. `useWebGLSupport` resolves on the client, then `Hall3D` loads lazily; three.js lives only in that chunk.
+  - `SceneErrorBoundary` and `webglcontextlost` both fall back to 2D for the rest of the page's life.
+  - A 3D / 2D toggle is stored in `localStorage`, and `?view=2d` forces the fallback.
+- **World.** `world.ts` scales the shared `seatLayout` (inner radius 7 m) and raises each amphitheater row by 0.55 m. `cameraPose()` sizes the overview to the hall (horizontal fit at fov 42° and 16:10) and computes the Focus and Table poses.
+- **Chamber.** `Amphitheater.tsx` draws the floor with concentric and radial inlay, extruded 224° row sectors, a colonnade and a curved back wall. `Dais.tsx` draws the platform and holo-table, and the topic core takes its form from the mode (facets / duel / lattice) and its colour from the phase.
+- **Stations.** `Podium.tsx` and `AgentTotem.tsx` give each member a podium with an agent-colour trim and one of 8 sculpted silhouettes (`avatar.shape`). A floor status ring is idle / consulting (a rotating 270° arc) / speaking (pulse plus a warm point light) / listening / flagged, and the selected member gets an accent ring.
+- **Labels.** Nameplates and the hover/focus tooltip are one DOM overlay. `LabelProjector` projects anchors each frame and writes transforms directly, with no React re-render. drei `Html` per seat was heavier, and in this build it dropped the first label.
+- **Camera.** `CameraRig.tsx` uses drei `CameraControls` (orbit, pan, zoom, clamped polar angle). Presets come from `camera-store.ts`, and user drags win until the next request. `CameraPresets` appears in the command bar only while 3D is active.
+- **Access and tests.** A visually hidden button per seat mirrors the 2D hall's `data-agent-id` / `data-status`. Builds with `VITE_E2E=1` expose `window.__aether` (seats, statuses, selection, camera pose, frame count). Playwright runs Chromium with SwiftShader.
+
+**Phase 9 adds:** sub-agent orbs and packet arcs (instanced), the speaker spotlight cone, listeners turning toward the speaker, hand-raise badges in 3D, quality tiers and bloom.
 
 ## 6. Phased delivery
 

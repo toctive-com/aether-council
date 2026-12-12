@@ -9,9 +9,10 @@ import { AgentRoster } from '../ui/council/AgentRoster';
 import { ROSTER_THRESHOLD } from '../ui/council/roster';
 import { CouncilPicker } from '../ui/council/CouncilPicker';
 import { AppHeader } from '../ui/header/AppHeader';
+import { CameraPresets } from '../ui/header/CameraPresets';
 import { ModeSwitcher } from '../ui/header/ModeSwitcher';
 import { ServerStatus } from '../ui/header/ServerStatus';
-import { Hall2D } from '../ui/hall/Hall2D';
+import { HallStage } from '../scene3d/HallStage';
 import { MODE_HINT } from '../ui/labels';
 
 const SearchSchema = z.object({
@@ -52,7 +53,12 @@ function HallPage() {
     <>
       <AppHeader
         center={<ModeSwitcher value={mode} onChange={(m) => setSearch({ mode: m })} />}
-        right={<ServerStatus />}
+        right={
+          <>
+            <CameraPresets canFocus={selectedAgent !== null} />
+            <ServerStatus />
+          </>
+        }
       />
       <main className="mx-auto grid w-full max-w-7xl flex-1 gap-4 p-3 sm:p-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <aside className="panel h-fit p-4">
@@ -69,7 +75,7 @@ function HallPage() {
             </h1>
             <p className="max-w-prose text-sm text-muted">{MODE_HINT[mode]}</p>
           </div>
-          <Hall2D
+          <HallStage
             council={council.config}
             agents={{}}
             mode={mode}

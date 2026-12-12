@@ -1,0 +1,272 @@
+import type { AgentStatus } from '@aether/shared';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import * as THREE from 'three';
+import type { Hall2DProps } from '../ui/hall/Hall2D';
+import { describeSeat, idleHallAgent } from '../ui/hall/hall-state';
+import { Amphitheater } from './Amphitheater';
+import { CameraRig } from './CameraRig';
+import { useCameraStore } from './camera-store';
+import { Dais } from './Dais';
+import { labelRef, useLabelRegistry } from './label-registry';
+import { LabelProjector } from './LabelProjector';
+import { ARC_MAX } from './layout';
+import { SCENE } from './palette';
+import { Podium } from './Podium';
+import { publishTestState, testHookEnabled } from './test-hook';
+import { worldExtent, worldSeats, type CameraPose } from './world';
+
+export interface Hall3DProps extends Hall2DProps {
+  /** Called when the WebGL context is lost, so the stage can fall back to the 2D hall. */
+  onContextLost: () => void;
+}
+
+/** The 3D council chamber. Loaded lazily, client-only; the 2D hall covers SSR and fallbacks. */
+export default function Hall3D(props: Hall3DProps) {
+  const {
+    council,
+    agents,
+    mode,
+    phase,
+    activeSpeakerId,
+    spotlightAgentId,
+    selectedAgentId,
+    onSelectAgent,
+    className = '',
+  } = props;
+  const seats = useMemo(() => worldSeats(council.agents.length), [council.agents.length]);
+  const extent = worldExtent(seats);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const setActive = useCameraStore((s) => s.setActive);
+  const showNames = council.agents.length <= ARC_MAX;
+  const labels = useLabelRegistry();
+
+  // Label anchors: above each figure (nameplate) and higher still (tooltip).
+  useEffect(() => {
+    const { anchors } = labels.current;
+    anchors.clear();
+    seats.forEach((seat, i) => {
+      const id = council.agents[i]?.id;
+      if (!id) return;
+      anchors.set(
+        id,
+        new THREE.Vector3(seat.position[0], seat.position[1] + 2.45, seat.position[2]),
+      );
+      anchors.set(
+        `tip:${id}`,
+        new THREE.Vector3(seat.position[0], seat.position[1] + 3.1, seat.position[2]),
+      );
+    });
+  }, [labels, seats, council.agents]);
+
+  useEffect(() => {
+    setActive(true);
+    return () => setActive(false);
+  }, [setActive]);
+
+  const stateOf = useCallback(
+    (index: number) => {
+      const agent = council.agents[index]!;
+      return agents[agent.id] ?? idleHallAgent(agent);
+    },
+    [agents, council.agents],
+  );
+
+  const focusIndex = council.agents.findIndex(
+    (a) => a.id === (selectedAgentId ?? activeSpeakerId ?? spotlightAgentId),
+  );
+  const focus = focusIndex >= 0 ? seats[focusIndex]! : null;
+
+  useEffect(() => {
+    if (!testHookEnabled) return;
+    publishTestState({
+      hall: '3d',
+      agents: council.agents.map((a, i) => ({
+        id: a.id,
+        status: stateOf(i).status,
+        selected: a.id === selectedAgentId,
+      })),
+    });
+  }, [council.agents, stateOf, selectedAgentId]);
+
+  const onPose = useCallback((pose: CameraPose & { preset: string }) => {
+    publishTestState({
+      camera: { preset: pose.preset, position: pose.position, target: pose.target },
+    });
+  }, []);
+
+  return (
+    <div
+      data-testid="hall-3d"
+      data-mode={mode}
+      data-phase={phase ?? 'preview'}
+      className={`relative aspect-[4/3] max-h-[78dvh] w-full overflow-hidden sm:aspect-[16/10] ${className}`}
+    >
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ fov: 42, near: 0.1, far: 400, position: [0, 18, 26] }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        onCreated={({ gl }) => {
+          gl.domElement.addEventListener('webglcontextlost', (event) => {
+            event.preventDefault();
+            props.onContextLost();
+          });
+        }}
+        onPointerMissed={() => selectedAgentId && onSelectAgent(null)}
+        aria-hidden
+      >
+        <color attach="background" args={[SCENE.background]} />
+        <fog attach="fog" args={[SCENE.background, extent * 1.4 + 10, extent * 4 + 30]} />
+        <hemisphereLight args={['#9aa3ff', '#0a0d16', 0.9]} />
+        <ambientLight intensity={0.25} />
+        <directionalLight
+          position={[extent * 0.4, 18 + extent * 0.4, 14 + extent * 0.6]}
+          intensity={2.2}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-extent - 6}
+          shadow-camera-right={extent + 6}
+          shadow-camera-top={extent + 6}
+          shadow-camera-bottom={-extent - 6}
+          shadow-camera-far={120}
+          shadow-bias={-0.0004}
+        />
+        <pointLight
+          position={[0, 9, -extent - 3]}
+          color="#7c86ff"
+          intensity={60}
+          distance={extent * 3}
+          decay={2}
+        />
+        <pointLight
+          position={[-extent, 6, 4]}
+          color="#56c2f0"
+          intensity={18}
+          distance={extent * 2.5}
+          decay={2}
+        />
+
+        <Amphitheater seats={seats} />
+        <Dais mode={mode} phase={phase} />
+        {council.agents.map((agent, i) => {
+          const state = stateOf(i);
+          return (
+            <Podium
+              key={agent.id}
+              agent={agent}
+              seat={seats[i]!}
+              status={state.status}
+              selected={agent.id === selectedAgentId}
+              hovered={agent.id === hovered}
+              onSelect={(id) => onSelectAgent(id === selectedAgentId ? null : id)}
+              onHover={setHovered}
+            />
+          );
+        })}
+        <CameraRig seats={seats} focus={focus} onPose={onPose} />
+        <LabelProjector registry={labels} />
+        {testHookEnabled && <FrameCounter />}
+      </Canvas>
+
+      {/* Nameplates and the hover/focus tooltip, positioned each frame by LabelProjector. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        {council.agents.map((agent, i) => {
+          const state = stateOf(i);
+          const visible =
+            showNames ||
+            agent.id === selectedAgentId ||
+            agent.id === hovered ||
+            state.status === 'speaking';
+          if (!visible) return null;
+          return (
+            <div
+              key={agent.id}
+              ref={labelRef(labels, agent.id)}
+              data-testid="nameplate"
+              className={`absolute top-0 left-0 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-ink shadow-lg backdrop-blur ${
+                agent.id === selectedAgentId
+                  ? 'border-accent-strong bg-panel-solid/90'
+                  : 'border-line bg-panel-solid/75'
+              }`}
+              style={{ visibility: 'hidden' }}
+            >
+              <span
+                className="mr-1.5 inline-block size-2 rounded-full align-middle"
+                style={{ background: agent.color }}
+              />
+              {agent.name}
+              {state.status === 'flagged' && <span className="ml-1.5 text-status-flagged">✋</span>}
+            </div>
+          );
+        })}
+        {hovered &&
+          (() => {
+            const index = council.agents.findIndex((a) => a.id === hovered);
+            const agent = council.agents[index];
+            if (!agent) return null;
+            const state = stateOf(index);
+            return (
+              <div
+                key={`tip:${agent.id}`}
+                ref={labelRef(labels, `tip:${agent.id}`)}
+                className="panel absolute top-0 left-0 w-64 p-3 text-xs"
+                style={{ visibility: 'hidden' }}
+              >
+                <p className="font-display text-sm font-semibold text-ink">{agent.name}</p>
+                <p className="text-muted">
+                  {agent.roleTitle} · {STATUS_TEXT[state.status]}
+                </p>
+                <p className="mt-1.5 text-ink">{agent.scope.summary}</p>
+                <p className="mt-1.5 text-faint">
+                  {state.subAgents.length} private sub-agents
+                  {state.subAgents.some((s) => s.status === 'working') ? ' · consulting now' : ''}
+                </p>
+                {state.pendingPing && (
+                  <p className="mt-1.5 text-status-flagged">✋ {state.pendingPing.reasonInScope}</p>
+                )}
+              </div>
+            );
+          })()}
+      </div>
+
+      {/* Accessible mirror of the seats: keyboard and screen-reader access to every member. */}
+      <ul aria-label="Council members" className="sr-only">
+        {council.agents.map((agent, i) => {
+          const state = stateOf(i);
+          return (
+            <li key={agent.id}>
+              <button
+                type="button"
+                data-agent-id={agent.id}
+                data-status={state.status}
+                aria-pressed={agent.id === selectedAgentId}
+                onClick={() => onSelectAgent(agent.id === selectedAgentId ? null : agent.id)}
+                onFocus={() => setHovered(agent.id)}
+                onBlur={() => setHovered(null)}
+              >
+                {describeSeat(agent, state)}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+const STATUS_TEXT: Record<AgentStatus, string> = {
+  idle: 'Idle',
+  consulting: 'Consulting sub-agents',
+  speaking: 'Speaking',
+  listening: 'Listening',
+  flagged: 'Hand raised',
+};
+
+/** Counts rendered frames for E2E ("the scene is actually drawing"). */
+function FrameCounter() {
+  useFrame(() => {
+    if (window.__aether) window.__aether.frames += 1;
+  });
+  return null;
+}

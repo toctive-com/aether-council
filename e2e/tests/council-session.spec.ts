@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const seats = (page: Page) => page.getByTestId('hall-2d').locator('[data-agent-id]');
+/** Seats in whichever hall is showing (3D renders an accessible button per seat). */
+const hall = (page: Page) =>
+  page.locator('[data-testid="hall-2d"], [data-testid="hall-3d"]').first();
+const seats = (page: Page) => hall(page).locator('[data-agent-id]');
+/** Selects by keyboard: the 3D hall's seat buttons are visually hidden behind the canvas. */
+const selectSeat = (page: Page, agentId: string) =>
+  hall(page).locator(`[data-agent-id="${agentId}"]`).press('Enter');
 const entries = (page: Page) => page.getByTestId('transcript').getByTestId('transcript-entry');
 
 async function convene(page: Page, sample: string, options: { paused?: boolean } = {}) {
@@ -8,7 +14,7 @@ async function convene(page: Page, sample: string, options: { paused?: boolean }
   await page.getByRole('button', { name: sample }).click();
   if (options.paused) await page.getByRole('checkbox', { name: 'Start paused' }).check();
   await page.getByRole('button', { name: /^Convene/ }).click();
-  await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 15_000 });
 }
 
 test.describe('start page', () => {
@@ -24,7 +30,7 @@ test.describe('start page', () => {
     await expect(page).toHaveURL(/mode=debate/);
     await expect(page.getByRole('button', { name: 'Convene · Open Debate' })).toBeVisible();
 
-    await seats(page).first().click();
+    await seats(page).first().press('Enter');
     await expect(page.getByTestId('agent-card')).toContainText('UX Research');
   });
 });
@@ -77,7 +83,7 @@ test.describe('council session', () => {
       timeout: 30_000,
     });
 
-    await page.getByTestId('hall-2d').locator('[data-agent-id="security"]').click();
+    await selectSeat(page, 'security');
     await expect(page.getByTestId('agent-card')).toContainText('Security & Risk');
     await expect(page.getByRole('tab', { selected: true })).toContainText('Security & Risk');
     await expect(entries(page).and(page.locator('[data-kind="finding"]'))).toHaveCount(3);
@@ -96,7 +102,8 @@ test.describe('council session', () => {
 test.describe('councils', () => {
   test('lists councils and shows each member’s lane', async ({ page }) => {
     await page.goto('/councils');
-    await expect(page.getByTestId('council-item')).toHaveCount(3);
+    // Other tests may add councils in parallel; the three built-in ones are always there.
+    await expect(page.getByTestId('council-item').filter({ hasText: 'Built in' })).toHaveCount(3);
     await page
       .getByTestId('council-item')
       .filter({ hasText: 'Programming Council' })
@@ -149,7 +156,7 @@ test.describe('large councils', () => {
 
     await page.goto('/?council=twelve');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Twelve Council');
-    await expect(page.getByTestId('hall-2d').locator('[data-agent-id]')).toHaveCount(12);
+    await expect(seats(page)).toHaveCount(12);
 
     const roster = page.getByTestId('agent-roster');
     await expect(roster.getByRole('button')).toHaveCount(12);

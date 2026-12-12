@@ -11,6 +11,8 @@ export default defineConfig({
   testDir: './tests',
   globalSetup: './global-setup.ts',
   fullyParallel: true,
+  // Software WebGL is CPU-bound; more workers than this starve each other.
+  workers: 3,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   reporter: isCI ? 'github' : 'list',
@@ -18,7 +20,22 @@ export default defineConfig({
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // Software WebGL (SwiftShader) so the 3D hall renders in headless CI.
+        launchOptions: {
+          args: [
+            '--use-angle=swiftshader',
+            '--enable-unsafe-swiftshader',
+            '--ignore-gpu-blocklist',
+          ],
+        },
+      },
+    },
+  ],
   webServer: [
     {
       name: 'server',
@@ -41,7 +58,8 @@ export default defineConfig({
       name: 'web',
       command: `pnpm --filter @aether/web build && pnpm --filter @aether/web exec vite preview --port ${WEB_PORT} --strictPort`,
       url: `http://localhost:${WEB_PORT}`,
-      env: { VITE_API_URL: `http://localhost:${API_PORT}` },
+      // VITE_E2E exposes window.__aether (scene state) for the 3D assertions.
+      env: { VITE_API_URL: `http://localhost:${API_PORT}`, VITE_E2E: '1' },
       reuseExistingServer: false,
       cwd: '..',
       timeout: 120_000,

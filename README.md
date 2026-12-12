@@ -50,7 +50,9 @@ Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_T
 4. **Follow the transcript.** **All council** shows everyone. Select a member in the hall (click, or Tab and arrow keys) to switch to **Agent + sub-agents**: its messages, its squad's findings, deferrals to and from it, and messages addressed to it. In goal mode, **Goal plan** shows each member's lane of the plan. Every message shows its scope tags and the sub-agents it cites.
 5. **Councils page.** Lists every council with its members' lanes, out-of-scope rules and who may cross-examine whom.
 
-Reloading a session page restores it from the server and resumes the live stream where it left off. On a browser without WebGL, the hall is the 2D view (`?view=2d` forces it).
+6. **3D hall and camera.** Where WebGL works, the hall is a 3D chamber. Orbit with drag, pan with right-drag or two fingers, and zoom with the wheel or a pinch. **Overview**, **Focus** (the selected member, else the speaker), **Table** and **Reset view** animate the camera; your own moves are never overridden in between. The **3D / 2D** switch in the hall's corner is remembered per browser.
+
+Reloading a session page restores it from the server and resumes the live stream where it left off. Without WebGL, or if the 3D scene fails, the hall falls back to the 2D view automatically (`?view=2d` forces it). Keyboard and screen-reader users get every seat as a button in both views.
 
 ## LLM providers
 

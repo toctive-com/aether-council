@@ -19,9 +19,10 @@ import { AgentCard } from '../ui/council/AgentCard';
 import { AgentRoster } from '../ui/council/AgentRoster';
 import { ROSTER_THRESHOLD } from '../ui/council/roster';
 import { AppHeader } from '../ui/header/AppHeader';
+import { CameraPresets } from '../ui/header/CameraPresets';
 import { ConnectionBadge, ProviderBadge } from '../ui/header/Badges';
 import { PacingControls } from '../ui/header/PacingControls';
-import { Hall2D } from '../ui/hall/Hall2D';
+import { HallStage } from '../scene3d/HallStage';
 import { hallAgentsFromView } from '../ui/hall/hall-state';
 import { MODE_LABEL, PHASE_LABEL } from '../ui/labels';
 import { TranscriptDrawer } from '../ui/transcript/TranscriptDrawer';
@@ -122,6 +123,11 @@ function SessionWorkspace({
         }
         right={
           <>
+            <CameraPresets
+              canFocus={
+                selected !== null || view.activeSpeaker !== null || view.spotlightAgentId !== null
+              }
+            />
             <PacingControls
               speed={view.pacing.speed}
               paused={view.pacing.paused}
@@ -149,7 +155,7 @@ function SessionWorkspace({
       </div>
       <main className="flex min-h-0 flex-1 flex-col gap-3 p-2 sm:p-3 lg:flex-row">
         <section aria-label="Council hall" className="flex min-w-0 flex-1 flex-col gap-3">
-          <Hall2D
+          <HallStage
             council={view.council}
             agents={agents}
             mode={view.mode}

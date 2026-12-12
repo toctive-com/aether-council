@@ -12,10 +12,13 @@
   },
   "dependencies": {
     "@aether/shared": "workspace:*",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-start": "^1.170.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "three": "~0.187.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -26,6 +29,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "~0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.2.0",
     "tailwindcss": "^4.3.5",

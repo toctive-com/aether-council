@@ -50,7 +50,7 @@ export interface Hall2DProps {
   activeSpeakerId: AgentId | null;
   spotlightAgentId: AgentId | null;
   selectedAgentId: AgentId | null;
-  onSelectAgent(agentId: AgentId | null): void;
+  onSelectAgent: (agentId: AgentId | null) => void;
   className?: string;
 }
 
