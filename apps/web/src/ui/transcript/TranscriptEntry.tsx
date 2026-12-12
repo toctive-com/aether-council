@@ -103,6 +103,8 @@ function EntryShell({
       data-testid="transcript-entry"
       data-kind={entry.kind}
       data-message-id={messageId}
+      data-agent-id={entry.kind === 'agent' ? entry.agentId : undefined}
+      data-turn={entry.kind === 'agent' ? entry.turnKind : undefined}
       data-highlighted={highlighted || undefined}
       aria-busy={busy}
       className={`min-w-0 break-words transition-shadow duration-300 ${className} ${

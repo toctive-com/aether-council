@@ -112,6 +112,7 @@ function sampleEvents(): CouncilEvent[] {
       targetAgentId: 'security',
       mentions: [],
     }),
+    f.emit('session:exchange', { state: 'started' }),
     f.emit('plan:synthesized', { plan }),
     f.emit('summary:synthesized', {
       summary: { sections: [], chair: [{ text: 'Rate-limit signup.', messageIds: ['m1'] }] },
@@ -145,6 +146,7 @@ describe('council event protocol', () => {
         'crossexam:challenge',
         'spotlight:changed',
         'user:message',
+        'session:exchange',
         'plan:synthesized',
         'summary:synthesized',
         'session:completed',

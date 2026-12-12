@@ -165,6 +165,7 @@ Envelope: `{ seq, sessionId, ts, type, payload }`. `seq` starts at 1, is monoton
 | `crossexam:challenge`                     | challengerId, targetAgentId, targetMessageId, intersectingTag                                                                                                                                          |
 | `spotlight:changed`                       | councilAgentId (null clears the spotlight)                                                                                                                                                             |
 | `user:message`                            | messageId, text, targetAgentId (nullable), mentions[] (agent ids or `all`)                                                                                                                             |
+| `session:exchange`                        | state `started` \| `settled`: brackets the council's answer to a user message or invitation; `settled` hands the floor back                                                                            |
 | `plan:synthesized`                        | plan { goal, lanes by owner, order, criticalPath, issues }                                                                                                                                             |
 | `summary:synthesized`                     | summary { per-agent sections, chair points }; every point cites message ids                                                                                                                            |
 | `session:completed` / `session:error`     | — / code, message, recoverable                                                                                                                                                                         |
@@ -248,12 +249,23 @@ Commands in the wrong status throw `SessionCommandError` (`INVALID_STATE`, `UNKN
 - **Access and tests.** A visually hidden button per seat mirrors the 2D hall's `data-agent-id` / `data-status`. Builds with `VITE_E2E=1` expose `window.__aether` (seats, statuses, selection, camera pose, frame count). Playwright runs Chromium with SwiftShader.
 
 **Phase 9 (done)** builds on this:
+
 - **Sub-agents.** `SubAgentSwarm.tsx` draws every orb and packet with two instanced meshes (one draw call each, even at 64 members × 4 sub-agents). Orbs circle each member at head height: dim when idle, consulting colour with a pulse while working, the member's colour tinted by severity when done. Packets fly out along arcs while a sub-agent works and return once when it finishes.
 - **Floor.** `SpeakerSpotlight.tsx` puts a volumetric cone and a dashed beam from the topic core on whoever holds the floor: the speaker, otherwise the member in the spotlight discussion (warm while speaking, cool while waiting).
 - **Listeners and hands.** Listening members turn toward the speaker (`yawToward` / `approachAngle` in `motion.ts`). A raised hand shows as an amber badge above the figure and a ✋ on the nameplate.
 - **Labels.** `declutterLabels` (`label-layout.ts`) lifts nameplates that would overlap; nearer labels keep their place.
 - **Quality.** Tiers are high (DPR up to 2, shadows, bloom), medium (DPR up to 1.5, shadows) and low (DPR 1, no shadows or bloom). Mobile or fewer than 4 cores starts at medium. drei `PerformanceMonitor` moves between tiers, and `?quality=high|medium|low` pins one.
 - **Tests.** `__aether` also reports `floor`, `quality` and `orbs`.
+
+**Phase 10 (done): the user's floor.**
+
+- **Floor state.** The server brackets every answer to a message or invitation with `session:exchange` (`started` / `settled`). The reducer keeps `view.responding`, and `selectFloorOpen` (round over, not responding, nobody speaking, session open) mirrors the server's `awaiting_user` command status, so the UI never offers a command the server would refuse.
+- **Floor panel** (`ui/floor/`). Shown once the opening round ends. It holds:
+  - a spotlight picker (also **Discuss 1-on-1** on a member's card), and **End 1-on-1**;
+  - the raised-hands queue, oldest first, with **Invite** (needs the open floor) and **Dismiss** (also allowed while the council answers);
+  - the composer: Enter sends, Shift+Enter adds a line. `@` opens a keyboard-driven autocomplete (`suggestMentions`). A preview line names who will answer, using the orchestrator's rule (the spotlighted member first, then mentions, `@all` = everyone, nobody named = the whole council), and flags handles that match no member.
+- **1-on-1 context.** The spotlighted member's card (scope, out-of-scope wall, live sub-agent statuses) stays pinned, and starting a 1-on-1 switches the transcript back to **All council** so mentioned and invited replies stay visible.
+- **Plan view** (`ui/plan/`). `layoutPlan` places one swimlane per owner and orders steps by dependency depth, so every edge points rightward. Cycle members go in a trailing column, and dangling dependencies are skipped and listed as issues. Cross-lane edges are solid, in-lane edges dashed, and the critical path gold. Selecting a step shows its acceptance criteria, what it depends on, what it unblocks, and its sources.
 
 ## 6. Phased delivery
 

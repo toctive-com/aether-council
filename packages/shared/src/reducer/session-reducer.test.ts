@@ -6,6 +6,7 @@ import {
   selectAgentStatus,
   selectAgentStatuses,
   selectIsLive,
+  selectFloorOpen,
   selectPendingPings,
   selectSubAgents,
   selectTranscript,
@@ -338,6 +339,35 @@ describe('spotlight discussion', () => {
 
     apply(f.emit('spotlight:changed', { councilAgentId: null }));
     expect(selectAgentStatus(state, 'product')).toBe('idle');
+  });
+
+  it('closes the floor while the council answers and reopens it once the exchange settles', () => {
+    apply(f.emit('session:phase', { phase: 'awaiting_user' }));
+    expect(state.responding).toBe(false);
+    expect(selectFloorOpen(state)).toBe(true);
+
+    apply(
+      f.emit('user:message', {
+        messageId: 'u1',
+        text: '@all thoughts?',
+        targetAgentId: null,
+        mentions: ['all'],
+      }),
+      f.emit('session:exchange', { state: 'started' }),
+    );
+    expect(state.responding).toBe(true);
+    expect(selectFloorOpen(state)).toBe(false);
+
+    apply(f.emit('session:exchange', { state: 'settled' }));
+    expect(selectFloorOpen(state)).toBe(true);
+
+    apply(f.emit('session:completed', {}));
+    expect(selectFloorOpen(state)).toBe(false);
+  });
+
+  it('keeps the floor closed while the opening round is still running', () => {
+    apply(f.emit('session:phase', { phase: 'round' }));
+    expect(selectFloorOpen(state)).toBe(false);
   });
 
   it('records an anomaly when spotlighting an unknown agent', () => {

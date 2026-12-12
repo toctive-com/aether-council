@@ -5,7 +5,7 @@ import {
   type CouncilConfig,
   type SubAgentView,
 } from '@aether/shared';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 const STATUS_LABEL: Record<AgentStatus, string> = {
   idle: 'Idle',
@@ -25,8 +25,12 @@ export interface AgentCardProps {
   council: CouncilConfig;
   agentId: AgentId;
   status?: AgentStatus;
+  /** This member is in a 1-on-1 with the user (shown instead of "Idle"). */
+  spotlit?: boolean;
   subAgents?: readonly SubAgentView[];
   onClose?: () => void;
+  /** Extra controls for this member (e.g. start a 1-on-1), shown under the summary. */
+  actions?: ReactNode;
   className?: string;
 }
 
@@ -36,7 +40,9 @@ export function AgentCard({
   agentId,
   status,
   subAgents,
+  spotlit = false,
   onClose,
+  actions,
   className = '',
 }: AgentCardProps) {
   const index = useMemo(() => indexCouncil(council), [council]);
@@ -63,7 +69,10 @@ export function AgentCard({
             {status && (
               <>
                 {' '}
-                · <span data-testid="agent-card-status">{STATUS_LABEL[status]}</span>
+                ·{' '}
+                <span data-testid="agent-card-status">
+                  {spotlit && status === 'idle' ? 'In a 1-on-1 with you' : STATUS_LABEL[status]}
+                </span>
               </>
             )}
           </p>
@@ -80,6 +89,7 @@ export function AgentCard({
         )}
       </header>
       <p className="text-sm text-muted">{agent.scope.summary}</p>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
 
       <div>
         <h3 className="mb-1.5 text-xs font-semibold tracking-[0.12em] text-faint uppercase">

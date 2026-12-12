@@ -277,6 +277,7 @@ export class CouncilSession {
     if (responders.length === 0) responders = [...this.index.agentIds];
 
     this.statusValue = 'busy';
+    this.log.append('session:exchange', { state: 'started' });
     return this.track(async () => {
       for (const agentId of responders) {
         const turn = await this.speakTurn({
@@ -298,7 +299,7 @@ export class CouncilSession {
         });
         if (turn && agentId === target) await this.raiseHands(target, turn, new Set(responders));
       }
-      this.statusValue = 'awaiting_user';
+      this.settleExchange();
     });
   }
 
@@ -313,6 +314,7 @@ export class CouncilSession {
     const source = this.agentEntry(ping.triggeringMessageId);
     const claim = source?.claims.find((c) => c.scopeTag === ping.scopeTag) ?? source?.claims[0];
     this.statusValue = 'busy';
+    this.log.append('session:exchange', { state: 'started' });
     return this.track(async () => {
       if (source && claim) {
         const triggeringClaim: PriorClaim = {
@@ -344,8 +346,15 @@ export class CouncilSession {
             ),
         });
       }
-      this.statusValue = 'awaiting_user';
+      this.settleExchange();
     });
+  }
+
+  /** Hands the floor back to the user after a message or invitation has been answered. */
+  private settleExchange(): void {
+    if (this.statusValue !== 'busy') return; // closed meanwhile: the session has ended
+    this.statusValue = 'awaiting_user';
+    this.log.append('session:exchange', { state: 'settled' });
   }
 
   dismissPing(agentId: AgentId): void {

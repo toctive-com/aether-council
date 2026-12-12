@@ -1,7 +1,11 @@
 import {
+  indexCouncil,
   selectAgentStatus,
   selectAgentStatuses,
+  selectFloorOpen,
+  selectPendingPings,
   selectSubAgents,
+  type AgentId,
   type SessionView,
 } from '@aether/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -25,6 +29,8 @@ import { PacingControls } from '../ui/header/PacingControls';
 import { HallStage } from '../scene3d/HallStage';
 import { hallAgentsFromView } from '../ui/hall/hall-state';
 import { MODE_LABEL, PHASE_LABEL } from '../ui/labels';
+import { FloorPanel } from '../ui/floor/FloorPanel';
+import { PlanView } from '../ui/plan/PlanView';
 import { TranscriptDrawer } from '../ui/transcript/TranscriptDrawer';
 
 export const Route = createFileRoute('/sessions/$sessionId')({
@@ -77,22 +83,36 @@ function SessionWorkspace({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const agents = useMemo(() => hallAgentsFromView(view), [view]);
+  const index = useMemo(() => indexCouncil(view.council), [view.council]);
   const live = detail.live && view.closed === null && connection !== 'ended';
+  const floorOpen = live && selectFloorOpen(view);
+  const roundOver = view.phase === 'awaiting_user' || view.phase === 'spotlight';
 
-  const changePacing = (change: { speed?: number; paused?: boolean; step?: true }) => {
+  /** Runs a session command; failures surface as a notice. Resolves true on success. */
+  const command = (run: () => Promise<void>, fallback: string): Promise<boolean> => {
     setActionError(null);
-    sessionCommands
-      .pacing(sessionId, change)
-      .catch((err: unknown) =>
-        setActionError(
-          err instanceof ApiRequestError
-            ? err.message
-            : 'The pacing change did not reach the server.',
-        ),
-      );
+    return run().then(
+      () => true,
+      (err: unknown) => {
+        setActionError(err instanceof ApiRequestError ? err.message : fallback);
+        return false;
+      },
+    );
   };
+  const changePacing = (change: { speed?: number; paused?: boolean; step?: true }) =>
+    void command(
+      () => sessionCommands.pacing(sessionId, change),
+      'The pacing change did not reach the server.',
+    );
+  const spotlight = (agentId: AgentId | null) =>
+    void command(
+      () => sessionCommands.spotlight(sessionId, agentId),
+      'The spotlight change did not reach the server.',
+    );
 
   const selected = selectedAgentId && view.agents[selectedAgentId] ? selectedAgentId : null;
+  // Card: the member you picked, else the one in the spotlight.
+  const cardAgentId = selected ?? (live ? view.spotlightAgentId : null);
 
   return (
     <>
@@ -174,15 +194,63 @@ function SessionWorkspace({
               onSelect={selectAgent}
             />
           )}
-          {selected && (
-            <AgentCard
-              council={view.council}
-              agentId={selected}
-              status={selectAgentStatus(view, selected)}
-              subAgents={selectSubAgents(view, selected)}
-              onClose={() => selectAgent(null)}
+          {live && roundOver && (
+            <FloorPanel
+              index={index}
+              spotlightAgentId={view.spotlightAgentId}
+              pings={selectPendingPings(view)}
+              floorOpen={floorOpen}
+              responding={view.responding}
+              speakerId={view.activeSpeaker?.agentId ?? null}
+              onSpotlight={spotlight}
+              onSend={(text) =>
+                command(
+                  () => sessionCommands.message(sessionId, text),
+                  'The message did not reach the server.',
+                )
+              }
+              onInvite={(id) =>
+                void command(
+                  () => sessionCommands.invite(sessionId, id),
+                  'The invitation did not reach the server.',
+                )
+              }
+              onDismiss={(id) =>
+                void command(
+                  () => sessionCommands.dismiss(sessionId, id),
+                  'The dismissal did not reach the server.',
+                )
+              }
             />
           )}
+          {cardAgentId && (
+            <AgentCard
+              council={view.council}
+              agentId={cardAgentId}
+              status={selectAgentStatus(view, cardAgentId)}
+              subAgents={selectSubAgents(view, cardAgentId)}
+              spotlit={view.spotlightAgentId === cardAgentId}
+              // The spotlighted member's card stays pinned for the whole 1-on-1.
+              {...(selected ? { onClose: () => selectAgent(null) } : {})}
+              actions={
+                live && roundOver && view.spotlightAgentId !== cardAgentId ? (
+                  <button
+                    type="button"
+                    disabled={!floorOpen}
+                    onClick={() => {
+                      spotlight(cardAgentId);
+                      // Back to the whole-council transcript: other members' replies matter now.
+                      selectAgent(null);
+                    }}
+                    className="rounded-md bg-accent-strong px-3 py-1 text-xs font-semibold text-hall disabled:opacity-40"
+                  >
+                    Discuss 1-on-1
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+          {view.plan && <PlanView plan={view.plan} index={index} />}
         </section>
         <TranscriptDrawer
           view={view}

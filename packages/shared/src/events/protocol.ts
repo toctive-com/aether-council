@@ -266,6 +266,16 @@ export const UserMessageEvent = event(
   }),
 );
 
+/**
+ * Brackets the council's answer to a user message or invitation: `started` when the user
+ * hands over the floor, `settled` once every responder has finished and the floor is open
+ * again. Lets clients tell "between two replies" from "waiting for you".
+ */
+export const SessionExchangeEvent = event(
+  'session:exchange',
+  z.strictObject({ state: z.enum(['started', 'settled']) }),
+);
+
 export const PlanSynthesizedEvent = event(
   'plan:synthesized',
   z.strictObject({ plan: ExecutionPlanSchema }),
@@ -304,6 +314,7 @@ export const CouncilEventSchema = z.discriminatedUnion('type', [
   CrossExamChallengeEvent,
   SpotlightChangedEvent,
   UserMessageEvent,
+  SessionExchangeEvent,
   PlanSynthesizedEvent,
   SummarySynthesizedEvent,
   SessionCompletedEvent,

@@ -102,3 +102,17 @@ function involvesAgent(e: TranscriptEntry, agentId: AgentId): boolean {
 export function selectIsLive(view: SessionView): boolean {
   return view.closed === null;
 }
+
+/**
+ * True when the user may act: the opening round is over (`awaiting_user` or `spotlight`),
+ * the council is not answering a message or invitation, and the session is still open.
+ * Mirrors the server's `awaiting_user` command status.
+ */
+export function selectFloorOpen(view: SessionView): boolean {
+  return (
+    view.closed === null &&
+    !view.responding &&
+    view.activeSpeaker === null &&
+    (view.phase === 'awaiting_user' || view.phase === 'spotlight')
+  );
+}

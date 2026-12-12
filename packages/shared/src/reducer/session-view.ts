@@ -132,6 +132,8 @@ export interface SessionView {
   readonly agents: Readonly<Record<AgentId, AgentRuntime>>;
   readonly activeSpeaker: { readonly agentId: AgentId; readonly messageId: MessageId } | null;
   readonly spotlightAgentId: AgentId | null;
+  /** True while the council answers a user message or invitation (`session:exchange`). */
+  readonly responding: boolean;
   readonly transcript: readonly TranscriptEntry[];
   /** Position of each agent/user message in `transcript`, for O(1) token appends. */
   readonly messageIndex: Readonly<Record<MessageId, number>>;

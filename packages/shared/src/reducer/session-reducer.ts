@@ -78,6 +78,7 @@ function initialView(e: EventOfType<'session:started'>): SessionView {
     agents,
     activeSpeaker: null,
     spotlightAgentId: null,
+    responding: false,
     transcript: [],
     messageIndex: {},
     plan: null,
@@ -249,6 +250,9 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
     case 'user:message':
       return append(s, { kind: 'user', seq: e.seq, ts: e.ts, ...e.payload });
 
+    case 'session:exchange':
+      return { ...s, responding: e.payload.state === 'started' };
+
     case 'plan:synthesized':
       return { ...s, plan: e.payload.plan };
 
@@ -256,7 +260,7 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
       return { ...s, summary: e.payload.summary };
 
     case 'session:completed':
-      return { ...s, closed: 'completed', activeSpeaker: null };
+      return { ...s, closed: 'completed', activeSpeaker: null, responding: false };
 
     case 'session:error':
       return {

@@ -312,6 +312,47 @@ describe('spotlight discussion', () => {
     expect(() => session.invite(first!)).toThrow(SessionCommandError);
   });
 
+  it('brackets every answer with session:exchange so clients know when the floor reopens', async () => {
+    const session = await runRound('problem');
+    session.spotlight('security');
+    const before = session.events().length;
+    const pending = session.sendUserMessage('What does SSO cost? @economics please weigh in.');
+    expect(session.view.responding).toBe(true);
+    await pending;
+
+    const types = session
+      .events()
+      .slice(before)
+      .map((e) => (e.type === 'session:exchange' ? `exchange:${e.payload.state}` : e.type));
+    expect(types[0]).toBe('user:message');
+    expect(types[1]).toBe('exchange:started');
+    expect(types.at(-1)).toBe('exchange:settled');
+    expect(types.filter((t) => t === 'agent:speaking_end')).toHaveLength(2);
+    expect(session.view.responding).toBe(false);
+
+    const raised = session.index.agentIds.find((id) => session.view.agents[id]?.pendingPing);
+    if (raised) {
+      const mark = session.events().length;
+      await session.invite(raised);
+      const after = session.events().slice(mark);
+      expect(after.filter((e) => e.type === 'session:exchange').map((e) => e.payload)).toEqual([
+        { state: 'started' },
+        { state: 'settled' },
+      ]);
+    }
+  });
+
+  it('does not settle an exchange that a close cut short', async () => {
+    const session = await runRound('problem');
+    const pending = session.sendUserMessage('@all anything else?');
+    await session.close();
+    await pending;
+    const exchanges = ofType(session.events(), 'session:exchange').map((e) => e.payload.state);
+    expect(exchanges).toEqual(['started']);
+    expect(session.events().at(-1)!.type).toBe('session:completed');
+    expect(session.view.responding).toBe(false);
+  });
+
   it('brings @mentioned agents in after the spotlighted agent', async () => {
     const session = await runRound('problem');
     session.spotlight('security');
