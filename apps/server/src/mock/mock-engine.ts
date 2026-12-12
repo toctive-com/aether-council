@@ -63,6 +63,7 @@ export function lowerLabel(label: string): string {
  */
 export class MockCouncilEngine implements CouncilEngine {
   readonly kind = 'mock' as const;
+  readonly repairAttempts = 0;
   private readonly options: Required<MockEngineOptions>;
 
   constructor(options: MockEngineOptions = {}) {

@@ -94,16 +94,21 @@ function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-/** Builds a consistent `agent:message` payload from claims, so producers never hand-derive fields. */
+/**
+ * Builds a consistent `agent:message` payload from claims, so producers never hand-derive
+ * fields. `spokenText` defaults to the claims joined; pass it when the turn also spoke
+ * deferral lines, so the final text matches what was streamed.
+ */
 export function buildAgentMessagePayload(
   councilAgentId: string,
   messageId: string,
   claims: readonly Claim[],
+  spokenText?: string,
 ): z.infer<typeof AgentMessagePayloadSchema> {
   return {
     councilAgentId,
     messageId,
-    text: claims.map((c) => c.text).join(' '),
+    text: spokenText ?? claims.map((c) => c.text).join(' '),
     claims: [...claims],
     scopeTags: unique(claims.map((c) => c.scopeTag)),
     citationsToSubAgents: unique(claims.flatMap((c) => c.citationsToSubAgents)),

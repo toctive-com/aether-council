@@ -2,9 +2,19 @@ import type { CouncilIndex } from '../schema/council-index.js';
 import type { AgentId } from '../schema/ids.js';
 import { matchSignals, rankScopeMatches } from './signals.js';
 
-/** Canonical wording for a deferral, shown verbatim in transcripts and exports. */
-export function formatDeferralLine(targetName: string): string {
-  return `Outside my scope — deferring to ${targetName}.`;
+/**
+ * Canonical wording for a deferral, shown verbatim in transcripts and exports. With a
+ * topic: "Outside my scope — deferring to Economics & Unit Cost on resource budget."
+ */
+export function formatDeferralLine(targetName: string, topic?: string): string {
+  const about = topic?.trim() ? ` on ${lowerFirst(topic.trim().replace(/[.!?]+$/, ''))}` : '';
+  return `Outside my scope — deferring to ${targetName}${about}.`;
+}
+
+/** Lower-cases a leading capital unless the first word is an acronym ("MFA rollout"). */
+function lowerFirst(text: string): string {
+  const first = text.split(/\s/)[0] ?? '';
+  return /^[A-Z][a-z]/.test(first) ? text[0]!.toLowerCase() + text.slice(1) : text;
 }
 
 export type DeferralRoute =

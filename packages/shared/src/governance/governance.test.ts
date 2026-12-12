@@ -179,6 +179,12 @@ describe('deferral routing', () => {
     expect(formatDeferralLine('Security & Risk')).toBe(
       'Outside my scope — deferring to Security & Risk.',
     );
+    expect(formatDeferralLine('Economics & Unit Cost', 'Resource budget.')).toBe(
+      'Outside my scope — deferring to Economics & Unit Cost on resource budget.',
+    );
+    expect(formatDeferralLine('Security & Risk', 'MFA rollout')).toBe(
+      'Outside my scope — deferring to Security & Risk on MFA rollout.',
+    );
   });
 
   it("prefers the agent's own out-of-scope rules", () => {

@@ -24,6 +24,11 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Present on retries: the guardrail's feedback on the previous draft (repair loop). */
+export interface Repairable {
+  readonly repairFeedback?: string;
+}
+
 export interface SubAgentFinding {
   readonly findingSummary: string;
   readonly severity: Severity;
@@ -82,6 +87,11 @@ export interface StepLinks {
  */
 export interface CouncilEngine {
   readonly kind: ProviderKind;
+  /**
+   * How many times the orchestrator may re-ask for a draft that broke scope rules.
+   * Deterministic engines use 0: a retry would reproduce the same draft.
+   */
+  readonly repairAttempts: number;
 
   runSubAgent(
     session: EngineSession,
@@ -91,13 +101,17 @@ export interface CouncilEngine {
 
   draftPosition(
     session: EngineSession,
-    request: { agentId: AgentId; findings: readonly FindingRecord[] },
+    request: { agentId: AgentId; findings: readonly FindingRecord[] } & Repairable,
     options?: CallOptions,
   ): Promise<AgentDraft>;
 
   draftChallenge(
     session: EngineSession,
-    request: { agentId: AgentId; findings: readonly FindingRecord[]; target: PriorClaim },
+    request: {
+      agentId: AgentId;
+      findings: readonly FindingRecord[];
+      target: PriorClaim;
+    } & Repairable,
     options?: CallOptions,
   ): Promise<AgentDraft>;
 
@@ -108,7 +122,7 @@ export interface CouncilEngine {
       findings: readonly FindingRecord[];
       original: PriorClaim;
       challenge: PriorClaim;
-    },
+    } & Repairable,
     options?: CallOptions,
   ): Promise<AgentDraft>;
 
@@ -119,13 +133,13 @@ export interface CouncilEngine {
       findings: readonly FindingRecord[];
       trigger: ReplyTrigger;
       history: readonly AwarenessLine[];
-    },
+    } & Repairable,
     options?: CallOptions,
   ): Promise<AgentDraft>;
 
   draftPlanSteps(
     session: EngineSession,
-    request: { agentId: AgentId; findings: readonly FindingRecord[] },
+    request: { agentId: AgentId; findings: readonly FindingRecord[] } & Repairable,
     options?: CallOptions,
   ): Promise<PlanStepDraft[]>;
 
