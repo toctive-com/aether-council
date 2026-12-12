@@ -7,6 +7,7 @@ import {
   useRouter,
   type ErrorComponentProps,
 } from '@tanstack/react-router';
+import { AssistantHost } from '../ui/assistant/AssistantHost';
 import { ErrorPanel } from '../ui/ErrorPanel';
 import appCss from '../styles/app.css?url';
 
@@ -34,6 +35,7 @@ function RootComponent() {
   return (
     <RootDocument>
       <Outlet />
+      <AssistantHost />
     </RootDocument>
   );
 }

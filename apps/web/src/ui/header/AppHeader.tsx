@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { AssistantButton } from '../assistant/AssistantButton';
 
 /** Top command bar: brand on the left, page controls in the middle and on the right. */
 export function AppHeader({ center, right }: { center?: ReactNode; right?: ReactNode }) {
@@ -50,7 +51,10 @@ export function AppHeader({ center, right }: { center?: ReactNode; right?: React
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-2">
         {center}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">{right}</div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {right}
+        <AssistantButton />
+      </div>
     </header>
   );
 }

@@ -1,7 +1,18 @@
 import { notFound } from '@tanstack/react-router';
 import {
   API_PREFIX,
+  AssistantConversationSchema,
+  AssistantConversationSummarySchema,
+  AssistantProposalDecisionResponseSchema,
+  AssistantStatusSchema,
+  SendAssistantMessageResponseSchema,
   SessionArchiveSchema,
+  type AssistantConversation,
+  type AssistantConversationSummary,
+  type AssistantProposal,
+  type AssistantStatus,
+  type SendAssistantMessageBody,
+  type SendAssistantMessageResponse,
   type SessionArchive,
   type CouncilConfig,
   type ProviderKind,
@@ -189,3 +200,53 @@ export const sessionStreamUrl = (id: string, afterSeq: number) =>
   apiUrl(sessionPath(id, `/stream?after=${afterSeq}`));
 export const sessionExportUrl = (id: string, format: 'json' | 'md' | 'html') =>
   apiUrl(sessionPath(id, `/export?format=${format}`));
+
+/* ------------------------------------------------------------- assistant */
+
+const conversationPath = (id: string, rest = '') =>
+  `/assistant/conversations/${encodeURIComponent(id)}${rest}`;
+const proposalPath = (id: string, action: 'confirm' | 'reject') =>
+  `/assistant/proposals/${encodeURIComponent(id)}/${action}`;
+
+/**
+ * The platform assistant. Responses are parsed with the shared schemas, so a server that
+ * drifted from the contract fails loudly here instead of deep inside a component.
+ */
+export const assistantApi = {
+  status: async (): Promise<AssistantStatus> =>
+    AssistantStatusSchema.parse(await request<unknown>('/assistant/status')),
+
+  listConversations: async (): Promise<AssistantConversationSummary[]> =>
+    AssistantConversationSummarySchema.array().parse(
+      await request<unknown>('/assistant/conversations'),
+    ),
+
+  createConversation: async (title?: string): Promise<AssistantConversation> =>
+    AssistantConversationSchema.parse(
+      await post<unknown>('/assistant/conversations', title === undefined ? {} : { title }),
+    ),
+
+  /** 404 `CONVERSATION_NOT_FOUND` once it was deleted. */
+  getConversation: async (id: string): Promise<AssistantConversation> =>
+    AssistantConversationSchema.parse(await request<unknown>(conversationPath(id))),
+
+  deleteConversation: (id: string): Promise<void> =>
+    request<void>(conversationPath(id), { method: 'DELETE' }),
+
+  sendMessage: async (
+    id: string,
+    body: SendAssistantMessageBody,
+  ): Promise<SendAssistantMessageResponse> =>
+    SendAssistantMessageResponseSchema.parse(
+      await post<unknown>(conversationPath(id, '/messages'), body),
+    ),
+
+  /** 409 `PROPOSAL_STALE` (stored as stale) or `PROPOSAL_DECIDED`; 404 when unknown. */
+  confirmProposal: async (id: string): Promise<AssistantProposal> =>
+    AssistantProposalDecisionResponseSchema.parse(await post<unknown>(proposalPath(id, 'confirm')))
+      .proposal,
+
+  rejectProposal: async (id: string): Promise<AssistantProposal> =>
+    AssistantProposalDecisionResponseSchema.parse(await post<unknown>(proposalPath(id, 'reject')))
+      .proposal,
+};
