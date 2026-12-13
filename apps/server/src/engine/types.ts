@@ -8,6 +8,7 @@ import type {
   ScopeTag,
   SessionMode,
   Severity,
+  SourceView,
   StepId,
   SubAgentId,
 } from '@aether/shared';
@@ -20,6 +21,11 @@ export interface EngineSession {
   readonly prompt: string;
   readonly mode: SessionMode;
   readonly seed: number;
+  /**
+   * Every source in the session so far. Engines show each member only those it can see
+   * (`canSeeSource`) and sub-agents only the user's links; the guardrail enforces the same.
+   */
+  readonly sources: readonly SourceView[];
 }
 
 export interface CallOptions {

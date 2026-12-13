@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { MockCouncilEngine } from '../../../mock/mock-engine.js';
 import { createInstantClock } from '../../../orchestrator/clock.js';
 import { CouncilSession } from '../../../orchestrator/council-session.js';
+import type { LinkReader } from '../../../web/link-reader.js';
 import {
   buildHtmlPayload,
   parseSessionArchive,
@@ -30,9 +31,10 @@ const MODES: readonly SessionMode[] = ['problem', 'debate', 'goal'];
 
 async function runSession(
   mode: SessionMode,
-  options: { prompt?: string; spotlight?: boolean } = {},
+  options: { prompt?: string; spotlight?: boolean; linkReader?: LinkReader } = {},
 ): Promise<ExportInput> {
   const session = new CouncilSession({
+    ...(options.linkReader ? { linkReader: options.linkReader } : {}),
     council,
     mode,
     prompt: options.prompt ?? PROMPT,
@@ -472,5 +474,67 @@ describe('determinism', () => {
       expect(render(again)).toBe(render(first));
       expect(render(first)).toBe(render(first));
     }
+  });
+});
+
+describe('sources', () => {
+  const reader: LinkReader = {
+    read: (url) =>
+      Promise.resolve(
+        url.endsWith('/gone')
+          ? { status: 'failed', error: 'The page was not found (404)' }
+          : { status: 'read', title: 'Checkout | study', text: 'Conversion fell 8%.' },
+      ),
+  };
+  let input: ExportInput;
+  beforeAll(async () => {
+    input = await runSession('problem', {
+      prompt: `${PROMPT} https://example.com/study https://example.com/gone`,
+      linkReader: reader,
+    });
+  });
+
+  it('list every page in Markdown, with page citations linking to them', () => {
+    const md = renderMarkdownReport(input);
+    expect(md).toContain('## Sources');
+    expect(md).toContain(
+      '- <a id="src-1"></a>`src-1` [Checkout | study](<https://example.com/study>) (a link you sent)',
+    );
+    expect(md).toContain(
+      '`src-2` [example.com](<https://example.com/gone>) (a link you sent) — not read: The page was not found (404)',
+    );
+    expect(md).not.toContain('https example com');
+    expect(md).toContain('_Pages: [src-1](#src-1)_');
+  });
+
+  it('carry pages and citations in the HTML payload', () => {
+    const payload = buildHtmlPayload(input);
+    expect(payload.sources).toEqual([
+      {
+        id: 'src-1',
+        anchor: 'src-1',
+        title: 'Checkout | study',
+        url: 'https://example.com/study',
+        origin: 'A link you sent',
+        error: null,
+      },
+      {
+        id: 'src-2',
+        anchor: 'src-2',
+        title: 'example.com',
+        url: 'https://example.com/gone',
+        origin: 'A link you sent',
+        error: 'The page was not found (404)',
+      },
+    ]);
+    const cited = payload.entries.filter((e) => e.pages.length > 0);
+    expect(cited.length).toBeGreaterThan(0);
+    expect(cited[0]!.pages).toEqual([{ messageId: 'src-1', anchor: 'src-1' }]);
+    expect(renderHtmlTranscript(input)).toContain('<section id="sources"');
+  });
+
+  it('round-trip through the JSON archive', () => {
+    const archive = parseSessionArchive(renderJsonExport(input));
+    expect(reduceEvents(archive.events)?.sources).toHaveLength(2);
   });
 });

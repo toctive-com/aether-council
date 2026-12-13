@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   CouncilConfigSchema,
+  MAX_LINKS_PER_MESSAGE,
+  MAX_LINKS_PER_SESSION,
   buildAgentMessagePayload,
+  canSeeSource,
   challengeCandidates,
+  extractLinks,
   formatDeferralLine,
   headModelOf,
   headNameOf,
@@ -18,6 +22,7 @@ import {
   type SessionMode,
   type SessionPhase,
   type SessionView,
+  type SourceId,
   type TurnKind,
 } from '@aether/shared';
 import { awarenessLines, findingsFor } from '../agents/awareness.js';
@@ -37,6 +42,7 @@ import type {
   HeadToolResult,
   HeadTools,
 } from '../head/types.js';
+import type { LinkReader } from '../web/link-reader.js';
 import { BeatGate, type Pacing } from './beat-gate.js';
 import { systemClock, type Clock } from './clock.js';
 import { createLimiter, mapWithConcurrency } from './concurrency.js';
@@ -114,6 +120,8 @@ export interface CouncilSessionOptions {
   timing?: Partial<SessionTiming>;
   limits?: Partial<SessionLimits>;
   models?: { councilModel?: string; subAgentModel?: string };
+  /** Reads the pages behind the user's links; absent = links stay plain text (guests). */
+  linkReader?: LinkReader;
 }
 
 export const DEFAULT_TIMING: SessionTiming = {
@@ -185,6 +193,10 @@ export class CouncilSession {
   private headTask: Promise<void> | null = null;
   private messageCounter = 0;
   private started = false;
+  private readonly linkReader: LinkReader | null;
+  private sourceCounter = 0;
+  /** Links read or being read (normalised URL), so a link sent twice is read once. */
+  private readonly linksSeen = new Set<string>();
 
   constructor(options: CouncilSessionOptions) {
     this.council = CouncilConfigSchema.parse(options.council);
@@ -199,6 +211,7 @@ export class CouncilSession {
     this.timing = { ...DEFAULT_TIMING, ...options.timing };
     this.limits = { ...DEFAULT_LIMITS, ...options.limits };
     this.models = options.models ?? options.engine.models ?? {};
+    this.linkReader = options.linkReader ?? null;
     const clock = options.clock ?? systemClock;
     this.log = new SessionEventLog(this.id, clock);
     this.gate = new BeatGate(clock, options.pacing, (pacing) => {
@@ -294,8 +307,9 @@ export class CouncilSession {
 
     const target = this.view.spotlightAgentId;
     const { mentions } = parseMentions(this.index, body);
+    const messageId = this.nextMessageId();
     this.log.append('user:message', {
-      messageId: this.nextMessageId(),
+      messageId,
       text: body,
       targetAgentId: target,
       mentions: [...mentions],
@@ -308,6 +322,7 @@ export class CouncilSession {
     this.statusValue = 'busy';
     this.log.append('session:exchange', { state: 'started' });
     return this.track(async () => {
+      await this.readLinks(body, messageId);
       for (const agentId of responders) {
         const turn = await this.speakTurn({
           agentId,
@@ -422,12 +437,14 @@ export class CouncilSession {
     const questionId = this.nextMessageId();
     this.log.append('head:asked', { messageId: questionId, text: question });
     this.log.append('head:working', { working: true });
-    const view = this.view;
     const brain = this.engine.head ?? DEMO_HEAD;
 
     const run = async () => {
       let draft: HeadReplyDraft;
       try {
+        // Links in the question are read first, so the Head (and later the members) can use them.
+        await this.readLinks(question, questionId);
+        const view = this.view;
         draft = await brain.turn(
           {
             index: this.index,
@@ -453,8 +470,9 @@ export class CouncilSession {
       }
       if (this.view.closed !== null) return;
       const known = this.view.messageIndex;
+      const sources = new Set(this.view.sources.map((s) => s.sourceId));
       const citations = [...new Set(draft.citations)]
-        .filter((id) => Object.hasOwn(known, id))
+        .filter((id) => Object.hasOwn(known, id) || sources.has(id))
         .slice(0, MAX_HEAD_CITATIONS);
       const reply = draft.text.trim() || 'I have nothing to add.';
       this.log.append('head:replied', {
@@ -670,6 +688,8 @@ export class CouncilSession {
     // Dispatch is the state a session starts in, so it is announced without waiting for a beat:
     // every Step on a paused session then produces a visible change.
     this.log.append('session:phase', { phase: 'dispatch' });
+    // The prompt's links are read before anyone works, so every agent starts from them.
+    await this.readLinks(this.prompt, null);
     await this.phase('subagents');
     await this.runSubAgents();
 
@@ -992,6 +1012,7 @@ export class CouncilSession {
       const result = enforceScope(this.index, spec.agentId, draft, {
         availableCitations: available,
         maxClaims: this.limits.maxClaimsPerTurn,
+        citableSources: this.citableSources(spec.agentId),
       });
       if (result.clean || attempt >= this.engine.repairAttempts) {
         const dropped = new Set(
@@ -1155,9 +1176,9 @@ export class CouncilSession {
     return run;
   }
 
-  private reportRecoverable(message: string): void {
+  private reportRecoverable(message: string, code = 'ENGINE_ERROR'): void {
     this.log.append('session:error', {
-      code: 'ENGINE_ERROR',
+      code,
       message: message.slice(0, 1000),
       recoverable: true,
     });
@@ -1168,7 +1189,71 @@ export class CouncilSession {
   }
 
   private engineSession(): EngineSession {
-    return { index: this.index, prompt: this.prompt, mode: this.mode, seed: this.seed };
+    return {
+      index: this.index,
+      prompt: this.prompt,
+      mode: this.mode,
+      seed: this.seed,
+      sources: this.view.sources,
+    };
+  }
+
+  /* ------------------------------------------------------------ sources */
+
+  /**
+   * Reads the links in a user's text (the prompt, a floor message, a question to the Head)
+   * and records each as a source. Links already read are skipped; at most
+   * MAX_LINKS_PER_MESSAGE per text and MAX_LINKS_PER_SESSION per session are read, and the
+   * user is told about the rest. Reads run in parallel; sources are added in link order.
+   */
+  private async readLinks(text: string, messageId: string | null): Promise<void> {
+    const reader = this.linkReader;
+    if (!reader) return;
+    const fresh = extractLinks(text).filter((url) => !this.linksSeen.has(url));
+    if (fresh.length === 0) return;
+    const room = Math.max(0, MAX_LINKS_PER_SESSION - this.linksSeen.size);
+    const chosen = fresh.slice(0, Math.min(MAX_LINKS_PER_MESSAGE, room));
+    if (chosen.length < fresh.length) {
+      const skipped = fresh.length - chosen.length;
+      this.reportRecoverable(
+        `${skipped} link${skipped === 1 ? ' was' : 's were'} not read: a message can have ${MAX_LINKS_PER_MESSAGE} links read and a session ${MAX_LINKS_PER_SESSION}.`,
+        'LINKS_SKIPPED',
+      );
+    }
+    if (chosen.length === 0) return;
+    // Claimed before reading, so the same link sent again meanwhile is not read twice.
+    for (const url of chosen) this.linksSeen.add(url);
+    const reads = chosen.map((url) => [url, reader.read(url, this.abort.signal)] as const);
+    for (const [, read] of reads) read.catch(() => undefined); // awaited in order below
+    for (const [url, read] of reads) {
+      const result = await read;
+      this.rethrowIfAborted();
+      this.log.append('source:added', {
+        sourceId: this.nextSourceId(),
+        url,
+        title: result.status === 'read' ? result.title : '',
+        text: result.status === 'read' ? result.text : '',
+        origin: 'link',
+        status: result.status,
+        ...(result.status === 'failed' ? { error: result.error } : {}),
+        messageId,
+        foundBy: null,
+      });
+    }
+  }
+
+  /** Sources a member may cite now: those it can see that were read. */
+  private citableSources(agentId: AgentId): Set<SourceId> {
+    return new Set(
+      this.view.sources
+        .filter((s) => s.status === 'read' && canSeeSource(s, agentId))
+        .map((s) => s.sourceId),
+    );
+  }
+
+  private nextSourceId(): SourceId {
+    this.sourceCounter += 1;
+    return `src-${this.sourceCounter}`;
   }
 
   private findings(agentId: AgentId) {

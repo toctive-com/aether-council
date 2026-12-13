@@ -2,6 +2,7 @@ import {
   formatDeferralLine,
   headNameOf,
   indexCouncil,
+  sourceDomain,
   type AgentEntry,
   type CitedPoint,
   type CouncilIndex,
@@ -113,13 +114,14 @@ function table(header: readonly string[], rows: readonly (readonly string[])[]):
 export function renderMarkdownReport(input: ExportInput): string {
   const { view } = input;
   const index = indexCouncil(view.council);
-  const anchors = new Set(
-    view.transcript.flatMap((e) =>
+  const anchors = new Set([
+    ...view.transcript.flatMap((e) =>
       e.kind === 'agent' || e.kind === 'user' || e.kind === 'head_directive'
         ? [anchorId(e.messageId)]
         : [],
     ),
-  );
+    ...view.sources.map((s) => anchorId(s.sourceId)),
+  ]);
   const cite = (messageIds: readonly string[]) =>
     messageIds
       .map((id) => {
@@ -136,6 +138,7 @@ export function renderMarkdownReport(input: ExportInput): string {
     headChatSection(view, cite),
     view.plan ? planSection(view.plan, index) : null,
     transcriptSection(view, index, cite),
+    view.sources.length > 0 ? sourcesSection(view, index) : null,
     view.violations.length > 0 ? auditSection(view, index) : null,
   ].filter((s): s is string => s !== null);
   return `${sections.join('\n\n')}\n`;
@@ -253,7 +256,9 @@ function transcriptSection(view: SessionView, index: CouncilIndex, cite: Cite): 
     if (own.length === 0) continue;
     const items = own.map(
       (f) =>
-        `- **${inline(subAgentName(index, f.subAgentId))}** (${f.severity}): ${inline(f.findingSummary.replace(/\r?\n/g, ' '))}`,
+        `- **${inline(subAgentName(index, f.subAgentId))}** (${f.severity}): ${inline(f.findingSummary.replace(/\r?\n/g, ' '))}${
+          f.sourceIds.length > 0 ? ` (pages: ${cite(f.sourceIds)})` : ''
+        }`,
     );
     parts.push(
       [
@@ -329,7 +334,28 @@ function agentBlock(entry: AgentEntry, index: CouncilIndex, cite: Cite): string 
       `_Sources: ${entry.citationsToSubAgents.map((id) => inline(subAgentName(index, id))).join(', ')}_`,
     );
   }
+  if (entry.citationsToSources.length > 0) {
+    lines.push('', `_Pages: ${cite(entry.citationsToSources)}_`);
+  }
   return lines.join('\n');
+}
+
+/** Every page read or found, with where it came from; citations link here. */
+function sourcesSection(view: SessionView, index: CouncilIndex): string {
+  const items = view.sources.map((source) => {
+    const title = inline(source.title || sourceDomain(source.url));
+    const origin =
+      source.origin === 'link'
+        ? 'a link you sent'
+        : `found by ${inline(
+            source.foundBy?.subAgentId
+              ? subAgentName(index, source.foundBy.subAgentId)
+              : agentName(index, source.foundBy?.councilAgentId ?? ''),
+          )}`;
+    const status = source.status === 'failed' ? ` — not read: ${inline(source.error ?? '')}` : '';
+    return `- <a id="${anchorId(source.sourceId)}"></a>${code(source.sourceId)} [${title}](<${source.url}>) (${origin})${status}`;
+  });
+  return ['## Sources', '', ...items].join('\n');
 }
 
 function auditSection(view: SessionView, index: CouncilIndex): string {

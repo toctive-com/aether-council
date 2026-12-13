@@ -97,6 +97,7 @@ All settings come from environment variables, read from `.env` at the repo root 
 | `SESSION_TOKEN_BUDGET`                         | `auto`                                       | Fresh-token cap per session                                                                 |
 | `HEAD_TOKEN_BUDGET`                            | `60000`                                      | Fresh-token cap for the Head of Council per session, apart from the members' budget         |
 | `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, not sent                                | Cache-only replay; sampling temperature (many current models reject one)                    |
+| `LINK_READING`, `WEB_FETCH_ALLOW_PRIVATE`      | `true`, `false`                              | Read the pages behind users' links; let that reach private addresses (local testing only)   |
 | `SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`     | `8787`, `127.0.0.1`, `http://localhost:3000` | API address and the browser origin(s) allowed by CORS and the CSRF check (comma-separated)  |
 | `SIGNUP_ENABLED`                               | `true`                                       | Whether new accounts can be created                                                         |
 | `TRUST_PROXY`                                  | `false`                                      | Proxy hops trusted for the client IP (`true` = 1, behind the web proxy)                     |

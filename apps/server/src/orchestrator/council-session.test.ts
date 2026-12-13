@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import type { CouncilEngine } from '../engine/types.js';
 import { MockCouncilEngine, type MockEngineOptions } from '../mock/mock-engine.js';
+import type { LinkReader } from '../web/link-reader.js';
 import { createInstantClock } from './clock.js';
 import {
   COMMAND_RULES,
@@ -512,5 +513,123 @@ describe('failures and shutdown', () => {
     await session.close();
     expect(session.events()).toEqual([]);
     expect(session.status).toBe('closed');
+  });
+});
+
+describe('links the user sends', () => {
+  const PAGE = 'Checkout conversion fell 8% after the last redesign. Mobile users left first.';
+  function fakeReader(pages: Record<string, string | null> = {}) {
+    const reads: string[] = [];
+    const reader: LinkReader = {
+      read: (url) => {
+        reads.push(url);
+        const text = pages[url];
+        return Promise.resolve(
+          text === null
+            ? { status: 'failed', error: 'The page was not found (404)' }
+            : { status: 'read', title: `Title of ${new URL(url).pathname}`, text: text ?? PAGE },
+        );
+      },
+    };
+    return { reader, reads };
+  }
+
+  it('reads the prompt links before anyone works, and members cite them', async () => {
+    const { reader, reads } = fakeReader({ 'https://example.com/missing': null });
+    const session = await runRound('problem', {
+      prompt: `${PROMPT} See https://example.com/report and https://example.com/missing.`,
+      linkReader: reader,
+    });
+    const events = session.events();
+    expect(reads).toEqual(['https://example.com/report', 'https://example.com/missing']);
+    const sources = ofType(events, 'source:added');
+    expect(sources.map((e) => [e.payload.sourceId, e.payload.status, e.payload.messageId])).toEqual(
+      [
+        ['src-1', 'read', null],
+        ['src-2', 'failed', null],
+      ],
+    );
+    // Before the sub-agents start: every agent starts from the pages.
+    const firstWorking = events.findIndex((e) => e.type === 'subagent:working');
+    expect(events.indexOf(sources[1]!)).toBeLessThan(firstWorking);
+
+    const cited = ofType(events, 'agent:message').filter((e) => e.payload.citationsToSources);
+    expect(cited).toHaveLength(council.agents.length);
+    for (const message of cited) expect(message.payload.citationsToSources).toEqual(['src-1']);
+    expect(cited[0]!.payload.text).toContain(
+      'Checkout conversion fell 8% after the last redesign.',
+    );
+    expect(ofType(events, 'agent:scope_violation')).toEqual([]);
+    expect(reduceEvents(events)?.anomalies).toEqual([]);
+  });
+
+  it('reads links in a floor message before the council answers, once per link', async () => {
+    const { reader, reads } = fakeReader();
+    const session = await runRound('problem', { linkReader: reader });
+    await session.sendUserMessage('@security what about https://example.com/audit?');
+    await session.sendUserMessage('@security and again https://example.com/audit');
+    const events = session.events();
+    const [source] = ofType(events, 'source:added');
+    const [message] = ofType(events, 'user:message');
+    expect(reads).toEqual(['https://example.com/audit']);
+    expect(source?.payload).toMatchObject({
+      sourceId: 'src-1',
+      messageId: message?.payload.messageId,
+    });
+    const reply = ofType(events, 'agent:message').find(
+      (e) => e.seq > source!.seq && e.payload.councilAgentId === 'security',
+    );
+    expect(reply?.payload.citationsToSources).toEqual(['src-1']);
+  });
+
+  it('reads links in a question to the Head of Council, which can cite them', async () => {
+    const { reader } = fakeReader();
+    const session = await runRound('problem', { linkReader: reader });
+    await session.askHead('Have a look at https://example.com/brief');
+    const events = session.events();
+    const asked = ofType(events, 'head:asked')[0]!;
+    expect(ofType(events, 'source:added')[0]?.payload.messageId).toBe(asked.payload.messageId);
+    const sourceAt = events.findIndex((e) => e.type === 'source:added');
+    expect(sourceAt).toBeLessThan(events.findIndex((e) => e.type === 'head:replied'));
+  });
+
+  it('caps the links read per message and tells the user', async () => {
+    const { reader, reads } = fakeReader();
+    const links = Array.from({ length: 7 }, (_, i) => `https://example.com/p${i}`).join(' ');
+    const session = await runRound('problem', { linkReader: reader });
+    await session.sendUserMessage(`Compare ${links}`);
+    expect(reads).toHaveLength(5);
+    const notice = ofType(session.events(), 'session:error').find(
+      (e) => e.payload.code === 'LINKS_SKIPPED',
+    );
+    expect(notice?.payload).toMatchObject({ recoverable: true, message: /2 links were not read/ });
+  });
+
+  it('leaves links as text without a reader (guests)', async () => {
+    const session = await runRound('problem', {
+      prompt: `${PROMPT} https://example.com/report`,
+    });
+    expect(ofType(session.events(), 'source:added')).toEqual([]);
+  });
+
+  it('stops reading when the session closes', async () => {
+    let release: () => void = () => {};
+    const reader: LinkReader = {
+      read: (_url, signal) =>
+        new Promise((_resolve, reject) => {
+          release = () => reject(signal?.reason as Error);
+          signal?.addEventListener('abort', () => release());
+        }),
+    };
+    const session = createSession('problem', {
+      prompt: `${PROMPT} https://example.com/slow`,
+      linkReader: reader,
+    });
+    const started = session.start();
+    await session.close();
+    await started;
+    const events = session.events();
+    expect(ofType(events, 'source:added')).toEqual([]);
+    expect(events.at(-1)?.type).toBe('session:completed');
   });
 });

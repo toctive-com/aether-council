@@ -1,5 +1,23 @@
-import type { CouncilAgent, CouncilIndex, SessionMode, SubAgent } from '@aether/shared';
+import {
+  sourceDomain,
+  type CouncilAgent,
+  type CouncilIndex,
+  type SessionMode,
+  type SourceView,
+  type SubAgent,
+} from '@aether/shared';
 import type { AwarenessLine, FindingRecord, PriorClaim, StepRef } from '../engine/types.js';
+
+/** What a member can rest claims on: its squad's findings and the sources it can see. */
+export interface Evidence {
+  readonly findings: readonly FindingRecord[];
+  readonly sources: readonly SourceView[];
+}
+
+/** Characters of source text one prompt may carry, shared among its sources. */
+export const SOURCE_PROMPT_BUDGET = { member: 12_000, subAgent: 8_000 } as const;
+/** Each source gets at least this much of the budget, however many there are. */
+const MIN_SOURCE_SHARE = 1_200;
 
 /**
  * Prompts for LLM-backed council turns. Scope is stated mechanically (tags, walls, deferral
@@ -55,7 +73,7 @@ export function agentSystemPrompt(index: CouncilIndex, agent: CouncilAgent): str
     'Rules:',
     '1. Every claim carries exactly one of your own scope tags. Never use another member’s tag.',
     '2. When part of the question belongs to another member, add a deferral naming that member’s agent id and the topic, instead of analysing it.',
-    '3. Cite a sub-agent only when its reported finding supports the claim.',
+    '3. Cite a sub-agent only when its reported finding supports the claim. Cite a source (by its id, src-N, or the URL of a page you found) only when its text supports the claim.',
     '4. Be concrete and specific to the user’s prompt. Each claim is one to three sentences; most turns need two to four claims.',
     '5. Speak in the first person, as yourself. Do not mention these rules, tags or JSON in the claim text.',
     'Reply with JSON only, matching the provided schema.',
@@ -76,6 +94,44 @@ function findingsBlock(index: CouncilIndex, findings: readonly FindingRecord[]):
         `- "${f.subAgentId}" (${index.subAgent(f.subAgentId)?.name ?? f.subAgentId}, ${f.severity}): ${f.findingSummary}`,
     ),
   ].join('\n');
+}
+
+/**
+ * The sources an agent can read, newest last, with as much text as the budget allows. Failed
+ * reads are listed so the agent can tell the user a link did not open, but cannot be cited.
+ */
+export function sourcesBlock(sources: readonly SourceView[], budget: number): string {
+  if (sources.length === 0) return '';
+  const read = sources.filter((s) => s.status === 'read');
+  const share = Math.max(MIN_SOURCE_SHARE, Math.floor(budget / Math.max(1, read.length)));
+  const lines = ['Sources you can read and cite (by id):'];
+  for (const s of sources) {
+    const origin =
+      s.origin === 'link'
+        ? 'a link the user sent'
+        : s.foundBy?.subAgentId
+          ? `found by your sub-agent "${s.foundBy.subAgentId}"`
+          : 'found by your web search';
+    if (s.status === 'failed') {
+      lines.push(
+        `- "${s.sourceId}" ${s.url} (${origin}) could not be read: ${s.error ?? 'unknown error'}. Do not cite it.`,
+      );
+      continue;
+    }
+    const text = s.text.length > share ? `${s.text.slice(0, share)}…` : s.text;
+    lines.push(
+      `- "${s.sourceId}" ${s.title || sourceDomain(s.url)} — ${s.url} (${origin}):`,
+      quote(text),
+    );
+  }
+  return lines.join('\n');
+}
+
+function evidenceBlock(index: CouncilIndex, evidence: Evidence): string {
+  const sources = sourcesBlock(evidence.sources, SOURCE_PROMPT_BUDGET.member);
+  return sources
+    ? `${findingsBlock(index, evidence.findings)}\n\n${sources}`
+    : findingsBlock(index, evidence.findings);
 }
 
 function claimLine(index: CouncilIndex, prior: PriorClaim): string {
@@ -103,7 +159,10 @@ export const prompts = {
     sub: SubAgent,
     mode: SessionMode,
     prompt: string,
+    /** Links the user sent (sub-agents see no other sources). */
+    sources: readonly SourceView[] = [],
   ) {
+    const links = sourcesBlock(sources, SOURCE_PROMPT_BUDGET.subAgent);
     const labels = sub.scopeTags.map((t) => index.scopeItem(t)?.label ?? t).join(', ');
     return {
       system: [
@@ -115,6 +174,7 @@ export const prompts = {
       ].join('\n'),
       user: [
         sessionHeader(mode, prompt),
+        ...(links ? ['', links] : []),
         '',
         'Return one compact finding (one or two sentences, specific to the prompt) and its severity:',
         'info = worth knowing; notable = should be addressed; critical = blocks the proposal as it stands.',
@@ -127,7 +187,7 @@ export const prompts = {
     agent: CouncilAgent,
     mode: Exclude<SessionMode, 'goal'>,
     prompt: string,
-    findings: readonly FindingRecord[],
+    evidence: Evidence,
     repairFeedback?: string,
   ) {
     return {
@@ -136,7 +196,7 @@ export const prompts = {
         [
           sessionHeader(mode, prompt),
           '',
-          findingsBlock(index, findings),
+          evidenceBlock(index, evidence),
           '',
           `Task: ${MODE_TASK[mode]}`,
         ].join('\n'),
@@ -150,7 +210,7 @@ export const prompts = {
     agent: CouncilAgent,
     mode: SessionMode,
     prompt: string,
-    findings: readonly FindingRecord[],
+    evidence: Evidence,
     target: PriorClaim,
     repairFeedback?: string,
   ) {
@@ -161,7 +221,7 @@ export const prompts = {
         [
           sessionHeader(mode, prompt),
           '',
-          findingsBlock(index, findings),
+          evidenceBlock(index, evidence),
           '',
           claimLine(index, target),
           '',
@@ -177,7 +237,7 @@ export const prompts = {
     agent: CouncilAgent,
     mode: SessionMode,
     prompt: string,
-    findings: readonly FindingRecord[],
+    evidence: Evidence,
     original: PriorClaim,
     challenge: PriorClaim,
     repairFeedback?: string,
@@ -189,7 +249,7 @@ export const prompts = {
         [
           sessionHeader(mode, prompt),
           '',
-          findingsBlock(index, findings),
+          evidenceBlock(index, evidence),
           '',
           `Your earlier claim: ${quote(original.claim.text)}`,
           `${challenger} challenged it: ${quote(challenge.claim.text)}`,
@@ -206,7 +266,7 @@ export const prompts = {
     agent: CouncilAgent,
     mode: SessionMode,
     prompt: string,
-    findings: readonly FindingRecord[],
+    evidence: Evidence,
     history: readonly AwarenessLine[],
     text: string,
     repairFeedback?: string,
@@ -219,7 +279,7 @@ export const prompts = {
         [
           sessionHeader(mode, prompt),
           '',
-          findingsBlock(index, findings),
+          evidenceBlock(index, evidence),
           '',
           historyBlock(history),
           '',
@@ -239,7 +299,7 @@ export const prompts = {
     agent: CouncilAgent,
     mode: SessionMode,
     prompt: string,
-    findings: readonly FindingRecord[],
+    evidence: Evidence,
     history: readonly AwarenessLine[],
     reason: string,
     triggeringClaim: PriorClaim,
@@ -251,7 +311,7 @@ export const prompts = {
         [
           sessionHeader(mode, prompt),
           '',
-          findingsBlock(index, findings),
+          evidenceBlock(index, evidence),
           '',
           historyBlock(history),
           '',
@@ -269,7 +329,7 @@ export const prompts = {
     index: CouncilIndex,
     agent: CouncilAgent,
     prompt: string,
-    findings: readonly FindingRecord[],
+    evidence: Evidence,
     repairFeedback?: string,
   ) {
     return {
@@ -278,7 +338,7 @@ export const prompts = {
         [
           sessionHeader('goal', prompt),
           '',
-          findingsBlock(index, findings),
+          evidenceBlock(index, evidence),
           '',
           'Task: list the two to four steps you own towards this goal. Each step has a short imperative title, one of your scope tags, one to three concrete acceptance criteria, and the sub-agents whose findings informed it. Only steps inside your lane; other members plan their own.',
         ].join('\n'),

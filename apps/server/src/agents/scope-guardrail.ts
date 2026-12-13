@@ -3,6 +3,7 @@ import {
   type AgentId,
   type Claim,
   type CouncilIndex,
+  type SourceId,
   type SubAgentId,
 } from '@aether/shared';
 
@@ -11,6 +12,8 @@ export interface DraftClaim {
   text: string;
   scopeTag: string;
   citationsToSubAgents: readonly string[];
+  /** Source ids (`src-N`) the claim rests on; the orchestrator has already mapped URLs to ids. */
+  citationsToSources?: readonly string[];
 }
 
 /** A deferral as produced by a provider; the target may be missing or wrong. */
@@ -31,6 +34,7 @@ export type ViolationKind =
   | 'unknown_citation'
   | 'foreign_citation'
   | 'unavailable_citation'
+  | 'unavailable_source'
   | 'claim_limit'
   | 'deferral_to_self'
   | 'deferral_unknown_target'
@@ -69,6 +73,8 @@ export interface GuardrailOptions {
   availableCitations?: ReadonlySet<SubAgentId>;
   /** Maximum claims per turn; extra claims are dropped. */
   maxClaims?: number;
+  /** Sources the speaker can see and that were read; citing any other is rejected. Omit = none. */
+  citableSources?: ReadonlySet<SourceId>;
 }
 
 export const DEFAULT_MAX_CLAIMS = 8;
@@ -176,7 +182,26 @@ export function enforceScope(
         citations.push(cited);
       }
     }
-    claims.push({ text, scopeTag: tag, citationsToSubAgents: citations });
+    const sources: SourceId[] = [];
+    for (const cited of raw.citationsToSources ?? []) {
+      if (!options.citableSources?.has(cited)) {
+        violations.push({
+          kind: 'unavailable_source',
+          action: 'repaired',
+          claimIndex,
+          attemptedTag: tag,
+          detail: `"${cited.slice(0, 120)}" is not a source ${agent.name} can cite`,
+        });
+      } else if (!sources.includes(cited)) {
+        sources.push(cited);
+      }
+    }
+    claims.push({
+      text,
+      scopeTag: tag,
+      citationsToSubAgents: citations,
+      ...(sources.length > 0 ? { citationsToSources: sources } : {}),
+    });
   });
 
   draft.deferrals.forEach((raw, deferralIndex) => {
@@ -247,6 +272,11 @@ export function formatViolationsForRepair(
     ...lines,
     `Use only these scope tags: ${agent.scope.in.map((s) => s.tag).join(', ')}.`,
     `Cite only your own sub-agents: ${agent.subAgents.map((s) => s.id).join(', ')}.`,
+    ...(violations.some((v) => v.kind === 'unavailable_source')
+      ? [
+          'Cite only sources listed in the prompt, by their id (src-N) or the URL of a page you found.',
+        ]
+      : []),
     'For anything outside your scope, add a deferral to the owning agent instead of a claim.',
   ].join('\n');
 }

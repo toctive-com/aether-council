@@ -97,6 +97,40 @@ describe('enforceScope: claims', () => {
     expect(result.violations[0]?.kind).toBe('unavailable_citation');
   });
 
+  it('keeps citations of sources the speaker can see and strips the rest', () => {
+    const result = enforceScope(
+      index,
+      'security',
+      draft([
+        {
+          ...claim('sec.abuse', 'Per the report.'),
+          citationsToSources: ['src-1', 'src-1', 'src-2', 'https://elsewhere.test/'],
+        },
+        claim('sec.abuse', 'No sources.'),
+      ]),
+      { citableSources: new Set(['src-1']) },
+    );
+    expect(result.claims[0]?.citationsToSources).toEqual(['src-1']);
+    expect(result.claims[1]).not.toHaveProperty('citationsToSources');
+    expect(result.violations.map((v) => [v.kind, v.action, v.detail])).toEqual([
+      ['unavailable_source', 'repaired', '"src-2" is not a source Security & Risk can cite'],
+      [
+        'unavailable_source',
+        'repaired',
+        '"https://elsewhere.test/" is not a source Security & Risk can cite',
+      ],
+    ]);
+    expect(formatViolationsForRepair(index, 'security', result.violations)).toContain(
+      'Cite only sources listed in the prompt',
+    );
+    const none = enforceScope(
+      index,
+      'security',
+      draft([{ ...claim('sec.abuse'), citationsToSources: ['src-1'] }]),
+    );
+    expect(none.violations[0]?.kind).toBe('unavailable_source');
+  });
+
   it('caps the number of claims per turn', () => {
     const result = enforceScope(
       index,

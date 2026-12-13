@@ -41,6 +41,7 @@ services:
       SUBAGENT_MODEL: ${SUBAGENT_MODEL:-anthropic/claude-haiku-5.5}
       SESSION_TOKEN_BUDGET: ${SESSION_TOKEN_BUDGET:-auto}
       HEAD_TOKEN_BUDGET: ${HEAD_TOKEN_BUDGET:-60000}
+      LINK_READING: ${LINK_READING:-true}
 
   web:
     build:

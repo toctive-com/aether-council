@@ -20,6 +20,8 @@ export const DraftOutput = z.strictObject({
       text: z.string(),
       scopeTag: z.string(),
       citationsToSubAgents: z.array(z.string()),
+      /** Source ids (src-N) or URLs of pages the member found. */
+      citationsToSources: z.array(z.string()),
     }),
   ),
   deferrals: z.array(z.strictObject({ topic: z.string(), toAgentId: z.string().nullable() })),

@@ -22,6 +22,7 @@ import { CouncilsRepository } from '../../persistence/councils-repository.js';
 import { EventPersister } from '../../persistence/event-persister.js';
 import type { StoredSessionStatus } from '../../persistence/schema.js';
 import { SessionsRepository, type SessionRecord } from '../../persistence/sessions-repository.js';
+import { WebLinkReader, type LinkReader } from '../../web/link-reader.js';
 import { LlmAccessService } from '../llm-access/llm-access.service.js';
 import type { CreateSessionBody, PacingBody } from './sessions.dto.js';
 
@@ -65,6 +66,8 @@ export class SessionsService
   private readonly live = new Map<string, LiveSession>();
   private readonly openStreams = new Set<() => void>();
   private sweepTimer: NodeJS.Timeout | null = null;
+  /** Reads users' links; null when the operator turned link reading off. */
+  private readonly linkReader: LinkReader | null;
 
   constructor(
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
@@ -72,7 +75,11 @@ export class SessionsService
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly councils: CouncilsRepository,
     private readonly sessions: SessionsRepository,
-  ) {}
+  ) {
+    this.linkReader = config.web.linkReading
+      ? new WebLinkReader({ allowPrivate: config.web.allowPrivate })
+      : null;
+  }
 
   async onModuleInit(): Promise<void> {
     const interrupted = await this.sessions.markInterrupted();
@@ -127,6 +134,8 @@ export class SessionsService
       mode: body.mode,
       prompt: body.prompt,
       engine,
+      // Guests' links stay text: an anonymous visitor must not be able to make the server fetch.
+      ...(userId !== null && this.linkReader ? { linkReader: this.linkReader } : {}),
       sessionId: randomUUID(),
       ...(body.seed !== undefined ? { seed: body.seed } : {}),
       ...(body.pacing ? { pacing: body.pacing } : {}),

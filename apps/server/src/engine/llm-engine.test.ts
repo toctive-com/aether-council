@@ -54,6 +54,7 @@ function fakeModel(overrides: ((request: LlmRequest, call: number) => unknown)[]
               text: `On ${t}: this becomes a dependency before the launch date.`,
               scopeTag: t,
               citationsToSubAgents: [],
+              citationsToSources: [],
             })),
             deferrals: [],
           };
@@ -64,6 +65,7 @@ function fakeModel(overrides: ((request: LlmRequest, call: number) => unknown)[]
               text: `From my lane, the ${tags[0]} angle needs a decision before the launch date.`,
               scopeTag: tags[0],
               citationsToSubAgents: subs.slice(0, 1),
+              citationsToSources: [],
             },
           ],
           deferrals: [],
@@ -198,6 +200,7 @@ describe('LlmCouncilEngine', () => {
               text: 'Launch slips two weeks.',
               scopeTag: 'exec.milestones',
               citationsToSubAgents: [],
+              citationsToSources: [],
             },
           ],
           deferrals: [],

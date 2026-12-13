@@ -1,4 +1,5 @@
 import {
+  canSeeSource,
   memberModelOf,
   subAgentModelOf,
   type AgentId,
@@ -9,7 +10,7 @@ import {
 import { Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import type { AgentDraft } from '../agents/scope-guardrail.js';
-import { prompts } from '../agents/prompt-builder.js';
+import { prompts, type Evidence } from '../agents/prompt-builder.js';
 import { LlmHeadBrain } from '../head/llm-head.js';
 import type { HeadBrain } from '../head/types.js';
 import { LlmError, type LlmClient, type ModelTier } from './llm/types.js';
@@ -24,6 +25,7 @@ import type {
   CallOptions,
   CouncilEngine,
   EngineSession,
+  FindingRecord,
   PlanStepDraft,
   StepLinks,
   SubAgentFinding,
@@ -80,7 +82,14 @@ export class LlmCouncilEngine implements CouncilEngine {
     const agent = this.agent(session, request.agentId);
     const sub = agent.subAgents.find((s) => s.id === request.subAgentId);
     if (!sub) throw new Error(`"${request.subAgentId}" is not a sub-agent of "${agent.id}"`);
-    const prompt = prompts.subAgent(session.index, agent, sub, session.mode, session.prompt);
+    const prompt = prompts.subAgent(
+      session.index,
+      agent,
+      sub,
+      session.mode,
+      session.prompt,
+      session.sources.filter((s) => s.origin === 'link'),
+    );
     const out = await this.ask(
       'subagent',
       prompt,
@@ -106,7 +115,7 @@ export class LlmCouncilEngine implements CouncilEngine {
             agent,
             'problem',
             session.prompt,
-            request.findings,
+            evidence(session, request.agentId, request.findings),
             request.repairFeedback,
           )
         : prompts.position(
@@ -114,7 +123,7 @@ export class LlmCouncilEngine implements CouncilEngine {
             agent,
             session.mode,
             session.prompt,
-            request.findings,
+            evidence(session, request.agentId, request.findings),
             request.repairFeedback,
           );
     return toDraft(
@@ -138,7 +147,7 @@ export class LlmCouncilEngine implements CouncilEngine {
       agent,
       session.mode,
       session.prompt,
-      request.findings,
+      evidence(session, request.agentId, request.findings),
       request.target,
       request.repairFeedback,
     );
@@ -163,7 +172,7 @@ export class LlmCouncilEngine implements CouncilEngine {
       agent,
       session.mode,
       session.prompt,
-      request.findings,
+      evidence(session, request.agentId, request.findings),
       request.original,
       request.challenge,
       request.repairFeedback,
@@ -192,7 +201,7 @@ export class LlmCouncilEngine implements CouncilEngine {
             agent,
             session.mode,
             session.prompt,
-            request.findings,
+            evidence(session, request.agentId, request.findings),
             request.history,
             trigger.text,
             request.repairFeedback,
@@ -203,7 +212,7 @@ export class LlmCouncilEngine implements CouncilEngine {
             agent,
             session.mode,
             session.prompt,
-            request.findings,
+            evidence(session, request.agentId, request.findings),
             request.history,
             trigger.reasonInScope,
             trigger.triggeringClaim,
@@ -229,7 +238,7 @@ export class LlmCouncilEngine implements CouncilEngine {
       session.index,
       agent,
       session.prompt,
-      request.findings,
+      evidence(session, request.agentId, request.findings),
       request.repairFeedback,
     );
     const out = await this.ask(
@@ -390,12 +399,22 @@ export class LlmCouncilEngine implements CouncilEngine {
   }
 }
 
+/** A member's findings plus the sources it can see. */
+function evidence(
+  session: EngineSession,
+  agentId: AgentId,
+  findings: readonly FindingRecord[],
+): Evidence {
+  return { findings, sources: session.sources.filter((s) => canSeeSource(s, agentId)) };
+}
+
 function toDraft(out: z.infer<typeof OUTPUTS.draft.schema>): AgentDraft {
   return {
     claims: out.claims.map((c) => ({
       text: clip(c.text, LIMITS.claim),
       scopeTag: c.scopeTag,
       citationsToSubAgents: c.citationsToSubAgents,
+      ...(c.citationsToSources.length > 0 ? { citationsToSources: c.citationsToSources } : {}),
     })),
     deferrals: out.deferrals.map((d) => ({
       topic: clip(d.topic, LIMITS.topic),

@@ -2,6 +2,7 @@ import {
   formatDeferralLine,
   headNameOf,
   indexCouncil,
+  sourceDomain,
   type CitedPoint,
   type CouncilIndex,
   type ExecutionPlan,
@@ -50,6 +51,8 @@ export interface HtmlEntry {
   text: string;
   tags: { tag: string; label: string }[];
   sources: string[];
+  /** Pages (sources) the entry cites. */
+  pages: HtmlRef[];
   replyTo: HtmlRef | null;
   severity: Severity | null;
   streaming: boolean;
@@ -101,6 +104,15 @@ export interface HtmlPayload {
     chat: { role: 'user' | 'head'; summary: boolean; text: string; refs: HtmlRef[] }[];
   } | null;
   plan: HtmlPlan | null;
+  /** Pages read from the user's links or found by web searches. */
+  sources: {
+    id: string;
+    anchor: string;
+    title: string;
+    url: string;
+    origin: string;
+    error: string | null;
+  }[];
   violations: {
     seq: number;
     agentId: string;
@@ -117,13 +129,14 @@ export interface HtmlPayload {
 export function buildHtmlPayload(input: ExportInput): HtmlPayload {
   const { view } = input;
   const index = indexCouncil(view.council);
-  const anchors = new Set(
-    view.transcript.flatMap((e) =>
+  const anchors = new Set([
+    ...view.transcript.flatMap((e) =>
       e.kind === 'agent' || e.kind === 'user' || e.kind === 'head_directive'
         ? [anchorId(e.messageId)]
         : [],
     ),
-  );
+    ...view.sources.map((s) => anchorId(s.sourceId)),
+  ]);
   const ref = (messageId: string): HtmlRef => {
     const anchor = anchorId(messageId);
     return { messageId, anchor: anchors.has(anchor) ? anchor : null };
@@ -183,6 +196,21 @@ export function buildHtmlPayload(input: ExportInput): HtmlPayload {
             ),
           },
     plan: view.plan && planPayload(view.plan, index),
+    sources: view.sources.map((source) => ({
+      id: source.sourceId,
+      anchor: anchorId(source.sourceId),
+      title: source.title || sourceDomain(source.url),
+      url: source.url,
+      origin:
+        source.origin === 'link'
+          ? 'A link you sent'
+          : `Found by ${
+              source.foundBy?.subAgentId
+                ? subAgentName(index, source.foundBy.subAgentId)
+                : agentName(index, source.foundBy?.councilAgentId ?? '')
+            }`,
+      error: source.status === 'failed' ? (source.error ?? 'Not read') : null,
+    })),
     violations: view.violations.map((v) => ({
       seq: v.seq,
       agentId: v.agentId,
@@ -208,6 +236,7 @@ function entryPayload(
     meta: null,
     tags: [],
     sources: [],
+    pages: [],
     replyTo: null,
     severity: null,
     streaming: false,
@@ -226,6 +255,7 @@ function entryPayload(
         text: entry.text,
         tags: entry.scopeTags.map((tag) => ({ tag, label: scopeLabel(index, tag) })),
         sources: entry.citationsToSubAgents.map((id) => subAgentName(index, id)),
+        pages: entry.citationsToSources.map(ref),
         replyTo: entry.inReplyToMessageId ? ref(entry.inReplyToMessageId) : null,
         streaming: entry.streaming,
         cutShort: entry.cutShort === true,
@@ -249,6 +279,7 @@ function entryPayload(
         title: `${name(entry.agentId)} › ${subAgentName(index, entry.subAgentId)}`,
         meta: 'Sub-agent finding',
         text: entry.findingSummary,
+        pages: entry.sourceIds.map(ref),
         severity: entry.severity,
       };
     case 'deferral':
@@ -373,6 +404,7 @@ export function renderHtmlTranscript(input: ExportInput): string {
 <p class="count" id="count" aria-live="polite"></p>
 </div>
 <main id="views"></main>
+<section id="sources" class="card summary" aria-labelledby="sources-title" hidden></section>
 <footer class="report-footer" id="report-footer"></footer>
 </div>
 <script type="application/json" id="session-data">${embedJson(payload)}</script>
@@ -643,6 +675,30 @@ const SCRIPT = `
     chat.appendChild(chatList);
   }
 
+  /* sources: pages read or found */
+  if (data.sources.length) {
+    var sourcesNode = document.getElementById('sources');
+    sourcesNode.hidden = false;
+    var sourcesTitle = el('h2', null, 'Sources');
+    sourcesTitle.id = 'sources-title';
+    sourcesNode.appendChild(sourcesTitle);
+    var sourceList = el('ul');
+    data.sources.forEach(function (s) {
+      var li = el('li');
+      li.id = s.anchor;
+      li.appendChild(el('span', 'cite', s.id));
+      li.appendChild(document.createTextNode(' '));
+      var a = el('a', null, s.title);
+      a.href = s.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      li.appendChild(a);
+      li.appendChild(el('span', 'entry-meta', ' · ' + s.origin + (s.error ? ' · not read: ' + s.error : '')));
+      sourceList.appendChild(li);
+    });
+    sourcesNode.appendChild(sourceList);
+  }
+
   /* transcript */
   var views = document.getElementById('views');
   var transcriptView = el('section');
@@ -680,6 +736,11 @@ const SCRIPT = `
         chips.appendChild(chip);
       });
       li.appendChild(chips);
+    }
+    if (entry.pages.length) {
+      var pages = el('p', 'entry-foot', 'Pages:');
+      entry.pages.forEach(function (ref) { pages.appendChild(citeLink(ref)); });
+      li.appendChild(pages);
     }
     if (entry.sources.length || entry.replyTo) {
       var foot = el('p', 'entry-foot');

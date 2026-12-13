@@ -10,12 +10,29 @@ import { createInstantClock } from '../orchestrator/clock.js';
 import { COMMAND_RULES, CouncilSession } from '../orchestrator/council-session.js';
 import { headSummary, readMessages, resolveMember, sessionDigest } from './digest.js';
 import { normalizeHeadCommand, phraseQuestion } from './rule-head.js';
+import type { LinkReader } from '../web/link-reader.js';
 
 const council = findPresetCouncil('strategy-council')!;
 const PROMPT = 'Should we rebuild our checkout as microservices before Black Friday?';
 
-function createSession(options: { paused?: boolean; head?: { name?: string } } = {}) {
+const reader: LinkReader = {
+  read: (url) =>
+    Promise.resolve(
+      url.endsWith('/gone')
+        ? { status: 'failed', error: 'The page was not found (404)' }
+        : {
+            status: 'read',
+            title: 'Checkout study',
+            text: 'Conversion fell 8% after the redesign.',
+          },
+    ),
+};
+
+function createSession(
+  options: { paused?: boolean; head?: { name?: string }; links?: boolean } = {},
+) {
   return new CouncilSession({
+    ...(options.links ? { linkReader: reader } : {}),
     council: options.head ? { ...council, head: options.head } : council,
     mode: 'debate',
     prompt: PROMPT,
@@ -271,5 +288,44 @@ describe('demo Head commands', () => {
     await ask(session, 'summarise');
     expect(reduceEvents(session.events())).toEqual(session.view);
     expect(session.view.anomalies).toEqual([]);
+  });
+});
+
+describe('sources', () => {
+  it('reads a link in a question, cites it and lists it in the digest', async () => {
+    const session = await afterRound({ links: true });
+    const reply = await ask(session, 'What does https://example.com/study tell us?');
+    expect(reply.text).toContain('I read the page');
+    expect(reply.text).toContain('[src-1] Checkout study — https://example.com/study');
+    expect(reply.citations).toEqual(['src-1']);
+    const digest = sessionDigest(session.index, session.view, 'Head of Council');
+    expect(digest).toContain('Sources (pages read');
+    expect(digest).toContain('[src-1] Checkout study');
+    const read = readMessages(session.index, session.view, 'Head of Council', {
+      messageIds: ['src-1'],
+    });
+    expect(read).toMatchObject({ ok: true, citations: ['src-1'] });
+  });
+
+  it('lists the pages read, failed ones included, and says when there are none', async () => {
+    const none = await afterRound({ links: true });
+    expect((await ask(none, 'what do the links say?')).text).toMatch(/No pages have been read/);
+    const session = await afterRound({ links: true });
+    await session.sendUserMessage('See https://example.com/study and https://example.com/gone');
+    const reply = await ask(session, 'What does the page say?');
+    expect(reply.text).toContain('Pages read in this session:');
+    expect(reply.text).toContain('could not be read (The page was not found (404))');
+    expect(reply.citations).toEqual(['src-1']);
+  });
+
+  it('still asks members when the request carries a link', async () => {
+    const session = await afterRound({ links: true });
+    const reply = await ask(session, 'ask security about https://example.com/study');
+    expect(reply.text).toMatch(/^I asked Security & Risk\./);
+  });
+
+  it('explains that guests cannot have links read', async () => {
+    const session = await afterRound();
+    expect((await ask(session, 'Read https://example.com/study')).text).toMatch(/sign in/);
   });
 });

@@ -161,7 +161,16 @@ Every session has a Head of Council: a session-level agent that is not a member.
 
 - **Brains** (`HeadBrain` in `types.ts`): `RuleHeadBrain` (`rule-head.ts`) is the demo Head, a deterministic interpreter for fixed requests ("summarise", "ask X about P", "1-on-1 with X", "pause"…), used by the mock engine and whenever an engine brings no Head. `LlmHeadBrain` (`llm-head.ts`) is an action loop of up to 6 schema-constrained steps (`OUTPUTS.headStep`: reply, `read_messages`, `ask_members`, `floor`), with the session digest rebuilt each step. `LlmCouncilEngine` gets it with a separately budgeted client (`HEAD_TOKEN_BUDGET`), and it runs on `headModelOf(council)` (the Head's model, else the members').
 - **Tools** (`HeadTools`, lent by the session): `digest()`, `readMessages()` and `summary()` are pure functions of the session view (`digest.ts`); `askMembers()` emits `head:directed` and runs the members' replies exactly like a user message (trigger `{ kind: 'user', from: <Head name> }`, `session:exchange` bracket, guardrail, pacing gate, hand-raises after a spotlighted reply); `act()` checks `COMMAND_RULES`, emits `head:acted`, then calls `spotlight`, `invite`, `dismissPing` or `setPacing`. Closing is never available to it. Both refuse with an explanation, not an error, when the floor is not open.
-- **Output:** `head:replied` keeps only citations that name messages in the transcript. Members hear directives in their awareness; the chat never reaches them.
+- **Output:** `head:replied` keeps only citations that name messages in the transcript or sources. Members hear directives in their awareness; the chat never reaches them.
+
+### Sources: links and web search (`src/web`)
+
+Pages the council reads become sources (`source:added`, `src-N`), with their text in the event log so replays and exports keep what the agents saw.
+
+- **Links** (`link-reader.ts`): `CouncilSession.readLinks` finds the links in the prompt (before the sub-agents start), in a floor message (before the members answer) and in a question to the Head (before its turn), at most 5 per message and 20 per session, each read once. Sessions get a `LinkReader` only when a signed-in user started them, so guests cannot make the server fetch anything.
+- **Fetching** (`safe-fetch.ts`): http(s) only, no credentials; every DNS answer must be a public address (private, loopback, link-local, metadata, reserved and IPv4-mapped forms are refused), and the connection is pinned to the checked address so DNS rebinding cannot swap it; redirects are followed by hand and re-checked (5 at most); 10 s and 2 MB caps; gzip/deflate/br. `WEB_FETCH_ALLOW_PRIVATE=true` lifts the address check for local tests.
+- **Text** (`page-text.ts`): parse5 parses HTML; the article (or `main`) is read when it has substance, else the body without navigation, headers, footers, forms, scripts and hidden elements. Plain text, Markdown, CSV and JSON are read as they are; PDFs and binaries fail with a reason the user sees.
+- **Use:** prompts show each member the sources it can see (`canSeeSource`: links are shared, search results belong to the finder's member) within a character budget, and sub-agents the links. Claims cite them in `citationsToSources`; the guardrail strips citations of sources the speaker cannot see or that failed, as a `repaired` violation. The Head sees every source in its digest, reads one in full with `read_messages`, and can cite source ids.
 
 ### Governance
 
@@ -220,7 +229,7 @@ Stored statuses are `running`, `awaiting_user`, `closed` and `interrupted`. `bus
 
 ### Configuration
 
-All env vars are parsed once at boot by the zod schema in `src/config.ts`; invalid or missing values fail fast with every problem listed. `.env.example` documents each one. The groups are: database (`DATABASE_URL`, `AUTO_MIGRATE`; `DATABASE_URL_TEST` is read by tests), LLM (`LLM_PROVIDER`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`, provider keys and base URLs, `LLM_TEMPERATURE`, `LLM_REPLAY`, `SESSION_TOKEN_BUDGET`, `HEAD_TOKEN_BUDGET`), accounts (`SIGNUP_ENABLED`, `TRUST_PROXY`), server (`SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`, `TIMING_SCALE`, `SESSION_IDLE_TIMEOUT_MINUTES`, `COUNCIL_CONCURRENCY`, `SUBAGENT_CONCURRENCY`), and web (`VITE_API_URL`, baked in at build time; `VITE_E2E=1` exposes `window.__aether`).
+All env vars are parsed once at boot by the zod schema in `src/config.ts`; invalid or missing values fail fast with every problem listed. `.env.example` documents each one. The groups are: database (`DATABASE_URL`, `AUTO_MIGRATE`; `DATABASE_URL_TEST` is read by tests), LLM (`LLM_PROVIDER`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`, provider keys and base URLs, `LLM_TEMPERATURE`, `LLM_REPLAY`, `SESSION_TOKEN_BUDGET`, `HEAD_TOKEN_BUDGET`), links (`LINK_READING`, `WEB_FETCH_ALLOW_PRIVATE`), accounts (`SIGNUP_ENABLED`, `TRUST_PROXY`), server (`SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`, `TIMING_SCALE`, `SESSION_IDLE_TIMEOUT_MINUTES`, `COUNCIL_CONCURRENCY`, `SUBAGENT_CONCURRENCY`), and web (`VITE_API_URL`, baked in at build time; `VITE_E2E=1` exposes `window.__aether`).
 
 ## 4. Web (`apps/web`)
 

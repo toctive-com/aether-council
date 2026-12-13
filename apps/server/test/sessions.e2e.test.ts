@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { SessionView } from '@aether/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
@@ -466,6 +468,69 @@ describe('which engine a session gets', () => {
       expect(calls).toEqual([]);
     } finally {
       await spied.close();
+    }
+  });
+});
+
+describe('links in a session', () => {
+  it('reads links for signed-in users only, and never private addresses unless allowed', async () => {
+    const page = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(
+        '<html><head><title>Study</title></head><body><p>Conversion fell 8%.</p></body></html>',
+      );
+    });
+    await new Promise<void>((resolve) => page.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}/study`;
+    const local = await startApp({ env: { WEB_FETCH_ALLOW_PRIVATE: 'true' } });
+    try {
+      const run = async (target: NestFastifyApplication, cookie?: string) => {
+        const res = await target.inject({
+          method: 'POST',
+          url: '/api/sessions',
+          payload: {
+            councilId: 'strategy-council',
+            mode: 'problem',
+            prompt: `Read ${url}`,
+            seed: 5,
+          },
+          ...(cookie ? { headers: { cookie } } : {}),
+        });
+        expect(res.statusCode).toBe(201);
+        const id = res.json<Detail>().session.id;
+        return waitFor(async () => {
+          const d = (
+            await target.inject({
+              method: 'GET',
+              url: `/api/sessions/${id}`,
+              ...(cookie ? { headers: { cookie } } : {}),
+            })
+          ).json<Detail>();
+          return d.status === 'awaiting_user' ? d.view! : undefined;
+        });
+      };
+
+      const { cookie } = await signUp(local, 'links-user@example.com');
+      const read = await run(local, cookie);
+      expect(read.sources.map((s) => [s.sourceId, s.status, s.title, s.text])).toEqual([
+        ['src-1', 'read', 'Study', 'Conversion fell 8%.'],
+      ]);
+      expect(
+        read.transcript.some((e) => e.kind === 'agent' && e.citationsToSources.length > 0),
+      ).toBe(true);
+
+      expect((await run(local)).sources).toEqual([]); // a guest: links stay text
+
+      // The default server refuses private addresses, and says why.
+      const strict = await signUp(app, 'links-strict@example.com');
+      const refused = await run(app, strict.cookie);
+      expect(refused.sources[0]).toMatchObject({
+        status: 'failed',
+        error: expect.stringMatching(/private or local network/) as unknown,
+      });
+    } finally {
+      await local.close();
+      await new Promise<void>((resolve) => page.close(() => resolve()));
     }
   });
 });

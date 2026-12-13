@@ -2,12 +2,14 @@ import {
   agentHandles,
   formatDeferralLine,
   selectFloorOpen,
+  sourceDomain,
   toHandle,
   type AgentEntry,
   type AgentId,
   type CouncilIndex,
   type MessageId,
   type SessionView,
+  type SourceView,
   type TranscriptEntry,
   type TurnKind,
 } from '@aether/shared';
@@ -75,7 +77,9 @@ export function describeEntry(
       if (entry.text.length === 0) return null;
       return `[${entry.messageId}] ${nameOf(index, entry.agentId)} (${TURN_LABELS[entry.turnKind]}${
         entry.inReplyToMessageId ? `, replying to ${entry.inReplyToMessageId}` : ''
-      }${entry.streaming ? ', still speaking' : ''}): ${clip(entry.text, max)}`;
+      }${entry.streaming ? ', still speaking' : ''}${
+        entry.citationsToSources.length > 0 ? `, citing ${entry.citationsToSources.join(', ')}` : ''
+      }): ${clip(entry.text, max)}`;
     case 'user': {
       const to = entry.targetAgentId ? nameOf(index, entry.targetAgentId) : 'the council';
       return `[${entry.messageId}] The user, to ${to}: ${clip(entry.text, max)}`;
@@ -95,6 +99,24 @@ export function describeEntry(
     case 'finding':
       return null;
   }
+}
+
+/** One source with its id, where it came from and the start of its text. */
+export function describeSource(index: CouncilIndex, source: SourceView, max = 300): string {
+  const origin =
+    source.origin === 'link'
+      ? 'a link the user sent'
+      : source.foundBy
+        ? `found by ${nameOf(index, source.foundBy.councilAgentId)}${
+            source.foundBy.subAgentId
+              ? `'s sub-agent ${index.subAgent(source.foundBy.subAgentId)?.name ?? source.foundBy.subAgentId}`
+              : ''
+          } in a web search`
+        : 'found in a web search';
+  const head = `[${source.sourceId}] ${source.title || sourceDomain(source.url)} — ${source.url} (${origin})`;
+  return source.status === 'failed'
+    ? `${head}: could not be read (${source.error ?? 'unknown error'}).`
+    : `${head}: ${clip(source.text, max)}`;
 }
 
 /** The session at a glance: question, members and lanes, the floor, and the transcript. */
@@ -133,6 +155,13 @@ export function sessionDigest(
     '',
     'Transcript so far (oldest first):',
     ...(kept.length > 0 ? kept : ['(nothing said yet)']),
+    ...(view.sources.length > 0
+      ? [
+          '',
+          'Sources (pages read from the user’s links or found by web searches; read one in full with read_messages and its id):',
+          ...view.sources.slice(-20).map((source) => describeSource(index, source)),
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -144,6 +173,7 @@ export function readMessages(
   request: { readonly agentId?: AgentId; readonly messageIds?: readonly MessageId[] },
 ): HeadToolResult {
   const ids = new Set(request.messageIds ?? []);
+  const sources = view.sources.filter((source) => ids.has(source.sourceId));
   if (request.agentId !== undefined && !index.agent(request.agentId)) {
     return { ok: false, observation: `There is no member "${request.agentId}".` };
   }
@@ -160,6 +190,13 @@ export function readMessages(
   const lines: string[] = [];
   const citations: MessageId[] = [];
   let used = 0;
+  for (const source of sources) {
+    const line = describeSource(index, source, READ_MAX_CHARS);
+    if (used + line.length > READ_MAX_CHARS * 2) break;
+    used += line.length;
+    lines.push(line);
+    if (source.status === 'read') citations.push(source.sourceId);
+  }
   for (const entry of picked) {
     const line = describeEntry(index, entry, headName, READ_MAX_CHARS);
     if (line === null) continue;

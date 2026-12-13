@@ -132,6 +132,13 @@ const EnvSchema = z
         }
         return hops;
       }),
+    /** Read the pages behind links users send (signed-in sessions only). */
+    LINK_READING: bool(true),
+    /**
+     * Let link reading reach loopback and private-network addresses. Only for local development
+     * and tests: on a server it would let users probe the server's own network.
+     */
+    WEB_FETCH_ALLOW_PRIVATE: bool(false),
     LLM_PROVIDER: z.enum(['mock', 'openrouter', 'openai', 'anthropic', 'gemini']).default('mock'),
     TIMING_SCALE: positiveNumber('TIMING_SCALE', 1, { allowZero: true }),
     SESSION_IDLE_TIMEOUT_MINUTES: positiveNumber('SESSION_IDLE_TIMEOUT_MINUTES', 120),
@@ -276,6 +283,8 @@ export interface ServerConfig {
   sessionIdleTimeoutMs: number;
   /** Engine calls in flight per session: council turns drafted ahead, and sub-agent runs. */
   concurrency: { council: number; subAgents: number };
+  /** Reading the user's links (see web/link-reader.ts). */
+  web: { linkReading: boolean; allowPrivate: boolean };
 }
 
 /** Reads and validates process configuration once at boot; fails fast with every problem listed. */
@@ -324,6 +333,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
       trustProxy: e.TRUST_PROXY,
       secureCookies: e.WEB_ORIGIN.every((o) => o.startsWith('https://')),
     },
+    web: { linkReading: e.LINK_READING, allowPrivate: e.WEB_FETCH_ALLOW_PRIVATE },
     timingScale: e.TIMING_SCALE,
     sessionIdleTimeoutMs: e.SESSION_IDLE_TIMEOUT_MINUTES * 60_000,
     concurrency: {

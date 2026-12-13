@@ -1,5 +1,5 @@
-import type { AgentId, HeadAction } from '@aether/shared';
-import { headSummary, readMessages, resolveMember } from './digest.js';
+import { extractLinks, type AgentId, type HeadAction, type SourceView } from '@aether/shared';
+import { describeSource, headSummary, readMessages, resolveMember } from './digest.js';
 import type {
   HeadBrain,
   HeadReplyDraft,
@@ -25,6 +25,7 @@ export const HEAD_DEMO_COMMANDS: readonly {
   { what: 'Ask members', examples: ['ask X about P', 'ask everyone about P'] },
   { what: 'Run the floor', examples: ['1-on-1 with X', 'end the 1-on-1', 'invite X', 'dismiss X'] },
   { what: 'Pacing', examples: ['pause', 'resume'] },
+  { what: 'Pages read', examples: ['what do the links say?', 'a question with a link in it'] },
 ];
 
 const HELP = [
@@ -93,10 +94,31 @@ function floor(action: HeadAction, needsMember: boolean): Rule['run'] {
   };
 }
 
+/** What the pages in `sources` say, each cited; or that there are none. */
+function sourcesAnswer(input: HeadTurnInput, sources: readonly SourceView[], lead: string) {
+  if (sources.length === 0) {
+    return answer(
+      'No pages have been read in this session. Send a link (in a message or here) and I will read it.',
+    );
+  }
+  const lines = sources.map((source) => `- ${describeSource(input.index, source, 400)}`);
+  return answer(
+    [lead, ...lines].join('\n'),
+    sources.filter((source) => source.status === 'read').map((source) => source.sourceId),
+  );
+}
+
 const RULES: readonly Rule[] = [
   {
     pattern: /^(help|what can you do|commands)\b/i,
     run: () => Promise.resolve(answer(HELP)),
+  },
+  {
+    // Before "what did X say": "what does the page say" is about sources, not a member.
+    pattern:
+      /^(what (do|does|did) (the |these |those |that |this |your )?(links?|pages?|sources?|articles?)( (I|you) (sent|shared|read))? say|(show )?(the )?(sources|links|pages)( read)?)$/i,
+    run: (_m, input) =>
+      Promise.resolve(sourcesAnswer(input, input.view.sources, 'Pages read in this session:')),
   },
   {
     pattern: /^what (did|does|has) (?<who>.+?) (say|said|think|propose|recommend)\b/i,
@@ -152,6 +174,24 @@ const RULES: readonly Rule[] = [
   {
     pattern: /^(resume|unpause|continue|go on)( the session| please)?$/i,
     run: floor('resume', false),
+  },
+  // Before the catch-alls: a question with a link, or about the pages read.
+  {
+    // A question carrying links: they were read just before this turn.
+    pattern: /https?:\/\//i,
+    run: (_m, input) => {
+      const sent = new Set(extractLinks(input.question));
+      const read = input.view.sources.filter((s) => s.origin === 'link' && sent.has(s.url));
+      return Promise.resolve(
+        read.length === 0
+          ? answer('I could not read those links: link reading is available once you sign in.')
+          : sourcesAnswer(
+              input,
+              read,
+              `I read ${read.length === 1 ? 'the page' : `${read.length} pages`}; the members can cite ${read.length === 1 ? 'it' : 'them'} from now on:`,
+            ),
+      );
+    },
   },
   // Last: these words also appear inside the more specific requests above.
   {

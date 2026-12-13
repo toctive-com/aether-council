@@ -1,10 +1,13 @@
 import {
+  extractLinks,
   rankScopeMatches,
+  sourceDomain,
   type AgentId,
   type CouncilAgent,
   type ScopeItem,
   type ScopeTag,
   type Severity,
+  type SourceView,
   type SubAgent,
   type SubAgentId,
 } from '@aether/shared';
@@ -159,6 +162,10 @@ export class MockCouncilEngine implements CouncilEngine {
         citationsToSubAgents: support.citations,
       };
     });
+
+    const fromPrompt = session.sources.filter((s) => s.origin === 'link' && s.messageId === null);
+    const sourceClaim = this.sourceClaim(fromPrompt, items[0]);
+    if (sourceClaim) claims.push(sourceClaim);
 
     const deferrals: DraftDeferral[] = [];
     if (agent.scope.out.length > 0 && rng.chance(this.options.deferralRate)) {
@@ -327,7 +334,7 @@ export class MockCouncilEngine implements CouncilEngine {
       own.length > 0
         ? own.slice(0, 2).map((m) => this.itemFor(agent, m.tag))
         : this.primaryItems(session, agent, rng, 1);
-    const claims = items.map((item) => {
+    const claims = items.map((item): DraftClaim => {
       const support = this.supportFor(agent, item.tag, findings);
       return {
         text: fill(rng.pick(REPLY_TEMPLATES), {
@@ -338,6 +345,13 @@ export class MockCouncilEngine implements CouncilEngine {
         citationsToSubAgents: support.citations,
       };
     });
+    // Links in this very message: the user wants them looked at.
+    const sent = new Set(extractLinks(text));
+    const sourceClaim = this.sourceClaim(
+      session.sources.filter((s) => s.origin === 'link' && sent.has(s.url)),
+      items[0],
+    );
+    if (sourceClaim) claims.push(sourceClaim);
     return { claims, deferrals };
   }
 
@@ -460,6 +474,25 @@ export class MockCouncilEngine implements CouncilEngine {
     return fill(rng.pick(CONSEQUENCE_TEMPLATES), { issue: this.issue(session, sourceId, item) });
   }
 
+  /**
+   * A claim quoting the first readable page among `sources`, so the demo shows link reading
+   * end to end. The mock cannot reason about the page; it quotes its opening sentence.
+   */
+  private sourceClaim(
+    sources: readonly SourceView[],
+    item: ScopeItem | undefined,
+  ): DraftClaim | null {
+    const source = sources.find((s) => s.status === 'read');
+    if (!source || !item) return null;
+    const name = source.title || sourceDomain(source.url);
+    return {
+      text: `The page you shared, "${name}", bears on ${lowerLabel(item.label)}: "${openingSentence(source.text)}"`,
+      scopeTag: item.tag,
+      citationsToSubAgents: [],
+      citationsToSources: [source.sourceId],
+    };
+  }
+
   /** Own sub-agents that reported on `tag`, strongest finding first. */
   private supportFor(
     agent: CouncilAgent,
@@ -484,4 +517,12 @@ export class MockCouncilEngine implements CouncilEngine {
     }
     return rng.pick(agent.scope.out);
   }
+}
+
+/** The first sentence of a page's text, at most 160 characters. */
+function openingSentence(text: string): string {
+  const flat = text.replace(/\s+/gu, ' ').trim();
+  const end = flat.search(/[.!?](\s|$)/u);
+  const sentence = end > 0 ? flat.slice(0, end + 1) : flat;
+  return sentence.length > 160 ? `${sentence.slice(0, 159)}…` : sentence;
 }

@@ -30,7 +30,11 @@ const FALLBACK = 'this proposal';
  */
 export function extractFocus(prompt: string): PromptFocus {
   // Keep "$29", "€10k" and "C++" intact; split on everything else that is not part of a word.
-  const tokens = prompt.split(/[^\p{L}\p{N}+'’$€£%-]+/u).filter((t) => t.length > 0);
+  // Links are sources, not topics ("https example com" is nobody's focus).
+  const tokens = prompt
+    .replace(/\bhttps?:\/\/\S+/giu, ' ')
+    .split(/[^\p{L}\p{N}+'’$€£%-]+/u)
+    .filter((t) => t.length > 0);
   const phrases: string[] = [];
   let run: string[] = [];
 
