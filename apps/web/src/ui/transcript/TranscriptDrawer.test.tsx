@@ -351,6 +351,37 @@ describe('TranscriptDrawer entries', () => {
       expect(highlighted()).toEqual([entryOfKind('agent')[1]]);
     });
 
+    it('keeps looking for a message that renders a few frames late', () => {
+      const s = debate();
+      const { rerenderWith } = setup(s.view());
+      rerenderWith({ jumpRequest: { messageId: 'm9', nonce: 1 } });
+      flushFrames();
+      flushFrames();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      rerenderWith({
+        view: s.start('product', 'm9').view(),
+        jumpRequest: { messageId: 'm9', nonce: 1 },
+      });
+      flushFrames();
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+      expect(highlighted().map((e) => e.dataset.messageId)).toEqual(['m9']);
+    });
+
+    it("jumps to the Head of Council's questions to members", () => {
+      const s = debate();
+      s.push(
+        s.f.emit('head:directed', {
+          messageId: 'h1',
+          text: 'Security, how long would the review take?',
+          targetAgentIds: ['security'],
+        }),
+      );
+      const { rerenderWith } = setup(s.view());
+      rerenderWith({ jumpRequest: { messageId: 'h1', nonce: 1 } });
+      flushFrames();
+      expect(highlighted()).toEqual(entryOfKind('head_directive'));
+    });
+
     it('honours each request once, even when a tab switch remounts the log', () => {
       const view = debate().view();
       const { rerenderWith } = setup(view, { tab: 'agent', selectedAgentId: 'security' });

@@ -402,6 +402,18 @@ describe('Head of Council entries', () => {
         type: 'head:acted',
         payload: { action: 'pause', councilAgentId: null, note: 'Paused the session' },
       },
+      { ...at(3), type: 'head:asked', payload: { messageId: 'msg-901', text: 'Summarise so far' } },
+      {
+        ...at(4),
+        type: 'head:replied',
+        payload: {
+          messageId: 'msg-902',
+          replyTo: 'msg-901',
+          text: 'Security wants a faster review.',
+          citations: ['msg-900'],
+          kind: 'summary',
+        },
+      },
     ];
     return { ...base, events, view: reduceEvents(events)! };
   }
@@ -411,6 +423,31 @@ describe('Head of Council entries', () => {
     expect(md).toContain('**Head of Council** → Security & Risk');
     expect(md).toContain('Security, what would make the review faster?');
     expect(md).toContain('> _Head of Council:_ Paused the session');
+  });
+
+  it('include the private chat with the Head, with linked sources', () => {
+    const md = renderMarkdownReport(withHead());
+    expect(md).toContain('## Head of Council');
+    expect(md).toContain('_Your private chat with Head of Council; members did not see it._');
+    expect(md).toContain('**You**\n\nSummarise so far');
+    expect(md).toContain('**Head of Council** · summary\n\nSecurity wants a faster review.');
+    expect(md).toContain('_Sources: [msg-900](#msg-900)_');
+
+    const data = buildHtmlPayload(withHead());
+    expect(data.head).toEqual({
+      name: 'Head of Council',
+      chat: [
+        { role: 'user', summary: false, text: 'Summarise so far', refs: [] },
+        {
+          role: 'head',
+          summary: true,
+          text: 'Security wants a faster review.',
+          refs: [expect.objectContaining({ anchor: 'msg-900' })],
+        },
+      ],
+    });
+    expect(buildHtmlPayload(input('debate')).head).toBeNull();
+    expect(renderMarkdownReport(input('debate'))).not.toContain('## Head of Council');
   });
 
   it('render in the HTML payload, with an anchor for the directive', () => {

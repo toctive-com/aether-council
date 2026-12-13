@@ -115,7 +115,9 @@ export function renderMarkdownReport(input: ExportInput): string {
   const index = indexCouncil(view.council);
   const anchors = new Set(
     view.transcript.flatMap((e) =>
-      e.kind === 'agent' || e.kind === 'user' ? [anchorId(e.messageId)] : [],
+      e.kind === 'agent' || e.kind === 'user' || e.kind === 'head_directive'
+        ? [anchorId(e.messageId)]
+        : [],
     ),
   );
   const cite = (messageIds: readonly string[]) =>
@@ -131,11 +133,30 @@ export function renderMarkdownReport(input: ExportInput): string {
     promptSection(view),
     councilSection(view),
     summarySection(view, index, cite),
+    headChatSection(view, cite),
     view.plan ? planSection(view.plan, index) : null,
     transcriptSection(view, index, cite),
     view.violations.length > 0 ? auditSection(view, index) : null,
   ].filter((s): s is string => s !== null);
   return `${sections.join('\n\n')}\n`;
+}
+
+/** The private chat with the Head of Council, when there was one. */
+function headChatSection(view: SessionView, cite: Cite): string | null {
+  if (view.head.chat.length === 0) return null;
+  const name = inline(headNameOf(view.council));
+  const parts = [`## ${name}`, '', `_Your private chat with ${name}; members did not see it._`];
+  for (const message of view.head.chat) {
+    const who =
+      message.role === 'user'
+        ? '**You**'
+        : `**${name}**${message.kind === 'summary' ? ' · summary' : ''}`;
+    parts.push('', who, '', paragraph(message.text));
+    if (message.role === 'head' && message.citations.length > 0) {
+      parts.push('', `_Sources: ${cite(message.citations)}_`);
+    }
+  }
+  return parts.join('\n');
 }
 
 function header({ view, exportedAt, status }: ExportInput): string {

@@ -95,6 +95,11 @@ export interface HtmlPayload {
     chair: HtmlPoint[];
     sections: { agentId: string; agentName: string; points: HtmlPoint[] }[];
   } | null;
+  /** The private chat with the Head of Council; null when there was none. */
+  head: {
+    name: string;
+    chat: { role: 'user' | 'head'; summary: boolean; text: string; refs: HtmlRef[] }[];
+  } | null;
   plan: HtmlPlan | null;
   violations: {
     seq: number;
@@ -161,6 +166,22 @@ export function buildHtmlPayload(input: ExportInput): HtmlPayload {
           points: s.points.map(point),
         })),
     },
+    head:
+      view.head.chat.length === 0
+        ? null
+        : {
+            name: headNameOf(view.council),
+            chat: view.head.chat.map((m) =>
+              m.role === 'user'
+                ? { role: 'user' as const, summary: false, text: m.text, refs: [] }
+                : {
+                    role: 'head' as const,
+                    summary: m.kind === 'summary',
+                    text: m.text,
+                    refs: m.citations.map(ref),
+                  },
+            ),
+          },
     plan: view.plan && planPayload(view.plan, index),
     violations: view.violations.map((v) => ({
       seq: v.seq,
@@ -344,6 +365,7 @@ export function renderHtmlTranscript(input: ExportInput): string {
 <header id="report-header" class="report-header"></header>
 <noscript><p class="notice">This transcript is rendered by an inline script. Enable JavaScript to read it, or use the Markdown export.</p></noscript>
 <section id="summary" class="card summary" aria-labelledby="summary-title" hidden></section>
+<section id="head-chat" class="card summary" aria-labelledby="head-chat-title" hidden></section>
 <nav class="tabs" id="tabs" aria-label="Transcript views"></nav>
 <div class="toolbar" id="toolbar">
 <label class="search"><span class="visually-hidden">Search transcript</span><input id="search" type="search" placeholder="Search transcript" autocomplete="off"></label>
@@ -599,6 +621,26 @@ const SCRIPT = `
       });
       summary.appendChild(details);
     }
+  }
+
+  /* Head of Council: the private chat */
+  if (data.head) {
+    var chat = document.getElementById('head-chat');
+    chat.hidden = false;
+    var chatTitle = el('h2', null, data.head.name);
+    chatTitle.id = 'head-chat-title';
+    chat.appendChild(chatTitle);
+    chat.appendChild(el('p', 'empty', 'Your private chat with ' + data.head.name + '; members did not see it.'));
+    var chatList = el('ul');
+    data.head.chat.forEach(function (m) {
+      var li = el('li');
+      var who = m.role === 'user' ? 'You' : data.head.name + (m.summary ? ' · summary' : '');
+      li.appendChild(el('strong', null, who + ': '));
+      li.appendChild(document.createTextNode(m.text));
+      m.refs.forEach(function (ref) { li.appendChild(citeLink(ref)); });
+      chatList.appendChild(li);
+    });
+    chat.appendChild(chatList);
   }
 
   /* transcript */

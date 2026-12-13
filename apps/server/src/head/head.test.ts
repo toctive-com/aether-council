@@ -234,6 +234,11 @@ describe('demo Head commands', () => {
       /There is no member called “Legal”/,
     );
     expect((await ask(session, 'sing a song')).text).toMatch(/^I didn't understand that\./);
+    // Pacing words inside a longer request are not pacing commands.
+    await ask(session, 'wait, what did Product say?');
+    await ask(session, 'continue the summary');
+    expect(session.pacing.paused).toBe(false);
+    expect(session.events().some((e) => e.type === 'head:acted')).toBe(false);
     expect((await ask(session, 'help')).text).toMatch(/ask X about P/);
   });
 

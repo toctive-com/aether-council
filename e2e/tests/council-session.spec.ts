@@ -17,6 +17,9 @@ async function convene(page: Page, sample: string, options: { paused?: boolean }
   if (options.paused) await page.getByRole('checkbox', { name: 'Start paused' }).check();
   await page.getByRole('button', { name: /^Convene/ }).click();
   await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  // The URL changes before the session page has loaded its data and code; on a busy machine
+  // (three workers, software WebGL) that takes longer than the default 5 s.
+  await expect(page.getByTestId('session-mode')).toBeVisible({ timeout: 15_000 });
 }
 
 test.describe('start page', () => {

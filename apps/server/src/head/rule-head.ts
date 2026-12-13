@@ -144,8 +144,15 @@ const RULES: readonly Rule[] = [
   },
   { pattern: /^(invite|let) (?<who>.+?)( speak| in)?$/i, run: floor('invite', true) },
   { pattern: /^dismiss (?<who>.+?)(['’]s hand)?$/i, run: floor('dismiss', true) },
-  { pattern: /^(pause|hold on|wait)\b/i, run: floor('pause', false) },
-  { pattern: /^(resume|continue|unpause|go on)\b/i, run: floor('resume', false) },
+  // Whole requests only: "wait, what did Legal say?" or "continue the summary" are not pacing.
+  {
+    pattern: /^(pause|hold on)( the session| for now| please)?$/i,
+    run: floor('pause', false),
+  },
+  {
+    pattern: /^(resume|unpause|continue|go on)( the session| please)?$/i,
+    run: floor('resume', false),
+  },
   // Last: these words also appear inside the more specific requests above.
   {
     pattern: /\b(disagree\w*|conflicts?|contention|unresolved|open questions?)\b/i,

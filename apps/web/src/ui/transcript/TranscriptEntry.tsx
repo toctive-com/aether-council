@@ -58,7 +58,7 @@ export const TranscriptEntryView = memo(function TranscriptEntryView(props: Tran
     case 'agent':
       return <AgentMessage {...props} entry={entry} />;
     case 'user':
-      return <UserMessage entry={entry} council={props.council} />;
+      return <UserMessage entry={entry} council={props.council} highlighted={props.highlighted} />;
     case 'deferral':
       return <DeferralLine entry={entry} council={props.council} />;
     case 'challenge':
@@ -68,7 +68,9 @@ export const TranscriptEntryView = memo(function TranscriptEntryView(props: Tran
     case 'finding':
       return <FindingRow entry={entry} council={props.council} />;
     case 'head_directive':
-      return <HeadDirective entry={entry} council={props.council} />;
+      return (
+        <HeadDirective entry={entry} council={props.council} highlighted={props.highlighted} />
+      );
     case 'head_action':
       return <HeadActionLine entry={entry} council={props.council} />;
   }
@@ -257,12 +259,21 @@ function AgentMessage({
 
 /* ----------------------------------------------------------------- user message */
 
-function UserMessage({ entry, council }: { entry: UserEntry; council: CouncilIndex }) {
+function UserMessage({
+  entry,
+  council,
+  highlighted,
+}: {
+  entry: UserEntry;
+  council: CouncilIndex;
+  highlighted: boolean;
+}) {
   const target = entry.targetAgentId === null ? 'Council' : agentName(council, entry.targetAgentId);
   return (
     <EntryShell
       entry={entry}
       messageId={entry.messageId}
+      highlighted={highlighted}
       className="ml-auto flex w-fit max-w-[88%] flex-col items-end"
     >
       <p className="mb-1 text-[11px] text-faint">
@@ -404,12 +415,21 @@ export function HeadGlyph({ className = 'size-3.5' }: { className?: string }) {
 }
 
 /** The Head of Council addressing members: a message in the shared transcript. */
-function HeadDirective({ entry, council }: { entry: HeadDirectiveEntry; council: CouncilIndex }) {
+function HeadDirective({
+  entry,
+  council,
+  highlighted,
+}: {
+  entry: HeadDirectiveEntry;
+  council: CouncilIndex;
+  highlighted: boolean;
+}) {
   const everyone = entry.targetAgentIds.length === council.agentIds.length;
   return (
     <EntryShell
       entry={entry}
       messageId={entry.messageId}
+      highlighted={highlighted}
       className="rounded-lg border border-head/35 bg-head/8 px-3 py-2"
     >
       <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-faint">

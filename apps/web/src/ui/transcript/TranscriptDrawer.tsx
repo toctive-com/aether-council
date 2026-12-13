@@ -53,6 +53,11 @@ const STICK_THRESHOLD_PX = 48;
 const HIGHLIGHT_MS = 1600;
 /** How long after a jump scroll events cannot re-pin the list to the live edge. */
 const JUMP_SETTLE_MS = 1000;
+/**
+ * Frames to keep looking for a cited message: an expanded drawer or switched tab may render
+ * its entries a few frames late on a busy machine, and a citation must never do nothing.
+ */
+const JUMP_MAX_FRAMES = 60;
 const AGENT_TAB_HINT = 'Select an agent in the hall';
 
 /** Live council transcript: filter tabs, auto-following log, collapsible to a rail. */
@@ -430,11 +435,12 @@ function TranscriptLog({
     setSeenSignature(signature);
   };
 
-  const jumpTo = useCallback((messageId: MessageId) => {
+  /** Scrolls to and highlights a message; false when it is not rendered (yet). */
+  const jumpTo = useCallback((messageId: MessageId): boolean => {
     const target = listRef.current?.querySelector<HTMLElement>(
-      `[data-message-id="${CSS.escape(messageId)}"]:is([data-kind="agent"], [data-kind="user"])`,
+      `[data-message-id="${CSS.escape(messageId)}"]:is([data-kind="agent"], [data-kind="user"], [data-kind="head_directive"])`,
     );
-    if (!target) return;
+    if (!target) return false;
     jumping.current = true;
     clearTimeout(jumpTimer.current);
     // A smooth scroll is over well within this; `scrollend` is not in every browser.
@@ -448,19 +454,27 @@ function TranscriptLog({
     setHighlightId(messageId);
     clearTimeout(highlightTimer.current);
     highlightTimer.current = setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+    return true;
   }, []);
 
   // Next frame: a log remounted by the tab switch has laid out its entries by then. The
   // request is taken inside the callback so a cancelled frame (StrictMode) does not lose it.
   useEffect(() => {
     if (jumpNonce === null) return;
-    const frame = requestAnimationFrame(() => {
-      const messageId = takeJump();
-      if (messageId === null) return;
-      // Reading a cited message is not following the live edge.
-      setPinned(false);
-      jumpTo(messageId);
-    });
+    let frame = 0;
+    let messageId: MessageId | null = null;
+    let tries = 0;
+    const attempt = () => {
+      if (messageId === null) {
+        messageId = takeJump();
+        if (messageId === null) return;
+        // Reading a cited message is not following the live edge.
+        setPinned(false);
+      }
+      if (jumpTo(messageId) || ++tries >= JUMP_MAX_FRAMES) return;
+      frame = requestAnimationFrame(attempt);
+    };
+    frame = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(frame);
   }, [jumpNonce, takeJump, jumpTo]);
 

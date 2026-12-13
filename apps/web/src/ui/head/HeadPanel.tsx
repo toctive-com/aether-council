@@ -153,7 +153,9 @@ export function HeadPanel({ view, index, onAsk, onShowMessage, className = '' }:
                 rows={2}
                 value={text}
                 maxLength={MAX_MESSAGE}
-                disabled={busy}
+                // Never disabled: that would drop keyboard focus on every question. You can
+                // type the next one while the Head works; only sending waits.
+                aria-describedby={busy ? `${id}-busy` : undefined}
                 placeholder={busy ? `${name} is working…` : `Ask ${name}…`}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={onKeyDown}
@@ -167,6 +169,11 @@ export function HeadPanel({ view, index, onAsk, onShowMessage, className = '' }:
                 {sending ? 'Sending…' : 'Ask'}
               </button>
             </div>
+            {busy && (
+              <p id={`${id}-busy`} className="sr-only">
+                {name} is working; you can send once it has answered.
+              </p>
+            )}
             {error ? (
               <p role="alert" className="text-xs text-danger">
                 {error}

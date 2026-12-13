@@ -103,6 +103,9 @@ test.describe('Head of Council', () => {
     ).text();
     expect(markdown).toContain('**Head of Council** → ');
     expect(markdown).toContain('Do you think we can launch in Q3?');
+    // The private chat is part of the report too.
+    expect(markdown).toContain('## Head of Council');
+    expect(markdown).toContain('ask everyone whether we can launch in Q3');
   });
 
   test('the editor names the Head, and sessions use that name', async ({ page }) => {

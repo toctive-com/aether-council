@@ -403,7 +403,12 @@ export class CouncilSession {
    * reply, and anything the Head did on the floor meanwhile, are events.
    */
   askHead(text: string): Promise<void> {
-    this.guard('askHead');
+    if (!COMMAND_RULES.askHead.includes(this.statusValue)) {
+      throw new SessionCommandError(
+        'INVALID_STATE',
+        `${this.headName} cannot be asked while the session is ${this.statusValue.replace('_', ' ')}`,
+      );
+    }
     const question = text.trim();
     if (question.length === 0)
       throw new SessionCommandError('EMPTY_MESSAGE', 'The message is empty');
@@ -449,7 +454,7 @@ export class CouncilSession {
       if (this.view.closed !== null) return;
       const known = this.view.messageIndex;
       const citations = [...new Set(draft.citations)]
-        .filter((id) => id in known)
+        .filter((id) => Object.hasOwn(known, id))
         .slice(0, MAX_HEAD_CITATIONS);
       const reply = draft.text.trim() || 'I have nothing to add.';
       this.log.append('head:replied', {

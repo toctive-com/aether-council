@@ -144,14 +144,24 @@ describe('HeadPanel', () => {
     expect(screen.queryByText(/Demo mode: fixed requests only/)).toBeNull();
   });
 
-  it('locks the composer while the Head works and explains demo mode', () => {
+  it('holds sending while the Head works but keeps the box (and focus) usable', async () => {
     const working = viewWith((f) => [
       f.emit('head:asked', { messageId: 'msg-2', text: 'Ask everyone about risk' }),
       f.emit('head:working', { working: true }),
     ]);
-    render(<HeadPanel view={working} index={index} onAsk={vi.fn()} onShowMessage={() => {}} />);
+    const onAsk = vi.fn();
+    render(<HeadPanel view={working} index={index} onAsk={onAsk} onShowMessage={() => {}} />);
     expect(screen.getByTestId('head-working')?.textContent).toContain('Working…');
-    expect(screen.getByTestId<HTMLTextAreaElement>('head-input').disabled).toBe(true);
+    const input = screen.getByTestId<HTMLTextAreaElement>('head-input');
+    expect(input.disabled).toBe(false);
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toMatch(
+      /is working; you can send once it has answered/,
+    );
+    await userEvent.type(input, 'next question{Enter}');
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('next question');
+    expect(onAsk).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ask' }).disabled).toBe(true);
     for (const prompt of HEAD_QUICK_PROMPTS)
       expect(screen.getByRole<HTMLButtonElement>('button', { name: prompt }).disabled).toBe(true);
   });
