@@ -13,6 +13,8 @@ export interface AetherTestHook {
   floor: string | null;
   quality: 'high' | 'medium' | 'low';
   orbs: number;
+  /** Whether the Head of Council is working (lit), or null when the hall shows no Head. */
+  headActive: boolean | null;
   frames: number;
 }
 
@@ -33,6 +35,7 @@ export function publishTestState(patch: Partial<AetherTestHook>): void {
     floor: null,
     quality: 'high',
     orbs: 0,
+    headActive: null,
     frames: 0,
     ...window.__aether,
     ...patch,

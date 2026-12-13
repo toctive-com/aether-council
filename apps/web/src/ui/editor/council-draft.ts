@@ -346,3 +346,30 @@ export function setSubAgentModel(
     subAgents: a.subAgents.map((s, k) => (k === subIndex ? withOptional(s, 'model', model) : s)),
   }));
 }
+
+type HeadDraft = NonNullable<CouncilDraft['head']>;
+
+/**
+ * Sets or (with null or '') clears one of the Head of Council's fields. A Head left with
+ * nothing customised is dropped entirely, so such councils keep no empty `head` block.
+ */
+function setHeadField<K extends keyof HeadDraft>(
+  draft: CouncilDraft,
+  key: K,
+  value: HeadDraft[K] | null,
+): CouncilDraft {
+  const head = withOptional(draft.head ?? {}, key, value === '' ? null : value);
+  return Object.keys(head).length > 0 ? { ...draft, head } : withOptional(draft, 'head', null);
+}
+
+/** The Head's display name; empty or null falls back to DEFAULT_HEAD_NAME. */
+export const setHeadName = (draft: CouncilDraft, name: string | null) =>
+  setHeadField(draft, 'name', name);
+
+/** Extra guidance for how the Head runs this council; empty or null removes it. */
+export const setHeadInstructions = (draft: CouncilDraft, text: string | null) =>
+  setHeadField(draft, 'instructions', text);
+
+/** The Head's own model; null inherits the members' model. */
+export const setHeadModel = (draft: CouncilDraft, model: string | null) =>
+  setHeadField(draft, 'model', model);

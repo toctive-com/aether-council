@@ -5,11 +5,12 @@ import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Hall2DProps } from '../ui/hall/Hall2D';
-import { describeSeat, idleHallAgent } from '../ui/hall/hall-state';
+import { HEAD_COLOR, describeHead, describeSeat, idleHallAgent } from '../ui/hall/hall-state';
 import { Amphitheater } from './Amphitheater';
 import { CameraRig } from './CameraRig';
 import { useCameraStore } from './camera-store';
 import { Dais } from './Dais';
+import { HeadCrown } from './HeadCrown';
 import { labelRef, useLabelRegistry } from './label-registry';
 import { LabelProjector } from './LabelProjector';
 import { ARC_MAX } from './layout';
@@ -37,6 +38,7 @@ export default function Hall3D(props: Hall3DProps) {
     spotlightAgentId,
     selectedAgentId,
     onSelectAgent,
+    head,
     className = '',
   } = props;
   const seats = useMemo(() => worldSeats(council.agents.length), [council.agents.length]);
@@ -95,6 +97,7 @@ export default function Hall3D(props: Hall3DProps) {
         new THREE.Vector3(seat.position[0], seat.position[1] + 3.1, seat.position[2]),
       );
     });
+    anchors.set(HEAD_LABEL, new THREE.Vector3(0, HEAD_CROWN_Y + 0.75, 0));
   }, [labels, seats, council.agents]);
 
   useEffect(() => {
@@ -115,6 +118,7 @@ export default function Hall3D(props: Hall3DProps) {
   );
   const focus = focusIndex >= 0 ? seats[focusIndex]! : null;
 
+  const headActive = head ? head.active : null;
   useEffect(() => {
     if (!testHookEnabled) return;
     publishTestState({
@@ -127,8 +131,9 @@ export default function Hall3D(props: Hall3DProps) {
       floor: floorId ?? null,
       quality,
       orbs: swarm.reduce((n, m) => n + m.subAgents.length, 0),
+      headActive,
     });
-  }, [council.agents, stateOf, selectedAgentId, floorId, quality, swarm]);
+  }, [council.agents, stateOf, selectedAgentId, floorId, quality, swarm, headActive]);
 
   const onPose = useCallback((pose: CameraPose & { preset: string }) => {
     publishTestState({
@@ -185,6 +190,7 @@ export default function Hall3D(props: Hall3DProps) {
 
         <Amphitheater seats={seats} />
         <Dais mode={mode} phase={phase} />
+        {head && <HeadCrown active={head.active} y={HEAD_CROWN_Y} />}
         {council.agents.map((agent, i) => {
           const state = stateOf(i);
           return (
@@ -252,6 +258,23 @@ export default function Hall3D(props: Hall3DProps) {
             </div>
           );
         })}
+        {head && (showNames || head.active) && (
+          <div
+            ref={labelRef(labels, HEAD_LABEL)}
+            data-testid="head-nameplate"
+            className="absolute top-0 left-0 rounded-full border bg-panel-solid/80 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap shadow-lg backdrop-blur"
+            style={{
+              visibility: 'hidden',
+              color: HEAD_COLOR,
+              borderColor: head.active ? HEAD_COLOR : 'var(--color-line)',
+            }}
+          >
+            <span aria-hidden className="mr-1">
+              ♛
+            </span>
+            {head.name}
+          </div>
+        )}
         {hovered &&
           (() => {
             const index = council.agents.findIndex((a) => a.id === hovered);
@@ -282,7 +305,17 @@ export default function Hall3D(props: Hall3DProps) {
           })()}
       </div>
 
-      {/* Accessible mirror of the seats: keyboard and screen-reader access to every member. */}
+      {/* Accessible mirror of the scene: the Head (not a control: it has its own panel), then
+          keyboard and screen-reader access to every member. */}
+      {head && (
+        <p
+          role="img"
+          aria-label={describeHead(head)}
+          data-testid="hall-head"
+          data-active={head.active ? 'true' : 'false'}
+          className="sr-only"
+        />
+      )}
       <ul aria-label="Council members" className="sr-only">
         {council.agents.map((agent, i) => {
           const state = stateOf(i);
@@ -306,6 +339,11 @@ export default function Hall3D(props: Hall3DProps) {
     </div>
   );
 }
+
+/** Height of the Head's crown: above the topic core (y 2.5) and the speaker beams' arcs. */
+const HEAD_CROWN_Y = 4.3;
+/** Label-registry key of the Head's nameplate; agent ids are slugs, so it cannot collide. */
+const HEAD_LABEL = '@head';
 
 const STATUS_TEXT: Record<AgentStatus, string> = {
   idle: 'Idle',

@@ -1,11 +1,14 @@
 import {
   formatDeferralLine,
+  headNameOf,
   type AgentEntry,
   type AgentId,
   type ChallengeEntry,
   type CouncilIndex,
   type DeferralEntry,
   type FindingEntry,
+  type HeadActionEntry,
+  type HeadDirectiveEntry,
   type MessageId,
   type PingEntry,
   type Severity,
@@ -64,6 +67,10 @@ export const TranscriptEntryView = memo(function TranscriptEntryView(props: Tran
       return <PingLine entry={entry} council={props.council} />;
     case 'finding':
       return <FindingRow entry={entry} council={props.council} />;
+    case 'head_directive':
+      return <HeadDirective entry={entry} council={props.council} />;
+    case 'head_action':
+      return <HeadActionLine entry={entry} council={props.council} />;
   }
 });
 
@@ -372,6 +379,71 @@ function PingLine({ entry, council }: { entry: PingEntry; council: CouncilIndex 
       <p className="min-w-0">
         <span className="font-medium">{agentName(council, entry.agentId)}</span> raised a hand (
         {entry.severity}): <span className="text-ink/85">{entry.reasonInScope}</span>
+      </p>
+    </EntryShell>
+  );
+}
+
+/* ------------------------------------------------------------- Head of Council */
+
+/** The Head's crown glyph, shared by its transcript entries. */
+export function HeadGlyph({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 16 16"
+      className={`shrink-0 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    >
+      <path d="M2.5 12.5h11M3 11 2 4.5l3.5 3L8 3l2.5 4.5 3.5-3-1 6.5z" />
+    </svg>
+  );
+}
+
+/** The Head of Council addressing members: a message in the shared transcript. */
+function HeadDirective({ entry, council }: { entry: HeadDirectiveEntry; council: CouncilIndex }) {
+  const everyone = entry.targetAgentIds.length === council.agentIds.length;
+  return (
+    <EntryShell
+      entry={entry}
+      messageId={entry.messageId}
+      className="rounded-lg border border-head/35 bg-head/8 px-3 py-2"
+    >
+      <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-faint">
+        <span className="inline-flex items-center gap-1 font-semibold text-head">
+          <HeadGlyph className="size-3" />
+          {headNameOf(council.council)}
+        </span>
+        <span aria-hidden>→</span>
+        <span className="sr-only">to </span>
+        {everyone ? (
+          <span className="text-muted">the whole council</span>
+        ) : (
+          entry.targetAgentIds.map((id, i) => (
+            <span key={id}>
+              <AgentRef council={council} id={id} />
+              {i < entry.targetAgentIds.length - 1 ? ',' : ''}
+            </span>
+          ))
+        )}
+      </p>
+      <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-ink">{entry.text}</p>
+    </EntryShell>
+  );
+}
+
+/** A floor action the Head took (a 1-on-1, an invitation, a pause…). */
+function HeadActionLine({ entry, council }: { entry: HeadActionEntry; council: CouncilIndex }) {
+  return (
+    <EntryShell entry={entry} className={`${LINE} text-head`}>
+      <HeadGlyph />
+      <p className="min-w-0">
+        <span className="font-medium">{headNameOf(council.council)}</span>
+        {': '}
+        <span className="text-muted">{entry.note}</span>
       </p>
     </EntryShell>
   );

@@ -1,4 +1,10 @@
-import { MAX_AGENTS, MIN_AGENTS, parseCouncilConfig, type ConfigIssue } from '@aether/shared';
+import {
+  DEFAULT_HEAD_NAME,
+  MAX_AGENTS,
+  MIN_AGENTS,
+  parseCouncilConfig,
+  type ConfigIssue,
+} from '@aether/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AgentEditor } from './AgentEditor';
 import { ModelPicker } from '../models/ModelPicker';
@@ -8,6 +14,9 @@ import {
   removeAgent,
   setAt,
   setCouncilModel,
+  setHeadInstructions,
+  setHeadModel,
+  setHeadName,
   type CouncilDraft,
 } from './council-draft';
 import { TextField } from './fields';
@@ -28,8 +37,11 @@ type Tab = 'form' | 'json';
 /** Loose shape check: can the form render this JSON without crashing? (Validity is separate.) */
 function isRenderable(value: unknown): value is CouncilDraft {
   if (typeof value !== 'object' || value === null) return false;
-  const v = value as { agents?: unknown };
+  const v = value as { agents?: unknown; head?: unknown };
   if (!Array.isArray(v.agents)) return false;
+  const head = v.head;
+  if (head !== undefined && (typeof head !== 'object' || head === null || Array.isArray(head)))
+    return false;
   return v.agents.every((a: unknown) => {
     if (typeof a !== 'object' || a === null) return false;
     const x = a as Record<string, unknown>;
@@ -155,7 +167,10 @@ export function CouncilEditor({ initial, mode, onSave, onDelete }: CouncilEditor
     const outcome = await onSave(result.council);
     setBusy(false);
     if (outcome.ok) {
-      setSavedText(pretty(result.council));
+      // What was saved is what the editor holds; comparing against the parsed council
+      // would differ in key order (an added `head` or `models` sits elsewhere) and keep
+      // reporting unsaved changes.
+      setSavedText(pretty(candidate));
       setServerIssues([]);
       setStatus({ tone: 'ok', text: 'Saved.' });
     } else {
@@ -406,6 +421,53 @@ export function CouncilEditor({ initial, mode, onSave, onDelete }: CouncilEditor
                 inheritLabel="Your default model"
                 hint="Sub-agents run many short checks; a fast, cheap model suits them."
                 errors={issues.at('models.subAgent')}
+              />
+            </section>
+
+            <section
+              className="panel grid gap-3 p-4 sm:grid-cols-2"
+              aria-labelledby={`${uid}-head`}
+              data-testid="head-editor"
+            >
+              <div className="sm:col-span-2" id={fieldId('head')} tabIndex={-1}>
+                <h2 id={`${uid}-head`} className="font-display text-sm font-semibold text-ink">
+                  Head of Council
+                </h2>
+                <p className="text-xs text-faint">
+                  Runs each session for you: answers your questions in a private chat, summarises,
+                  asks members and runs the floor. It is not a member and has no lane.
+                </p>
+              </div>
+              <TextField
+                label="Head's name"
+                path="head.name"
+                value={draft.head?.name ?? ''}
+                onChange={(v) => edit(setHeadName(draft, v))}
+                issues={issues}
+                placeholder={DEFAULT_HEAD_NAME}
+              />
+              <ModelPicker
+                id={fieldId('head.model')}
+                label="Head's model"
+                value={draft.head?.model ?? null}
+                onChange={(v) => edit(setHeadModel(draft, v))}
+                inheritLabel={
+                  draft.models?.member
+                    ? `Members' model (${draft.models.member})`
+                    : "Members' model (your default)"
+                }
+                errors={issues.at('head.model')}
+              />
+              <TextField
+                label="Head's instructions (optional)"
+                path="head.instructions"
+                value={draft.head?.instructions ?? ''}
+                onChange={(v) => edit(setHeadInstructions(draft, v))}
+                issues={issues}
+                multiline
+                rows={3}
+                placeholder="e.g. Push the council towards a decision; ask Security before anything ships."
+                className="sm:col-span-2"
               />
             </section>
 

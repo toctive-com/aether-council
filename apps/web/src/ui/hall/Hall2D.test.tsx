@@ -319,4 +319,47 @@ describe('Hall2D', () => {
     await user.tab({ shift: true });
     expect(screen.getByRole('tooltip').dataset.agentId).toBe('architecture');
   });
+  describe('Head of Council marker', () => {
+    const head = () => screen.queryByTestId('hall-head');
+
+    it('is absent without a head', () => {
+      renderHall();
+      expect(head()).toBeNull();
+    });
+
+    it('shows the head by name at the dais as an image, not a control', () => {
+      renderHall({ head: { name: 'Chief of Staff', active: false } });
+      const marker = screen.getByRole('img', { name: 'Chief of Staff (Head of Council)' });
+      expect(marker).toBe(head());
+      expect(marker.dataset.active).toBe('false');
+      expect(marker.textContent).toContain('Chief of Staff');
+      expect(within(marker).queryByTestId('hall-head-halo')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Chief of Staff/ })).toBeNull();
+    });
+
+    it('lights up and says it is working while active', () => {
+      const { rerender, props } = renderHall({ head: { name: 'Head of Council', active: false } });
+      expect(head()?.dataset.active).toBe('false');
+      rerender(<Hall2D {...props} head={{ name: 'Head of Council', active: true }} />);
+      const marker = screen.getByRole('img', {
+        name: 'Head of Council · working',
+      });
+      expect(marker.dataset.active).toBe('true');
+      expect(within(marker).getByTestId('hall-head-halo')).toBeTruthy();
+    });
+
+    it('moves the mode and phase captions down to make room for its name', () => {
+      const y = () => Number(screen.getByTestId('hall-phase').getAttribute('y'));
+      const { rerender, props } = renderHall();
+      const without = y();
+      rerender(<Hall2D {...props} head={{ name: 'Head of Council', active: false }} />);
+      expect(y()).toBeGreaterThan(without);
+    });
+
+    it('does not take a seat or join the keyboard order', () => {
+      renderHall({ council: councilOf(64), head: { name: 'Head of Council', active: true } });
+      expect(document.querySelectorAll('[data-hall-seat]')).toHaveLength(64);
+      expect(head()?.getAttribute('tabindex')).toBeNull();
+    });
+  });
 });

@@ -285,6 +285,8 @@ export const sessionCommands = {
   pacing: (id: string, change: { speed?: number; paused?: boolean; step?: true }) =>
     post<void>(sessionPath(id, '/pacing'), change),
   close: (id: string) => post<void>(sessionPath(id, '/close')),
+  /** Asks the Head of Council in the private chat; its reply arrives on the stream. */
+  askHead: (id: string, text: string) => post<void>(sessionPath(id, '/head'), { text }),
 };
 
 /** The full event log of a stored session, as its JSON archive (the replay source). */

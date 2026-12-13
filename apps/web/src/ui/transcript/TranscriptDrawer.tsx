@@ -1,4 +1,5 @@
 import {
+  headNameOf,
   indexCouncil,
   selectTranscript,
   type AgentId,
@@ -555,6 +556,7 @@ function entryKey(entry: TranscriptEntry): string {
   switch (entry.kind) {
     case 'agent':
     case 'user':
+    case 'head_directive':
       return `${entry.kind}:${entry.messageId}`;
     default:
       return `${entry.kind}:${entry.seq}`;
@@ -563,7 +565,9 @@ function entryKey(entry: TranscriptEntry): string {
 
 /** The message an entry *is* (deferrals only reference the message they were raised in). */
 function ownMessageId(entry: TranscriptEntry): MessageId | null {
-  return entry.kind === 'agent' || entry.kind === 'user' ? entry.messageId : null;
+  return entry.kind === 'agent' || entry.kind === 'user' || entry.kind === 'head_directive'
+    ? entry.messageId
+    : null;
 }
 
 function replyAuthor(
@@ -575,6 +579,7 @@ function replyAuthor(
   const target = at === undefined ? undefined : view.transcript[at];
   if (target?.kind === 'agent') return council.agent(target.agentId)?.name ?? target.agentId;
   if (target?.kind === 'user') return 'you';
+  if (target?.kind === 'head_directive') return headNameOf(council.council);
   return null;
 }
 

@@ -14,6 +14,9 @@ export interface TextFieldProps {
   disabled?: boolean;
   hint?: string;
   mono?: boolean;
+  placeholder?: string;
+  /** Visible lines of a multiline field. */
+  rows?: number;
   className?: string;
 }
 
@@ -28,6 +31,8 @@ export function TextField({
   disabled = false,
   hint,
   mono = false,
+  placeholder,
+  rows = 2,
   className = '',
 }: TextFieldProps) {
   const id = fieldId(path);
@@ -39,6 +44,7 @@ export function TextField({
     id,
     value,
     disabled,
+    placeholder,
     'aria-invalid': errors.length > 0 || undefined,
     'aria-describedby': describedBy || undefined,
     className: `${INPUT} ${mono ? 'font-mono text-xs' : ''} ${errors.length ? 'border-danger/70' : 'border-line'}`,
@@ -49,7 +55,7 @@ export function TextField({
         {label}
       </label>
       {multiline ? (
-        <textarea {...props} rows={2} onChange={(e) => onChange(e.target.value)} />
+        <textarea {...props} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
         <input {...props} type="text" onChange={(e) => onChange(e.target.value)} />
       )}

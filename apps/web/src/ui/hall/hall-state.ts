@@ -1,4 +1,5 @@
 import {
+  DEFAULT_HEAD_NAME,
   selectAgentStatus,
   selectSubAgents,
   type AgentId,
@@ -151,6 +152,27 @@ export function describeSeat(
   return `${agent.name}, ${agent.roleTitle} — ${STATUS_LABELS[state.status]}; ${squad.join(', ')}${ping}`;
 }
 
+/**
+ * The Head of Council as the hall shows it: a session-level agent that presides from the dais
+ * and is not a member (no seat, no lane). `active` while it works on a question or addresses
+ * the members.
+ */
+export interface HallHead {
+  name: string;
+  active: boolean;
+}
+
+/** The Head's accent (gold), shared by the 2D marker and the 3D crown; distinct from status hues. */
+/** Mirrors `--color-head` in styles/app.css (the 3D scene needs a literal colour). */
+export const HEAD_COLOR = '#e6c48f';
+
+/** Accessible name of the Head marker, e.g. "Head of Council (Head of Council) · working". */
+export function describeHead(head: HallHead): string {
+  // "(Head of Council)" explains a custom name; repeated after the default name it is noise.
+  const role = head.name === DEFAULT_HEAD_NAME ? '' : ' (Head of Council)';
+  return `${head.name}${role}${head.active ? ' · working' : ''}`;
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Hall geometry, in SVG user units. The floor plane from `seatLayout` (dais at the origin,
  * x right, z toward the user) maps to SVG with z as y (down = the user's side), scaled so the
@@ -204,11 +226,19 @@ export interface HallGeometry {
   floorOuter: number;
   /** Baseline of the "YOU" marker on the user's side. */
   youY: number;
+  /**
+   * The Head's medallion, centred on the dais rim on the user's side (null without a Head).
+   * The mode and phase captions move down to make room for its name (`headCaptionShift`).
+   */
+  head: { y: number; r: number } | null;
 }
+
+/** How far the mode and phase captions move down to fit the Head's name line. */
+export const headCaptionShift = (compact: boolean) => (compact ? 36 : 28);
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
-export function hallGeometry(count: number): HallGeometry {
+export function hallGeometry(count: number, withHead = false): HallGeometry {
   const layout = seatLayout(count);
   const extent = layoutExtent(layout);
   const tiers = layout.reduce((max, s) => Math.max(max, s.tier + 1), 0);
@@ -252,7 +282,7 @@ export function hallGeometry(count: number): HallGeometry {
   const outer = (rowRadii.at(-1) ?? scale) + reach;
   const top = -(outer + 28);
   const lowestSeat = seats.reduce((max, s) => Math.max(max, s.py), -Infinity);
-  const captionBottom = dims.daisR + 80;
+  const captionBottom = dims.daisR + 80 + (withHead ? headCaptionShift(true) : 0);
   const bottom = Math.max(lowestSeat + reach + 24, captionBottom + 125);
 
   return {
@@ -266,5 +296,6 @@ export function hallGeometry(count: number): HallGeometry {
     showCaptions: tiers <= 1,
     floorOuter: outer + 7,
     youY: bottom - 33,
+    head: withHead ? { y: dims.daisR + 26, r: 15 } : null,
   };
 }

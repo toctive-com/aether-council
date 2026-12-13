@@ -12,9 +12,11 @@ import {
   MIN_SEAT_R,
   VIEW_WIDTH,
   agentInitials,
+  describeHead,
   describeSeat,
   hallGeometry,
   hallAgentsFromView,
+  headCaptionShift,
   idleHallAgent,
   phaseLabel,
   truncate,
@@ -187,6 +189,15 @@ describe('hall helpers', () => {
   });
 });
 
+describe('describeHead', () => {
+  it('names the head and says when it is working', () => {
+    expect(describeHead({ name: 'Head of Council', active: false })).toBe('Head of Council');
+    expect(describeHead({ name: 'Chief of Staff', active: true })).toBe(
+      'Chief of Staff (Head of Council) · working',
+    );
+  });
+});
+
 describe('hallGeometry', () => {
   const counts = [2, 6, 8, 9, 12, 16, 24, 40, 64];
 
@@ -232,6 +243,30 @@ describe('hallGeometry', () => {
     // the inner row clears the dais
     const inner = Math.min(...g.seats.map((s) => Math.hypot(s.px, s.py)));
     expect(inner - g.dims.focusR).toBeGreaterThan(g.dims.daisR + 26);
+  });
+
+  it.each(counts)('keeps the Head medallion and its name clear of %i seats', (n) => {
+    const g = hallGeometry(n, true);
+    const plain = hallGeometry(n);
+    expect(plain.head).toBeNull();
+    expect(g.head).not.toBeNull();
+    const { y, r } = g.head!;
+    // on the dais rim, on the user's side
+    expect(y).toBe(g.dims.daisR + 26);
+    // room reserved below for the name: the hall is taller, never narrower
+    expect(g.view.h).toBeGreaterThanOrEqual(plain.view.h);
+    // the shifted phase caption (compact baseline) still clears the YOU arc as it did before
+    const phaseBaseline = g.dims.daisR + headCaptionShift(true) + 100;
+    expect(g.youY - 54 - phaseBaseline).toBeGreaterThanOrEqual(18);
+    for (const s of g.seats) {
+      expect(Math.hypot(s.px, s.py - y)).toBeGreaterThan(r + g.dims.focusR + 8);
+      // the name line (up to ~28 chars at compact size, ±180 units wide) stays clear
+      const nameTop = y + r;
+      const nameBottom = y + r + 30;
+      const clearSideways = Math.abs(s.px) - g.dims.focusR > 180;
+      const clearVertically = s.py + g.dims.focusR < nameTop || s.py - g.dims.focusR > nameBottom;
+      expect(clearSideways || clearVertically).toBe(true);
+    }
   });
 
   it('rejects councils beyond the seat limit', () => {

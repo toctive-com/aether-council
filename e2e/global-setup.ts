@@ -29,7 +29,16 @@ export default async function globalSetup(): Promise<void> {
       "select to_regclass('public.users') is not null as ready",
     );
     // Accounts last: their councils, sessions, chats and settings cascade with them.
-    if (accounts[0]?.ready) await client.query('delete from auth_sessions; delete from users');
+    if (accounts[0]?.ready) {
+      await client.query('delete from auth_sessions; delete from users');
+      // The first account on a server takes over ownerless data (guest sessions included).
+      // A placeholder that can never sign in takes that role, so a test that signs up first
+      // cannot claim the guest sessions other tests are using in parallel.
+      await client.query(
+        `insert into users (id, email, display_name, password_hash)
+         values ('e2e-placeholder', 'placeholder@e2e.invalid', 'E2E placeholder', 'not-a-hash')`,
+      );
+    }
   } finally {
     await client.end();
   }

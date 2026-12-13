@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CouncilEditor, type CouncilEditorProps } from './CouncilEditor';
 import { blankCouncil } from './council-draft';
+import { fieldId } from './issues';
 
 function setup(overrides: Partial<CouncilEditorProps> = {}) {
   const props: CouncilEditorProps = {
@@ -151,5 +152,55 @@ describe('CouncilEditor', () => {
     expect(onDelete).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Delete for good' }));
     expect(onDelete).toHaveBeenCalledOnce();
+  });
+
+  it('edits the Head of Council, dropping the block when nothing is customised', async () => {
+    const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const { user } = setup({ onSave });
+    const head = within(screen.getByTestId('head-editor'));
+    const name = head.getByLabelText<HTMLInputElement>("Head's name");
+    expect(name.placeholder).toBe('Head of Council');
+    await user.type(name, 'Chair');
+    await user.type(head.getByLabelText("Head's instructions (optional)"), 'Be brief.');
+    await user.click(saveButton());
+    expect((onSave.mock.calls[0] as unknown[])[0]).toMatchObject({
+      head: { name: 'Chair', instructions: 'Be brief.' },
+    });
+    // Saved means clean, even though the parsed council orders `head` before `agents`.
+    expect(screen.getByTestId('editor-status').textContent).toBe('Saved.');
+    expect(screen.queryByText(/unsaved changes/)).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+
+    await user.click(screen.getByRole('tab', { name: 'JSON' }));
+    const json = screen.getByTestId<HTMLTextAreaElement>('json-editor');
+    const value = JSON.parse(json.value) as CouncilConfig;
+    expect(value.head).toEqual({ name: 'Chair', instructions: 'Be brief.' });
+    fireEvent.change(json, {
+      target: { value: JSON.stringify({ ...value, head: { name: 'Chief' } }) },
+    });
+    await user.click(screen.getByRole('tab', { name: 'Form' }));
+    expect(screen.getByLabelText<HTMLInputElement>("Head's name").value).toBe('Chief');
+
+    await user.clear(screen.getByLabelText("Head's name"));
+    await user.click(screen.getByRole('tab', { name: 'JSON' }));
+    expect(
+      JSON.parse(screen.getByTestId<HTMLTextAreaElement>('json-editor').value),
+    ).not.toHaveProperty('head');
+  });
+
+  it('shows Head of Council errors at their field and in the jump list', () => {
+    setup();
+    const name = screen.getByLabelText("Head's name");
+    fireEvent.change(name, { target: { value: 'x'.repeat(61) } });
+    expect(validity().textContent).toBe('1 issue to fix');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.id).toBe(fieldId('head.name'));
+    const listed = within(screen.getByTestId('editor-issues'));
+    expect(listed.getByText('head.name')).toBeTruthy();
+    expect(listed.getByRole('button').textContent).toContain('at most 60 characters');
+    expect(screen.getByText('Head name must be at most 60 characters').closest('ul')?.id).toBe(
+      `${fieldId('head.name')}-err`,
+    );
+    expect(saveButton().disabled).toBe(true);
   });
 });

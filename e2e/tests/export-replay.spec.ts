@@ -54,7 +54,7 @@ test.describe('exports and replay', () => {
       events: { seq: number; sessionId: string; type: string }[];
     };
     expect(archive.format).toBe('aether-council-session');
-    expect(archive.version).toBe(1);
+    expect(archive.version).toBe(2);
     expect(archive.session).toMatchObject({ id: sessionId, prompt: PROMPT });
     expect(archive.events[0]!.type).toBe('session:started');
     expect(archive.events.every((e) => e.sessionId === sessionId)).toBe(true);

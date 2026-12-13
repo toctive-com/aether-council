@@ -25,9 +25,12 @@ import {
   MODE_LABELS,
   STATUS_LABELS,
   SUB_AGENT_STATUS_LABELS,
+  HEAD_COLOR,
   agentInitials,
+  describeHead,
   describeSeat,
   hallGeometry,
+  headCaptionShift,
   idleHallAgent,
   phaseLabel,
   truncate,
@@ -35,10 +38,11 @@ import {
   type HallAgentState,
   type HallDims,
   type HallGeometry,
+  type HallHead,
   type HallSeat,
 } from './hall-state';
 
-export type { HallAgentState } from './hall-state';
+export type { HallAgentState, HallHead } from './hall-state';
 
 export interface Hall2DProps {
   council: CouncilConfig;
@@ -51,6 +55,8 @@ export interface Hall2DProps {
   spotlightAgentId: AgentId | null;
   selectedAgentId: AgentId | null;
   onSelectAgent: (agentId: AgentId | null) => void;
+  /** The Head of Council, drawn as a medallion on the dais; omitted, the hall shows none. */
+  head?: HallHead | undefined;
   className?: string;
 }
 
@@ -111,6 +117,7 @@ export function Hall2D(props: Hall2DProps): JSX.Element {
     activeSpeakerId,
     spotlightAgentId,
     selectedAgentId,
+    head,
     className,
   } = props;
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -119,7 +126,11 @@ export function Hall2D(props: Hall2DProps): JSX.Element {
   const [hoveredId, setHoveredId] = useState<AgentId | null>(null);
   const [focusedId, setFocusedId] = useState<AgentId | null>(null);
 
-  const geometry = useMemo(() => hallGeometry(council.agents.length), [council.agents.length]);
+  const hasHead = head !== undefined;
+  const geometry = useMemo(
+    () => hallGeometry(council.agents.length, hasHead),
+    [council.agents.length, hasHead],
+  );
   const { view, dims } = geometry;
   const showCaptions = geometry.showCaptions && !compact;
 
@@ -204,7 +215,18 @@ export function Hall2D(props: Hall2DProps): JSX.Element {
           />
         )}
 
-        <Dais uid={uid} mode={mode} phase={phase} live={live} compact={compact} r={dims.daisR} />
+        <Dais
+          uid={uid}
+          mode={mode}
+          phase={phase}
+          live={live}
+          compact={compact}
+          r={dims.daisR}
+          captionShift={hasHead ? headCaptionShift(compact) : 0}
+        />
+        {head && geometry.head && (
+          <HeadMarker head={head} y={geometry.head.y} r={geometry.head.r} compact={compact} />
+        )}
 
         {seats.map((s) => (
           <SeatView
@@ -490,6 +512,7 @@ function Dais({
   live,
   compact,
   r,
+  captionShift,
 }: {
   uid: string;
   mode: SessionMode;
@@ -497,6 +520,8 @@ function Dais({
   live: boolean;
   compact: boolean;
   r: number;
+  /** Room left under the dais for the Head's name. */
+  captionShift: number;
 }) {
   const pulse = live ? 'motion-safe:animate-[pulse-soft_4.8s_ease-in-out_infinite]' : '';
   return (
@@ -522,7 +547,7 @@ function Dais({
         </g>
       </g>
       <text
-        y={r + (compact ? 62 : 54)}
+        y={r + captionShift + (compact ? 62 : 54)}
         textAnchor="middle"
         fontSize={compact ? 22 : 14}
         letterSpacing={4}
@@ -531,7 +556,7 @@ function Dais({
         {MODE_LABELS[mode].toUpperCase()}
       </text>
       <text
-        y={r + (compact ? 100 : 80)}
+        y={r + captionShift + (compact ? 100 : 80)}
         textAnchor="middle"
         fontSize={compact ? 32 : 20}
         fontWeight={600}
@@ -543,6 +568,85 @@ function Dais({
         data-testid="hall-phase"
       >
         {phaseLabel(phase)}
+      </text>
+    </g>
+  );
+}
+
+/**
+ * The Head of Council: a gold crown medallion on the dais rim facing the user, with its name
+ * underneath. It is not a seat (the Head is addressed from its own panel), so it is an image
+ * with a text alternative rather than a button. While the Head works it glows and pulses.
+ */
+function HeadMarker({
+  head,
+  y,
+  r,
+  compact,
+}: {
+  head: HallHead;
+  y: number;
+  r: number;
+  compact: boolean;
+}) {
+  const gold = { stroke: HEAD_COLOR };
+  const s = r / 15;
+  const crown = [
+    [-7, 4],
+    [-7, -3],
+    [-3.5, 0.5],
+    [0, -6],
+    [3.5, 0.5],
+    [7, -3],
+    [7, 4],
+  ]
+    .map(([px, py]) => `${fmt(px! * s)},${fmt(y + py! * s)}`)
+    .join(' ');
+  return (
+    <g
+      role="img"
+      aria-label={describeHead(head)}
+      data-testid="hall-head"
+      data-active={head.active ? 'true' : 'false'}
+      pointerEvents="none"
+    >
+      {head.active && (
+        <circle
+          cy={fmt(y)}
+          r={fmt(r + 7)}
+          fill="none"
+          style={gold}
+          strokeWidth={2}
+          opacity={0.55}
+          className="motion-safe:animate-pulse-soft"
+          data-testid="hall-head-halo"
+        />
+      )}
+      <circle
+        cy={fmt(y)}
+        r={fmt(r)}
+        style={{ fill: 'var(--color-panel-solid)', ...gold }}
+        strokeWidth={head.active ? 2 : 1.25}
+        strokeOpacity={head.active ? 1 : 0.6}
+      />
+      <polygon
+        points={crown}
+        fill={HEAD_COLOR}
+        fillOpacity={head.active ? 0.95 : 0.45}
+        style={gold}
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+      <text
+        y={fmt(y + r + (compact ? 21 : 13))}
+        textAnchor="middle"
+        fontSize={compact ? 20 : 12}
+        fontWeight={600}
+        letterSpacing={compact ? 1 : 1.5}
+        fill={HEAD_COLOR}
+        fillOpacity={head.active ? 1 : 0.7}
+      >
+        {truncate(head.name, 28)}
       </text>
     </g>
   );

@@ -1,4 +1,5 @@
 import {
+  headNameOf,
   indexCouncil,
   selectAgentStatus,
   selectAgentStatuses,
@@ -14,6 +15,7 @@ import { AgentCard } from '../council/AgentCard';
 import { AgentRoster } from '../council/AgentRoster';
 import { ROSTER_THRESHOLD } from '../council/roster';
 import { hallAgentsFromView } from '../hall/hall-state';
+import { HeadPanel } from '../head/HeadPanel';
 import { AppHeader } from '../header/AppHeader';
 import { CameraPresets } from '../header/CameraPresets';
 import { MODE_LABEL, PHASE_LABEL } from '../labels';
@@ -114,6 +116,7 @@ export function ReplayWorkspace({ events, source, actions }: ReplayWorkspaceProp
             spotlightAgentId={view.spotlightAgentId}
             selectedAgentId={selectedId}
             onSelectAgent={selectAgent}
+            head={{ name: headNameOf(view.council), active: view.head.working }}
             className="panel w-full p-2"
           />
           {view.council.agents.length > ROSTER_THRESHOLD && (
@@ -124,6 +127,8 @@ export function ReplayWorkspace({ events, source, actions }: ReplayWorkspaceProp
               onSelect={selectAgent}
             />
           )}
+          {/* Read-only: the Head's private chat replays with the rest of the session. */}
+          <HeadPanel view={view} index={index} onShowMessage={showMessage} />
           {selectedId && (
             <AgentCard
               council={view.council}
@@ -140,6 +145,11 @@ export function ReplayWorkspace({ events, source, actions }: ReplayWorkspaceProp
               index={index}
               view={view}
               onShowMessage={showMessage}
+              headSummary={
+                view.head.latestSummary
+                  ? { name: headNameOf(view.council), summary: view.head.latestSummary }
+                  : null
+              }
             />
           )}
           {view.plan && <PlanView plan={view.plan} index={index} />}

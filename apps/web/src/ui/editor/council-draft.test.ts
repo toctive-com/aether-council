@@ -15,6 +15,9 @@ import {
   setAgentModel,
   setAt,
   setCouncilModel,
+  setHeadInstructions,
+  setHeadModel,
+  setHeadName,
   setSubAgentModel,
   toggleSubAgentTag,
   toggleWatch,
@@ -147,5 +150,38 @@ describe('model choices', () => {
     expect('model' in draft.agents[0]!).toBe(false);
     expect('model' in draft.agents[0]!.subAgents[1]!).toBe(false);
     expect(valid(draft)).toMatchObject({ ok: true });
+  });
+});
+
+describe('Head of Council', () => {
+  it('sets each field, and drops the whole block once nothing is customised', () => {
+    const base = strategy();
+    expect('head' in base).toBe(false);
+    let draft = setHeadName(base, 'Chair');
+    draft = setHeadInstructions(draft, 'Push for a decision.');
+    draft = setHeadModel(draft, 'anthropic/claude-haiku-5.5');
+    expect(draft.head).toEqual({
+      name: 'Chair',
+      instructions: 'Push for a decision.',
+      model: 'anthropic/claude-haiku-5.5',
+    });
+    expect(valid(draft)).toMatchObject({ ok: true });
+    expect(base).not.toHaveProperty('head');
+
+    draft = setHeadName(draft, '');
+    expect(draft.head).toEqual({
+      instructions: 'Push for a decision.',
+      model: 'anthropic/claude-haiku-5.5',
+    });
+    draft = setHeadInstructions(draft, null);
+    draft = setHeadModel(draft, null);
+    expect('head' in draft).toBe(false);
+    expect(JSON.stringify(draft)).toBe(JSON.stringify(base));
+  });
+
+  it('leaves validation of the values to the schema', () => {
+    const result = valid(setHeadName(strategy(), 'x'.repeat(61)));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues.map((i) => i.path)).toEqual(['head.name']);
   });
 });

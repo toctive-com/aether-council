@@ -1,4 +1,4 @@
-import { indexCouncil, intersectionMatrix, modelsNamedBy } from '@aether/shared';
+import { headNameOf, indexCouncil, intersectionMatrix, modelsNamedBy } from '@aether/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { getCouncil, rethrowNotFound } from '../net/api';
@@ -36,6 +36,15 @@ function CouncilPage() {
                 Models: <span className="font-mono">{models.join(' · ')}</span>
               </p>
             )}
+            <p className="mt-1 text-xs text-faint" data-testid="council-head">
+              Head of Council: <span className="text-muted">{headNameOf(council.config)}</span>
+              {council.config.head?.model && (
+                <>
+                  {' '}
+                  · <span className="font-mono">{council.config.head.model}</span>
+                </>
+              )}
+            </p>
           </div>
           {council.isPreset ? (
             <Link

@@ -3,10 +3,12 @@ import type {
   CitedPoint,
   CouncilIndex,
   CouncilSummary,
+  HeadView,
   MessageId,
   SessionView,
 } from '@aether/shared';
 import { useId, useState, type JSX } from 'react';
+import { splitCitations } from '../head/citations';
 
 /** Member sections shown before "Show all" — keeps a 64-seat council's summary scannable. */
 const SECTIONS_PREVIEW = 6;
@@ -18,6 +20,8 @@ export interface SummaryPanelProps {
   view: Pick<SessionView, 'transcript' | 'messageIndex'>;
   /** Shows a cited message in the transcript. */
   onShowMessage: (messageId: MessageId) => void;
+  /** The Head of Council's most recent summary, shown first when there is one. */
+  headSummary?: { name: string; summary: NonNullable<HeadView['latestSummary']> } | null;
   className?: string;
 }
 
@@ -30,6 +34,7 @@ export function SummaryPanel({
   index,
   view,
   onShowMessage,
+  headSummary = null,
   className = '',
 }: SummaryPanelProps): JSX.Element {
   const [showAll, setShowAll] = useState(false);
@@ -43,6 +48,7 @@ export function SummaryPanel({
     const entry = at === undefined ? undefined : view.transcript[at];
     if (entry?.kind === 'agent') return index.agent(entry.agentId)?.name ?? entry.agentId;
     if (entry?.kind === 'user') return 'You';
+    if (entry?.kind === 'head_directive') return headSummary?.name ?? null;
     return null;
   };
 
@@ -74,6 +80,38 @@ export function SummaryPanel({
           Every point restates the messages it cites. Open a citation to read it in the transcript.
         </p>
       </header>
+
+      {headSummary && (
+        <div
+          data-testid="summary-head"
+          className="flex flex-col gap-1.5 rounded-lg border border-head/30 bg-head/6 p-2.5"
+        >
+          <h3 className="text-xs font-semibold tracking-[0.12em] text-head uppercase">
+            Latest from {headSummary.name}
+          </h3>
+          <p className="text-sm leading-relaxed whitespace-pre-wrap text-ink">
+            {splitCitations(headSummary.summary.text).map((part, i) => {
+              if (part.kind === 'text') return <span key={i}>{part.text}</span>;
+              const who = author(part.messageId);
+              return who === null ? (
+                <span key={i}>[{part.messageId}]</span>
+              ) : (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => onShowMessage(part.messageId)}
+                  className="mx-0.5 rounded px-1 align-baseline text-[11px] text-head underline decoration-head/40 underline-offset-2 hover:text-ink"
+                >
+                  {who}
+                </button>
+              );
+            })}
+          </p>
+          <p className="text-[11px] text-faint">
+            Ask {headSummary.name} again for an updated summary.
+          </p>
+        </div>
+      )}
 
       {summary.chair.length > 0 && (
         <div data-testid="summary-chair" className="flex flex-col gap-1.5">

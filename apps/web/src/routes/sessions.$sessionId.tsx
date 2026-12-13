@@ -1,4 +1,5 @@
 import {
+  headNameOf,
   indexCouncil,
   selectAgentStatus,
   selectAgentStatuses,
@@ -33,6 +34,7 @@ import { HallStage } from '../scene3d/HallStage';
 import { hallAgentsFromView } from '../ui/hall/hall-state';
 import { MODE_LABEL, PHASE_LABEL } from '../ui/labels';
 import { FloorPanel } from '../ui/floor/FloorPanel';
+import { HeadPanel } from '../ui/head/HeadPanel';
 import { PlanView } from '../ui/plan/PlanView';
 import { SummaryPanel } from '../ui/summary/SummaryPanel';
 import { TranscriptDrawer, type TranscriptJumpRequest } from '../ui/transcript/TranscriptDrawer';
@@ -205,6 +207,7 @@ function SessionWorkspace({
             spotlightAgentId={view.spotlightAgentId}
             selectedAgentId={selected}
             onSelectAgent={selectAgent}
+            head={{ name: headNameOf(view.council), active: view.head.working }}
             className="panel w-full p-2"
           />
           {view.council.agents.length > ROSTER_THRESHOLD && (
@@ -244,6 +247,12 @@ function SessionWorkspace({
               }
             />
           )}
+          <HeadPanel
+            view={view}
+            index={index}
+            onShowMessage={showMessage}
+            {...(live ? { onAsk: (text: string) => sessionCommands.askHead(sessionId, text) } : {})}
+          />
           {cardAgentId && (
             <AgentCard
               council={view.council}
@@ -277,6 +286,11 @@ function SessionWorkspace({
               index={index}
               view={view}
               onShowMessage={showMessage}
+              headSummary={
+                view.head.latestSummary
+                  ? { name: headNameOf(view.council), summary: view.head.latestSummary }
+                  : null
+              }
             />
           )}
           {view.plan && <PlanView plan={view.plan} index={index} />}

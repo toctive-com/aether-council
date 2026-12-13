@@ -34,6 +34,9 @@
   --color-status-listening: #8b93c9;
   --color-status-flagged: #f5a524;
 
+  /* the Head of Council (not a member: its own warm champagne, never a member colour) */
+  --color-head: #e6c48f;
+
   /* severity */
   --color-severity-info: #8b93c9;
   --color-severity-notable: #f5c451;
