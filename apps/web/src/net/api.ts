@@ -260,6 +260,8 @@ export interface SessionDetail {
   status: SessionStatus;
   live: boolean;
   view: SessionView | null;
+  /** Whether the server reads the links in this session's messages. */
+  readsLinks: boolean;
 }
 
 export interface CreateSessionInput {

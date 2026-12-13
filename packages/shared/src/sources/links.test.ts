@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extractLinks, normalizeUrl, sourceDomain } from './links.js';
+import { MAX_SOURCE_URL } from '../events/protocol.js';
 
 describe('extractLinks', () => {
   it('finds http(s) links in running text, in order, without duplicates', () => {
@@ -29,6 +30,16 @@ describe('extractLinks', () => {
     expect(extractLinks('اقرأ https://example.com/ar، من فضلك')).toEqual([
       'https://example.com/ar%D8%8C',
     ]);
+  });
+
+  it('ignores links longer than a source URL may be, measured after normalising', () => {
+    const long = `https://a.example/${'x'.repeat(2100)}`;
+    expect(extractLinks(`see ${long} and https://b.example/ok`)).toEqual(['https://b.example/ok']);
+    // 800 characters typed, but percent-encoding makes the normalised URL over 4,000.
+    const encoded = `https://a.example/${'é'.repeat(790)}`;
+    expect(encoded.length).toBeLessThan(MAX_SOURCE_URL);
+    expect(normalizeUrl(encoded)).toBeNull();
+    expect(normalizeUrl(`https://a.example/${'x'.repeat(2000)}`)).not.toBeNull();
   });
 });
 

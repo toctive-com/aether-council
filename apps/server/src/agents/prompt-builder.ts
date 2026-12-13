@@ -6,7 +6,13 @@ import {
   type SourceView,
   type SubAgent,
 } from '@aether/shared';
-import type { AwarenessLine, FindingRecord, PriorClaim, StepRef } from '../engine/types.js';
+import type {
+  AwarenessLine,
+  FindingRecord,
+  FoundPage,
+  PriorClaim,
+  StepRef,
+} from '../engine/types.js';
 
 /** What a member can rest claims on: its squad's findings and the sources it can see. */
 export interface Evidence {
@@ -131,6 +137,25 @@ export function sourcesBlock(sources: readonly SourceView[], budget: number): st
     );
   }
   return lines.join('\n');
+}
+
+/** Text of a found page given to a call that cannot search again. */
+const FOUND_PAGE_EXCERPT = 1_200;
+
+/**
+ * The pages an earlier search found, for a call that does not search again (a JSON retry or
+ * a guardrail repair), so the URLs the model cites still match them.
+ */
+export function foundPagesNote(pages: readonly FoundPage[]): string {
+  return [
+    'Your web search found these pages (cite one by its exact URL):',
+    ...pages.map((p) => {
+      const text = p.content.trim();
+      const excerpt =
+        text.length > FOUND_PAGE_EXCERPT ? `${text.slice(0, FOUND_PAGE_EXCERPT - 1)}…` : text;
+      return `- ${p.title || p.url} — ${p.url}${excerpt ? `: ${excerpt}` : ''}`;
+    }),
+  ].join('\n');
 }
 
 function evidenceBlock(index: CouncilIndex, evidence: Evidence): string {

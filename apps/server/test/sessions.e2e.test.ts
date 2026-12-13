@@ -15,6 +15,7 @@ interface Detail {
   status: string;
   live: boolean;
   view: SessionView | null;
+  readsLinks: boolean;
 }
 
 const post = (url: string, payload?: object) =>
@@ -506,12 +507,15 @@ describe('links in a session', () => {
               ...(cookie ? { headers: { cookie } } : {}),
             })
           ).json<Detail>();
-          return d.status === 'awaiting_user' ? d.view! : undefined;
+          return d.status === 'awaiting_user' ? d : undefined;
         });
       };
 
       const { cookie } = await signUp(local, 'links-user@example.com');
-      const read = await run(local, cookie);
+      const signedIn = await run(local, cookie);
+      // The page tells its composers whether links are read, from the session, not the viewer.
+      expect(signedIn.readsLinks).toBe(true);
+      const read = signedIn.view!;
       expect(read.sources.map((s) => [s.sourceId, s.status, s.title, s.text])).toEqual([
         ['src-1', 'read', 'Study', 'Conversion fell 8%.'],
       ]);
@@ -519,11 +523,13 @@ describe('links in a session', () => {
         read.transcript.some((e) => e.kind === 'agent' && e.citationsToSources.length > 0),
       ).toBe(true);
 
-      expect((await run(local)).sources).toEqual([]); // a guest: links stay text
+      const guest = await run(local); // a guest: links stay text
+      expect(guest.readsLinks).toBe(false);
+      expect(guest.view!.sources).toEqual([]);
 
       // The default server refuses private addresses, and says why.
       const strict = await signUp(app, 'links-strict@example.com');
-      const refused = await run(app, strict.cookie);
+      const refused = (await run(app, strict.cookie)).view!;
       expect(refused.sources[0]).toMatchObject({
         status: 'failed',
         error: expect.stringMatching(/private or local network/) as unknown,

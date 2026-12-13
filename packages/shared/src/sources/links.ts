@@ -1,5 +1,6 @@
 import type { AgentId, SourceId } from '../schema/ids.js';
 import type { SessionView, SourceView } from '../reducer/session-view.js';
+import { MAX_SOURCE_URL } from '../events/protocol.js';
 
 /**
  * The parts of the WHATWG URL class used here. Every runtime this package runs in (browsers,
@@ -56,7 +57,7 @@ function count(text: string, char: string): number {
 
 /**
  * The canonical form used to compare links: a valid http(s) URL without credentials or a
- * fragment. Returns null for anything else.
+ * fragment, at most MAX_SOURCE_URL long. Returns null for anything else.
  */
 export function normalizeUrl(raw: string): string | null {
   let url: WhatwgUrl;
@@ -69,7 +70,9 @@ export function normalizeUrl(raw: string): string | null {
   if (url.username !== '' || url.password !== '') return null;
   if (url.hostname === '') return null;
   url.hash = '';
-  return url.toString();
+  // Normalising can lengthen a URL (percent-encoding), so the cap applies to the result.
+  const normalized = url.toString();
+  return normalized.length <= MAX_SOURCE_URL ? normalized : null;
 }
 
 /**

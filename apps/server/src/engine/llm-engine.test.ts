@@ -1,5 +1,6 @@
 import {
   findPresetCouncil,
+  indexCouncil,
   type CouncilEvent,
   type EventOfType,
   type SessionMode,
@@ -347,6 +348,7 @@ describe('LlmCouncilEngine', () => {
 });
 
 describe('web search', () => {
+  const index = indexCouncil(council);
   const SHARED = 'https://pages.example/shared';
   const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const subName = (r: LlmRequest) => /You are (.+?), a specialist/.exec(r.system)?.[1] ?? 'x';
@@ -495,7 +497,58 @@ describe('web search', () => {
       .slice(first + 1)
       .find((r) => r.system === requests[first]!.system && r.user.includes('could not be used'))!;
     expect(retry.webSearch).toBeUndefined();
-    expect(retry.user).toContain(`Your web search found these pages:\n- Shared page — ${SHARED}`);
+    expect(retry.user).toContain(
+      `Your web search found these pages (cite one by its exact URL):\n- Shared page — ${SHARED}`,
+    );
+  });
+
+  it('gives a guardrail repair the pages the first attempt found, so it can still cite them', async () => {
+    let poisoned = false;
+    const { client, requests } = searchingModel([
+      (r) => {
+        if (poisoned || r.schema.name !== 'council_turn' || !r.webSearch) return undefined;
+        if (!ownTags(r.system).includes(index.agent('security')!.scope.in[0]!.tag))
+          return undefined;
+        poisoned = true;
+        return {
+          claims: [
+            {
+              text: 'From my lane, this needs a decision before launch.',
+              scopeTag: 'no.such-tag',
+              citationsToSubAgents: [],
+              citationsToSources: [],
+            },
+          ],
+          deferrals: [],
+        };
+      },
+      (r) => {
+        if (!r.user.includes('Answer again') || r.schema.name !== 'council_turn') return undefined;
+        const tag = ownTags(r.system)[0]!;
+        const url = /https:\/\/pages\.example\/member-[^\s:]+/.exec(r.user)?.[0];
+        return {
+          claims: [
+            {
+              text: `From my lane, the page I found settles the ${tag} question before launch.`,
+              scopeTag: tag,
+              citationsToSubAgents: [],
+              citationsToSources: url ? [url] : [],
+            },
+          ],
+          deferrals: [],
+        };
+      },
+    ]);
+    const session = await run('problem', client, [], withSearch('everyone'));
+    const repair = requests.find((r) => r.user.includes('Answer again'))!;
+    expect(repair.webSearch).toBeUndefined();
+    expect(repair.user).toContain('Your web search found these pages');
+    const message = ofType(session.events(), 'agent:message').find(
+      (m) => m.payload.councilAgentId === 'security',
+    )!;
+    const [cited] = message.payload.citationsToSources ?? [];
+    const source = session.view.sources.find((s) => s.sourceId === cited)!;
+    expect(source.foundBy).toEqual({ councilAgentId: 'security', subAgentId: null });
   });
 
   it('works without search, and says so, when the provider cannot search', async () => {

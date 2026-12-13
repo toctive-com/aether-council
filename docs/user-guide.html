@@ -726,7 +726,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </ul>
       <div class="callout warn">
         <div class="tag" data-i18n="sources.div2">What it costs</div>
-        <p data-i18n="sources.p4">Searches run through OpenRouter's web search on your own OpenRouter key, and OpenRouter bills them: about 1.6 cents per search (4 results at $4 per 1,000), plus the tokens of the pages the model reads. A council with 18 sub-agents spends about $0.30 a session on searches. That is why search is off by default.</p>
+        <p data-i18n="sources.p4">Searches run through OpenRouter's web search on the key the session uses (your own, or the server's when the operator shares it), and OpenRouter bills them: about 1.6 cents per search (4 results at $4 per 1,000), plus the tokens of the pages the model reads. A council with 18 sub-agents spends about $0.30 a session on searches. That is why search is off by default.</p>
       </div>
       <p data-i18n="sources.p5">Search needs a live OpenRouter model. In demo mode, or with a provider that can't search, the session runs without searching and shows a notice: <em>Web search is on for this council, but this session’s model provider cannot search the web, so the council works without it.</em></p>
       <h3 data-i18n="sources.h33">Seeing the sources</h3>
@@ -1498,7 +1498,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "sources.li7": "<strong>في الترويسة.<\/strong> ما دام البحث مفعّلًا، تعرض ترويسة الجلسة شارة <span class=\"ui\">Web search<\/span> (البحث على الويب)، أو <span class=\"ui\">Web search · sub-agents<\/span> (البحث على الويب · الوكلاء الفرعيون).",
 "sources.li8": "<strong>عبر المساعد.<\/strong> في الوضع التجريبي: <code>turn on web search for X<\/code> (للوكلاء الفرعيين)، و<code>let members search the web in X<\/code> (للجميع)، و<code>turn off web search for X<\/code> (لإيقافه). ومع نموذج حقيقي اطلب ذلك بكلماتك.",
 "sources.div2": "التكلفة",
-"sources.p4": "يجري البحث عبر خدمة البحث على الويب في <bdi>OpenRouter<\/bdi> بمفتاح <bdi>OpenRouter<\/bdi> الخاص بك، و<bdi>OpenRouter<\/bdi> هي التي تحاسبك عليه: نحو 1.6 سنت لكل بحث (4 نتائج بسعر 4 دولارات لكل 1,000)، إضافةً إلى رموز (tokens) الصفحات التي يقرؤها النموذج. ومجلس فيه 18 وكيلًا فرعيًا ينفق نحو 0.30 دولار في الجلسة على البحث. ولهذا يكون البحث متوقفًا افتراضيًا.",
+"sources.p4": "يجري البحث عبر خدمة البحث على الويب في <bdi>OpenRouter<\/bdi> بالمفتاح الذي تستخدمه الجلسة (مفتاحك، أو مفتاح الخادم إذا أتاحه المشغّل)، و<bdi>OpenRouter<\/bdi> هي التي تحاسب عليه: نحو 1.6 سنت لكل بحث (4 نتائج بسعر 4 دولارات لكل 1,000)، إضافةً إلى رموز (tokens) الصفحات التي يقرؤها النموذج. ومجلس فيه 18 وكيلًا فرعيًا ينفق نحو 0.30 دولار في الجلسة على البحث. ولهذا يكون البحث متوقفًا افتراضيًا.",
 "sources.p5": "يحتاج البحث إلى نموذج حقيقي من <bdi>OpenRouter<\/bdi>. وفي الوضع التجريبي، أو مع مزوّد لا يستطيع البحث، تجري الجلسة دون بحث وتعرض تنبيهًا: <bdi><em>Web search is on for this council, but this session’s model provider cannot search the web, so the council works without it.<\/em><\/bdi> (البحث على الويب مفعّل لهذا المجلس، لكن مزوّد النموذج في هذه الجلسة لا يستطيع البحث على الويب، فيعمل المجلس دونه).",
 "sources.h33": "عرض المصادر",
 "sources.p6": "حين يصبح للجلسة مصادر، تظهر لوحة <span class=\"ui\">Sources<\/span> (المصادر) أسفل القاعة، وفي الإعادات أيضًا. ويُحصي عنوانها الفرعي الروابط التي أرسلتها والصفحات التي وجدها البحث على الويب. ويعرض كل صف:",

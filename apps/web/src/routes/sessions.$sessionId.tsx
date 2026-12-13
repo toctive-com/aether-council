@@ -92,8 +92,8 @@ function SessionWorkspace({
 
   const agents = useMemo(() => hallAgentsFromView(view), [view]);
   const index = useMemo(() => indexCouncil(view.council), [view.council]);
-  // Only sessions started while signed in read links; a signed-in viewer is the owner.
-  const readsLinks = useCurrentUser() !== null;
+  // The server decides: sessions started signed in, with link reading on.
+  const readsLinks = detail.readsLinks;
   const live = detail.live && view.closed === null && connection !== 'ended';
   const floorOpen = live && selectFloorOpen(view);
   const roundOver = view.phase === 'awaiting_user' || view.phase === 'spotlight';

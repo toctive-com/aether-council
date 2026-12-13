@@ -31,6 +31,7 @@ import {
   type WebSearchMode,
 } from '@aether/shared';
 import { awarenessLines, findingsFor } from '../agents/awareness.js';
+import { foundPagesNote } from '../agents/prompt-builder.js';
 import {
   enforceScope,
   formatViolationsForRepair,
@@ -1059,7 +1060,12 @@ export class CouncilSession {
         return { ok: true, result, earlier, dropped, found };
       }
       earlier.push(result);
-      feedback = formatViolationsForRepair(this.index, spec.agentId, result.violations);
+      // A repair does not search again, so it is given the pages this turn's search found.
+      const pages = [...found.values()];
+      feedback = [
+        formatViolationsForRepair(this.index, spec.agentId, result.violations),
+        ...(pages.length > 0 ? [foundPagesNote(pages)] : []),
+      ].join('\n\n');
     }
   }
 

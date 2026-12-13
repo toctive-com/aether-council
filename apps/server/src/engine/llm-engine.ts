@@ -10,7 +10,7 @@ import {
 import { Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import type { AgentDraft } from '../agents/scope-guardrail.js';
-import { prompts, type Evidence } from '../agents/prompt-builder.js';
+import { foundPagesNote, prompts, type Evidence } from '../agents/prompt-builder.js';
 import { LlmHeadBrain } from '../head/llm-head.js';
 import type { HeadBrain } from '../head/types.js';
 import { LlmError, type LlmClient, type ModelTier } from './llm/types.js';
@@ -440,14 +440,6 @@ function evidence(
     sources: session.sources.filter((s) => canSeeSource(s, agentId)),
     ...(searching ? { searching } : {}),
   };
-}
-
-/** The pages a search found, for a retry that cannot search again. */
-function foundPagesNote(pages: readonly FoundPage[]): string {
-  return [
-    'Your web search found these pages:',
-    ...pages.map((p) => `- ${p.title || p.url} — ${p.url}: ${clip(p.content, 1200)}`),
-  ].join('\n');
 }
 
 function toDraft(out: z.infer<typeof OUTPUTS.draft.schema>): AgentDraft {

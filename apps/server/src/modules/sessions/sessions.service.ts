@@ -34,6 +34,8 @@ export interface SessionDetail {
   status: ApiSessionStatus;
   live: boolean;
   view: SessionView | null;
+  /** Whether the links in this session's messages are read: started signed in, reading on. */
+  readsLinks: boolean;
 }
 
 /** Where a stream reads from: a live session (memory + subscription) or the stored log. */
@@ -177,7 +179,18 @@ export class SessionsService
     this.live.set(session.id, { session, ownerId: userId, persister, lastActivity: Date.now() });
 
     void session.start().then(() => persister.flush().catch(() => undefined));
-    return { session: record, status: session.status, live: true, view: session.view };
+    return {
+      session: record,
+      status: session.status,
+      live: true,
+      view: session.view,
+      readsLinks: this.readsLinks(record),
+    };
+  }
+
+  /** Mirrors `create`: a session gets a link reader only when a signed-in user started it. */
+  private readsLinks(record: SessionRecord): boolean {
+    return record.ownerId !== null && this.linkReader !== null;
   }
 
   /** The user's own sessions; guests have none listed (theirs are reachable by link). */
@@ -196,9 +209,16 @@ export class SessionsService
         status: entry.session.status,
         live: true,
         view: entry.session.view,
+        readsLinks: this.readsLinks(record),
       };
     const view = reduceEvents(await this.sessions.eventsSince(id));
-    return { session: record, status: record.status, live: false, view };
+    return {
+      session: record,
+      status: record.status,
+      live: false,
+      view,
+      readsLinks: this.readsLinks(record),
+    };
   }
 
   /** The live session for a command; 409 when the session exists but is no longer live. */

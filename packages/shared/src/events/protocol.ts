@@ -66,6 +66,8 @@ export const SOURCE_STATUSES = ['read', 'failed'] as const;
 export type SourceStatus = (typeof SOURCE_STATUSES)[number];
 
 /** Stored text per source; prompts use a smaller share of it. */
+/** Longest URL a source may have; longer links are ignored when extracted (see normalizeUrl). */
+export const MAX_SOURCE_URL = 2048;
 export const MAX_SOURCE_TEXT = 20_000;
 export type Severity = (typeof SEVERITIES)[number];
 
@@ -339,7 +341,7 @@ export const SourceAddedEvent = event(
   z
     .strictObject({
       sourceId: SourceIdSchema,
-      url: z.url({ protocol: /^https?$/ }).max(2048),
+      url: z.url({ protocol: /^https?$/ }).max(MAX_SOURCE_URL),
       title: z.string().trim().max(300),
       /** Readable text of the page (empty when the read failed). */
       text: z.string().max(MAX_SOURCE_TEXT),
