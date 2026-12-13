@@ -3,9 +3,12 @@ import { CouncilEventSchema, PROVIDER_KINDS, SESSION_MODES } from '../events/pro
 import { SessionIdSchema } from '../schema/ids.js';
 
 export const SESSION_ARCHIVE_FORMAT = 'aether-council-session';
-/** Version 2 added the Head of Council's events; version 1 files (without them) still load. */
-export const SESSION_ARCHIVE_VERSION = 2;
-const READABLE_ARCHIVE_VERSIONS = [1, 2] as const;
+/**
+ * Version 2 added the Head of Council's events; version 3 added sources (links read and web
+ * search results). Older files (without them) still load.
+ */
+export const SESSION_ARCHIVE_VERSION = 3;
+const READABLE_ARCHIVE_VERSIONS = [1, 2, 3] as const;
 
 /**
  * A re-loadable session archive: the session's identity plus its full event log, which is the
@@ -28,6 +31,7 @@ export const SessionArchiveSchema = z
         councilModel: z.string().optional(),
         subAgentModel: z.string().optional(),
         headModel: z.string().optional(),
+        webSearch: z.enum(['sub_agents', 'everyone']).optional(),
       }),
       councilId: z.string().min(1),
       councilName: z.string().min(1),

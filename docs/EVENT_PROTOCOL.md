@@ -39,7 +39,7 @@ Every event has the same envelope:
 | `seq`       | integer        | `>= 1`. Per-session, starts at 1, increments by exactly 1. Doubles as the SSE `id`.      |
 | `sessionId` | string         | 1 to 64 characters. The server uses a UUID.                                              |
 | `ts`        | string         | ISO-8601 date-time (`z.iso.datetime()`, UTC with a `Z` suffix). Set by the server clock. |
-| `type`      | string literal | One of the 26 types in section 2. This is the discriminator of `CouncilEventSchema`.     |
+| `type`      | string literal | One of the 27 types in section 2. This is the discriminator of `CouncilEventSchema`.     |
 | `payload`   | object         | Shape depends on `type`.                                                                 |
 
 ### Sequence rules
@@ -95,23 +95,25 @@ Summary:
 | 20  | `head:replied`          | `askHead` (end of the Head's turn)                                  | Head reply in `head.chat`, maybe `head.latestSummary` |
 | 21  | `head:directed`         | `askHead` (the Head asks members)                                   | `head_directive` transcript entry                     |
 | 22  | `head:acted`            | `askHead` (the Head acts on the floor)                              | `head_action` transcript entry                        |
-| 23  | `plan:synthesized`      | `runLinking` (goal mode)                                            | `plan`                                                |
-| 24  | `summary:synthesized`   | `runRound` (synthesis phase)                                        | `summary`                                             |
-| 25  | `session:completed`     | `close`                                                             | `closed: 'completed'`                                 |
-| 26  | `session:error`         | `reportRecoverable` (recoverable), `track` (fatal)                  | `lastError`, maybe `closed: 'error'`                  |
+| 23  | `source:added`          | `readLinks`, `registerFound` (web search results)                   | Appends to `sources`                                  |
+| 24  | `plan:synthesized`      | `runLinking` (goal mode)                                            | `plan`                                                |
+| 25  | `summary:synthesized`   | `runRound` (synthesis phase)                                        | `summary`                                             |
+| 26  | `session:completed`     | `close`                                                             | `closed: 'completed'`                                 |
+| 27  | `session:error`         | `reportRecoverable` (recoverable), `track` (fatal)                  | `lastError`, maybe `closed: 'error'`                  |
 
 ### 2.1 `session:started`
 
-| Field                    | Type             | Limits                                                           |
-| ------------------------ | ---------------- | ---------------------------------------------------------------- |
-| `mode`                   | enum             | `problem`, `debate`, `goal`                                      |
-| `prompt`                 | string           | Trimmed, 1 to 4000 characters                                    |
-| `council`                | `CouncilConfig`  | Full snapshot of the council, validated by `CouncilConfigSchema` |
-| `seed`                   | integer          | `>= 0`. The API caps it at 2147483647 (`MAX_SEED`).              |
-| `provider.kind`          | enum             | `mock`, `openrouter`, `openai`, `anthropic`, `gemini`            |
-| `provider.councilModel`  | string, optional | Omitted when unknown                                             |
-| `provider.subAgentModel` | string, optional | Omitted when unknown                                             |
-| `provider.headModel`     | string, optional | The Head of Council's model, when it differs from `councilModel` |
+| Field                    | Type             | Limits                                                                                                                                                    |
+| ------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                   | enum             | `problem`, `debate`, `goal`                                                                                                                               |
+| `prompt`                 | string           | Trimmed, 1 to 4000 characters                                                                                                                             |
+| `council`                | `CouncilConfig`  | Full snapshot of the council, validated by `CouncilConfigSchema`                                                                                          |
+| `seed`                   | integer          | `>= 0`. The API caps it at 2147483647 (`MAX_SEED`).                                                                                                       |
+| `provider.kind`          | enum             | `mock`, `openrouter`, `openai`, `anthropic`, `gemini`                                                                                                     |
+| `provider.councilModel`  | string, optional | Omitted when unknown                                                                                                                                      |
+| `provider.subAgentModel` | string, optional | Omitted when unknown                                                                                                                                      |
+| `provider.headModel`     | string, optional | The Head of Council's model, when it differs from `councilModel`                                                                                          |
+| `provider.webSearch`     | enum, optional   | `sub_agents` or `everyone`: who searches the web in this session. Omitted when nobody does (the council's setting is `off`, or the engine cannot search). |
 
 - Emitted by: `runRound`, as the first action of `start()`. `SessionsService.create` calls `start()` right after it constructs the session. `session:started`, any initial `session:pacing` and `session:phase dispatch` are appended synchronously before the first `await`, so `POST /sessions` already returns a non-null view.
 - Reducer: when the state is `null`, it builds the initial view. Every council agent gets an `AgentRuntime` whose sub-agents are all `idle` and whose `pendingPing` is `null`. Other initial values are `phase: 'dispatch'`, `pacing: { speed: 1, paused: false }`, an empty transcript and `responding: false`. `seqGap` is set to `{ expected: 1, received: seq }` when `seq !== 1`. A second `session:started` is ignored and recorded as an anomaly.
@@ -149,15 +151,16 @@ Summary:
 
 ### 2.5 `subagent:completed`
 
-| Field            | Type         | Limits                        |
-| ---------------- | ------------ | ----------------------------- |
-| `councilAgentId` | agent id     |                               |
-| `subAgentId`     | sub-agent id |                               |
-| `findingSummary` | string       | 1 to 800 characters           |
-| `severity`       | enum         | `info`, `notable`, `critical` |
+| Field            | Type                  | Limits                                                                                                           |
+| ---------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `councilAgentId` | agent id              |                                                                                                                  |
+| `subAgentId`     | sub-agent id          |                                                                                                                  |
+| `findingSummary` | string                | 1 to 800 characters                                                                                              |
+| `severity`       | enum                  | `info`, `notable`, `critical`                                                                                    |
+| `sourceIds`      | source id[], optional | 1 to 10. Pages the sub-agent found with a web search and based its finding on. Omitted when it searched nothing. |
 
 - Emitted by: `runSubAgents`. Sub-agents run in parallel, up to `SUBAGENT_CONCURRENCY` at a time, but their results are presented through a serial queue. Each result waits for a beat, gets emitted, and is then followed by `subAgentDelayMs`. Events therefore arrive in completion order, which is not necessarily config order. If the engine fails for a sub-agent, the event is still emitted with `findingSummary: "No report: <error>"` and `severity: 'info'`, and that sub-agent can no longer be cited.
-- Reducer: sets the sub-agent to `status: 'done'` with the finding and severity, and appends a `finding` transcript entry. An unknown pair is recorded as an anomaly and no entry is appended.
+- Reducer: sets the sub-agent to `status: 'done'` with the finding, severity and `sourceIds` (empty when absent), and appends a `finding` transcript entry. An unknown pair is recorded as an anomaly and no entry is appended. A source id that no `source:added` has announced is recorded as an anomaly; the finding is still applied.
 
 ### 2.6 `agent:speaking_start`
 
@@ -185,18 +188,19 @@ Summary:
 
 ### 2.8 `agent:message`
 
-| Field                  | Type           | Limits                                                                              |
-| ---------------------- | -------------- | ----------------------------------------------------------------------------------- |
-| `councilAgentId`       | agent id       |                                                                                     |
-| `messageId`            | message id     |                                                                                     |
-| `text`                 | string         | No length limit. This is the full spoken text, including deferral lines.            |
-| `claims`               | `Claim[]`      | See below. The array may be empty.                                                  |
-| `scopeTags`            | scope tag[]    | Must equal the distinct `claims[].scopeTag` values, in first-seen order             |
-| `citationsToSubAgents` | sub-agent id[] | Must equal the distinct `claims[].citationsToSubAgents` values, in first-seen order |
+| Field                  | Type                  | Limits                                                                                                                   |
+| ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `councilAgentId`       | agent id              |                                                                                                                          |
+| `messageId`            | message id            |                                                                                                                          |
+| `text`                 | string                | No length limit. This is the full spoken text, including deferral lines.                                                 |
+| `claims`               | `Claim[]`             | See below. The array may be empty.                                                                                       |
+| `scopeTags`            | scope tag[]           | Must equal the distinct `claims[].scopeTag` values, in first-seen order                                                  |
+| `citationsToSubAgents` | sub-agent id[]        | Must equal the distinct `claims[].citationsToSubAgents` values, in first-seen order                                      |
+| `citationsToSources`   | source id[], optional | Must equal the distinct `claims[].citationsToSources` values, in first-seen order. Omitted when no claim cites a source. |
 
-`Claim`: `{ text: string (trimmed, 1 to 1200), scopeTag: scope tag, citationsToSubAgents: sub-agent id[] }`.
+`Claim`: `{ text: string (trimmed, 1 to 1200), scopeTag: scope tag, citationsToSubAgents: sub-agent id[], citationsToSources?: source id[] (at least one when present) }`.
 
-The two summary fields are enforced by a `superRefine`, so a payload whose summary fields disagree with its claims fails to parse. Producers must build the payload with `buildAgentMessagePayload(agentId, messageId, claims, spokenText?)`.
+The summary fields are enforced by a `superRefine`, so a payload whose summary fields disagree with its claims fails to parse. Producers must build the payload with `buildAgentMessagePayload(agentId, messageId, claims, spokenText?)`.
 
 - Emitted by: `presentTurn`, after the last token.
 - Reducer: replaces `text` and sets `streaming: false`, `claims`, `scopeTags` and `citationsToSubAgents` on the entry. The entry must exist and belong to that agent, or the event is recorded as an anomaly. A message arriving for an entry that has already finished overwrites the entry without an anomaly.
@@ -326,7 +330,30 @@ The Head of Council is a session-level agent every council has (see `head` in [C
 - Members hear `head:directed` (as the Head's name) in their awareness of the conversation; they never see the private chat.
 - Archives that contain these events have `version: 2`; version 1 archives (from before the Head) still load.
 
-### 2.23 `plan:synthesized`
+### 2.23 `source:added`
+
+A page the session read or found. Links the user sends (in the session prompt, a floor message or the Head of Council chat) are fetched by the server; web searches (see `web` in [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md)) return pages found by a sub-agent or member. Each becomes a source the agents can cite.
+
+| Field       | Type                                     | Limits                                                                                                               |
+| ----------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `sourceId`  | source id                                | `src-N`, from a per-session counter                                                                                  |
+| `url`       | string                                   | An http(s) URL, at most 2048 characters, without its fragment                                                        |
+| `title`     | string                                   | Trimmed, at most 300 characters (may be empty when the page had none)                                                |
+| `text`      | string                                   | The readable text the agents worked from, at most 20000 characters (`MAX_SOURCE_TEXT`); empty on failure             |
+| `origin`    | enum                                     | `link` (the user sent it) or `search` (a web search found it)                                                        |
+| `status`    | enum                                     | `read` or `failed`                                                                                                   |
+| `error`     | string, optional                         | Trimmed, 1 to 300. Present exactly when `status` is `failed`: why, in words for the user                             |
+| `messageId` | message id or null                       | For links: the `user:message` or `head:asked` the link came from; null for the session prompt and for search results |
+| `foundBy`   | `{ councilAgentId, subAgentId }` or null | For search results: the member, and the sub-agent (or null when the member searched itself). Null for links          |
+
+A `superRefine` enforces the pairings: search results name a finder and no message, links have no finder, and only failed reads carry an `error`.
+
+- Emitted by: `readLinks` before the agents answer (the prompt's links before `session:phase subagents`; a message's links right after its `user:message` or `head:asked`), and by `registerFound` as soon as a sub-agent or member call returns search results (so during drafting, possibly before earlier turns are presented). A URL already in the session is not added again.
+- Visibility: links are shared with the whole council and the Head. Search results belong to the member whose squad (or who) found them, and to the Head. A member can cite only sources it can see (`canSeeSource`); the guardrail strips any other citation and records a `repaired` scope violation.
+- Reducer: appends to `sources` (no transcript entry). A reused `sourceId` or an unknown finder is an anomaly and the source is not added.
+- Archives that contain this event have `version: 3`; versions 1 and 2 still load.
+
+### 2.24 `plan:synthesized`
 
 | Field  | Type            |
 | ------ | --------------- |
@@ -347,7 +374,7 @@ The Head of Council is a session-level agent every council has (see `head` in [C
 - Emitted by: `runLinking`, in goal mode only, at the end of the `linking` phase. `buildExecutionPlan` produces the plan.
 - Reducer: `plan = payload.plan`.
 
-### 2.24 `summary:synthesized`
+### 2.25 `summary:synthesized`
 
 | Field     | Type             |
 | --------- | ---------------- |
@@ -358,7 +385,7 @@ The Head of Council is a session-level agent every council has (see `head` in [C
 - Emitted by: `runRound`, in every mode, right after `session:phase synthesis`. `buildSummary` produces the summary.
 - Reducer: `summary = payload.summary`.
 
-### 2.25 `session:completed`
+### 2.26 `session:completed`
 
 The payload is an empty strict object: `{}`.
 
@@ -366,7 +393,7 @@ The payload is an empty strict object: `{}`.
 - Reducer: sets `closed: 'completed'`, `activeSpeaker: null` and `responding: false`. If a message was still streaming, its entry stops streaming and gets `cutShort: true`; its text stays partial. The transcript and both text exports label it as cut short.
 - Transport: terminal. The SSE stream sends `event: end` after it, and the persister stores status `closed`.
 
-### 2.26 `session:error`
+### 2.27 `session:error`
 
 | Field         | Type    | Limits               |
 | ------------- | ------- | -------------------- |
@@ -579,14 +606,14 @@ data: {}
 
 `SessionEventLog` runs the same reducer before it hands an event to anyone else. The orchestrator therefore makes its decisions (pending pings, spotlight, the message index) from the same state the UI shows.
 
-## 6. Session archive (JSON export), format v1
+## 6. Session archive (JSON export), format v3
 
 `GET /sessions/:id/export?format=json` returns the archive. `json` is also the default format. The response is `application/json; charset=utf-8`, sent as an attachment named `<council-slug>-<mode>-<YYYY-MM-DD>-<id first 8>.json`. The body is JSON pretty-printed with 2 spaces and ends with a newline (`renderJsonExport`). Events come from memory for a live session and from the database otherwise. A session with no events returns `409 SESSION_EMPTY`.
 
 ```json
 {
   "format": "aether-council-session",
-  "version": 1,
+  "version": 3,
   "exportedAt": "2026-12-12T14:00:00.000Z",
   "session": {
     "id": "9b2f5d0e-...",
@@ -606,7 +633,7 @@ data: {}
 | Field                               | Type / rule                                                                                                                                                         |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format`                            | Literal `"aether-council-session"` (`SESSION_ARCHIVE_FORMAT`)                                                                                                       |
-| `version`                           | Literal `1` (`SESSION_ARCHIVE_VERSION`)                                                                                                                             |
+| `version`                           | `3` (`SESSION_ARCHIVE_VERSION`) when written; `1`, `2` and `3` are read. 2 added the Head of Council's events, 3 added `source:added`.                              |
 | `exportedAt`                        | ISO date-time, taken from the injected clock                                                                                                                        |
 | `session.id`                        | Session id, 1 to 64 characters                                                                                                                                      |
 | `session.mode`                      | `problem`, `debate` or `goal`                                                                                                                                       |

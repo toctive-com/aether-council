@@ -2,6 +2,7 @@ import {
   findPresetCouncil,
   formatDeferralLine,
   reduceEvents,
+  SESSION_ARCHIVE_VERSION,
   type CouncilEvent,
   type SessionMode,
   type SessionView,
@@ -99,7 +100,7 @@ describe('renderJsonExport', () => {
     const archive = parseSessionArchive(text);
     expect(archive).toEqual(JSON.parse(text));
     expect(archive.format).toBe('aether-council-session');
-    expect(archive.version).toBe(2);
+    expect(archive.version).toBe(SESSION_ARCHIVE_VERSION);
     expect(archive.exportedAt).toBe(EXPORTED_AT);
     expect(archive.events).toHaveLength(source.events.length);
     expect(archive.session).toEqual({

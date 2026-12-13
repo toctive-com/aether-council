@@ -12,6 +12,7 @@ import {
   selectTranscript,
 } from './selectors.js';
 import { SessionReducerError, applyEvent, reduceEvents } from './session-reducer.js';
+import { selectSource, sourcesVisibleTo } from '../sources/links.js';
 import type { SessionView } from './session-view.js';
 
 const council = findPresetCouncil('strategy-council')!;
@@ -671,5 +672,128 @@ describe('Head of Council', () => {
     apply(ask('h1', 'Summarise'), f.emit('head:working', { working: true }));
     apply(f.emit('session:completed', {}));
     expect(state.head.working).toBe(false);
+  });
+});
+
+describe('sources', () => {
+  const link = (sourceId: string, messageId: string | null = null) =>
+    f.emit('source:added', {
+      sourceId,
+      url: `https://example.com/${sourceId}`,
+      title: `Page ${sourceId}`,
+      text: 'Demand grew 12% last year.',
+      origin: 'link',
+      status: 'read',
+      messageId,
+      foundBy: null,
+    });
+
+  it('lists sources in arrival order with who found them', () => {
+    apply(
+      link('src-1'),
+      f.emit('source:added', {
+        sourceId: 'src-2',
+        url: 'https://example.com/found',
+        title: 'Found page',
+        text: 'A result',
+        origin: 'search',
+        status: 'read',
+        messageId: null,
+        foundBy: { councilAgentId: 'security', subAgentId: 'threat-modeler' },
+      }),
+      f.emit('source:added', {
+        sourceId: 'src-3',
+        url: 'https://example.com/broken',
+        title: '',
+        text: '',
+        origin: 'link',
+        status: 'failed',
+        error: 'The page could not be reached',
+        messageId: null,
+        foundBy: null,
+      }),
+    );
+    expect(state.sources.map((s) => [s.sourceId, s.origin, s.status, s.error])).toEqual([
+      ['src-1', 'link', 'read', null],
+      ['src-2', 'search', 'read', null],
+      ['src-3', 'link', 'failed', 'The page could not be reached'],
+    ]);
+    expect(state.transcript).toHaveLength(0);
+    expect(sourcesVisibleTo(state, 'security').map((s) => s.sourceId)).toEqual([
+      'src-1',
+      'src-2',
+      'src-3',
+    ]);
+    expect(sourcesVisibleTo(state, 'execution').map((s) => s.sourceId)).toEqual(['src-1', 'src-3']);
+    expect(selectSource(state, 'src-2')?.title).toBe('Found page');
+  });
+
+  it('records source citations on findings and messages', () => {
+    apply(
+      link('src-1'),
+      f.emit('subagent:working', {
+        councilAgentId: 'security',
+        subAgentId: 'threat-modeler',
+        taskSummary: 'Threat model',
+      }),
+      f.emit('subagent:completed', {
+        councilAgentId: 'security',
+        subAgentId: 'threat-modeler',
+        findingSummary: 'Demand is up.',
+        severity: 'info',
+        sourceIds: ['src-1'],
+      }),
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'security',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit(
+        'agent:message',
+        buildAgentMessagePayload('security', 'm1', [
+          {
+            text: 'The report shows demand.',
+            scopeTag: 'sec.access',
+            citationsToSubAgents: [],
+            citationsToSources: ['src-1'],
+          },
+        ]),
+      ),
+    );
+    const finding = state.transcript.find((e) => e.kind === 'finding');
+    expect(finding?.kind === 'finding' && finding.sourceIds).toEqual(['src-1']);
+    expect(selectSubAgents(state, 'security')[0]?.sourceIds).toEqual(['src-1']);
+    const message = state.transcript.find((e) => e.kind === 'agent');
+    expect(message?.kind === 'agent' && message.citationsToSources).toEqual(['src-1']);
+    expect(state.anomalies).toEqual([]);
+  });
+
+  it('flags duplicates and citations of unknown sources', () => {
+    apply(link('src-1'), link('src-1'));
+    apply(
+      f.emit('agent:speaking_start', {
+        councilAgentId: 'security',
+        messageId: 'm1',
+        turnKind: 'position',
+        isSpotlightDiscussion: false,
+      }),
+      f.emit(
+        'agent:message',
+        buildAgentMessagePayload('security', 'm1', [
+          {
+            text: 'Cites a ghost.',
+            scopeTag: 'sec.access',
+            citationsToSubAgents: [],
+            citationsToSources: ['src-9'],
+          },
+        ]),
+      ),
+    );
+    expect(state.sources).toHaveLength(1);
+    expect(state.anomalies.map((a) => a.message)).toEqual([
+      'Source src-1 already exists',
+      'Unknown source src-9',
+    ]);
   });
 });

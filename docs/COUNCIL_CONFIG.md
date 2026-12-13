@@ -63,6 +63,7 @@ Ids and tags are not trimmed or lowercased for you. `"Launch_Review"` fails with
 | `description`   | string                         | yes      | 1 to 400 characters. Sent to every member's LLM system prompt, so describe what the council reviews.         |
 | `models`        | object                         | optional | `{ member?, subAgent? }`, strict: default [model ids](#29-models) for this council's members and sub-agents. |
 | `head`          | object                         | optional | The [Head of Council](#210-head-of-council): `{ name?, instructions?, model? }`, strict.                     |
+| `web`           | object                         | optional | [Web search](#211-web-search): `{ search? }`, strict. Absent means nobody searches.                          |
 | `agents`        | array of [members](#23-member) | yes      | 2 to 64 entries. Array order is the council order (see [§4](#4-how-the-config-drives-a-session)).            |
 
 ### 2.3 Member
@@ -140,6 +141,18 @@ Every council has a Head of Council: a session-level agent that is not a member.
 | `name`         | string   | optional | 1 to 60 characters after trimming. Defaults to "Head of Council" (`DEFAULT_HEAD_NAME`).                          |
 | `instructions` | string   | optional | 1 to 2000 characters. Extra guidance for how it runs this council, for example "push for a decision".            |
 | `model`        | model id | optional | Its model. Unset inherits like a member: `models.member` → the user's default member model → the server default. |
+
+### 2.11 Web search
+
+Members and sub-agents can look things up on the web during a session. Each search costs money on the user's OpenRouter key (about $0.007 per search through Exa, plus the extra prompt tokens), so it is off unless the council turns it on.
+
+| Field    | Type | Required | Rules                                                                                                                                                              |
+| -------- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `search` | enum | optional | `off` (default), `sub_agents` (each sub-agent searches once for its task) or `everyone` (sub-agents, plus members when they state a position or answer a question) |
+
+- Search runs only where the session's engine can search: OpenRouter, on the user's own key or the operator's. On the demo engine and on direct OpenAI, Anthropic or Gemini providers the session runs without it and says so. `session:started.provider.webSearch` records what actually applied.
+- Pages found become sources (`source:added`) the finder's member can cite; see [EVENT_PROTOCOL.md §2.23](EVENT_PROTOCOL.md#223-sourceadded).
+- Links the user sends are read in every signed-in session whatever this setting says; it only governs searching.
 
 ### 2.8 Normalisation on parse
 

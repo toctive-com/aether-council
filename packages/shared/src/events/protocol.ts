@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { CouncilConfigSchema } from '../schema/council.js';
+import { CouncilConfigSchema, WEB_SEARCH_MODES } from '../schema/council.js';
 import {
   AgentIdSchema,
   MessageIdSchema,
   ScopeTagSchema,
   SessionIdSchema,
+  SourceIdSchema,
   SubAgentIdSchema,
 } from '../schema/ids.js';
 import { CouncilSummarySchema, ExecutionPlanSchema } from '../schema/synthesis.js';
@@ -56,6 +57,16 @@ export const HEAD_REPLY_KINDS = ['answer', 'summary'] as const;
 export type HeadReplyKind = (typeof HEAD_REPLY_KINDS)[number];
 
 export const SEVERITIES = ['info', 'notable', 'critical'] as const;
+
+/** How a source entered the session: a link the user sent, or a page found by a web search. */
+export const SOURCE_ORIGINS = ['link', 'search'] as const;
+export type SourceOrigin = (typeof SOURCE_ORIGINS)[number];
+
+export const SOURCE_STATUSES = ['read', 'failed'] as const;
+export type SourceStatus = (typeof SOURCE_STATUSES)[number];
+
+/** Stored text per source; prompts use a smaller share of it. */
+export const MAX_SOURCE_TEXT = 20_000;
 export type Severity = (typeof SEVERITIES)[number];
 
 export const MIN_SPEED = 0.25;
@@ -68,6 +79,8 @@ export const ClaimSchema = z.strictObject({
   text: z.string().trim().min(1).max(1200),
   scopeTag: ScopeTagSchema,
   citationsToSubAgents: z.array(SubAgentIdSchema),
+  /** Sources the claim rests on; absent when it cites none (and in logs from before sources). */
+  citationsToSources: z.array(SourceIdSchema).min(1).optional(),
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 
@@ -82,10 +95,20 @@ const AgentMessagePayloadSchema = z
     scopeTags: z.array(ScopeTagSchema),
     /** Distinct sub-agent citations across `claims`, in first-seen order. */
     citationsToSubAgents: z.array(SubAgentIdSchema),
+    /** Distinct source citations across `claims`, in first-seen order; absent when none. */
+    citationsToSources: z.array(SourceIdSchema).min(1).optional(),
   })
   .superRefine((m, ctx) => {
     const tags = unique(m.claims.map((c) => c.scopeTag));
     const cites = unique(m.claims.flatMap((c) => c.citationsToSubAgents));
+    const sources = unique(m.claims.flatMap((c) => c.citationsToSources ?? []));
+    if (!sameList(sources, m.citationsToSources ?? [])) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['citationsToSources'],
+        message: 'citationsToSources must equal the distinct claim source citations',
+      });
+    }
     if (!sameList(tags, m.scopeTags)) {
       ctx.addIssue({
         code: 'custom',
@@ -120,6 +143,7 @@ export function buildAgentMessagePayload(
   claims: readonly Claim[],
   spokenText?: string,
 ): z.infer<typeof AgentMessagePayloadSchema> {
+  const sources = unique(claims.flatMap((c) => c.citationsToSources ?? []));
   return {
     councilAgentId,
     messageId,
@@ -127,6 +151,7 @@ export function buildAgentMessagePayload(
     claims: [...claims],
     scopeTags: unique(claims.map((c) => c.scopeTag)),
     citationsToSubAgents: unique(claims.flatMap((c) => c.citationsToSubAgents)),
+    ...(sources.length > 0 ? { citationsToSources: sources } : {}),
   };
 }
 
@@ -155,6 +180,8 @@ export const SessionStartedEvent = event(
       subAgentModel: z.string().optional(),
       /** The Head of Council's model, when it differs from councilModel. */
       headModel: z.string().optional(),
+      /** Who searches the web in this session; absent = nobody. */
+      webSearch: z.enum(WEB_SEARCH_MODES).exclude(['off']).optional(),
     }),
   }),
 );
@@ -185,6 +212,8 @@ export const SubAgentCompletedEvent = event(
     subAgentId: SubAgentIdSchema,
     findingSummary: z.string().min(1).max(800),
     severity: z.enum(SEVERITIES),
+    /** Pages the sub-agent found and used; absent when it searched nothing. */
+    sourceIds: z.array(SourceIdSchema).min(1).max(10).optional(),
   }),
 );
 
@@ -293,6 +322,50 @@ export const SessionExchangeEvent = event(
   z.strictObject({ state: z.enum(['started', 'settled']) }),
 );
 
+/* ----------------------------------------------------------- sources */
+
+/** Who found a page: a member (`subAgentId` null) or one of its sub-agents. */
+export const SourceFinderSchema = z.strictObject({
+  councilAgentId: AgentIdSchema,
+  subAgentId: SubAgentIdSchema.nullable(),
+});
+
+/**
+ * A page the session read (a link the user sent) or found (a web search), with the text the
+ * agents worked from. Failed reads are recorded too, so the user sees why a link was not used.
+ */
+export const SourceAddedEvent = event(
+  'source:added',
+  z
+    .strictObject({
+      sourceId: SourceIdSchema,
+      url: z.url({ protocol: /^https?$/ }).max(2048),
+      title: z.string().trim().max(300),
+      /** Readable text of the page (empty when the read failed). */
+      text: z.string().max(MAX_SOURCE_TEXT),
+      origin: z.enum(SOURCE_ORIGINS),
+      status: z.enum(SOURCE_STATUSES),
+      /** Why a read failed, in words for the user. */
+      error: z.string().trim().min(1).max(300).optional(),
+      /** The user message or Head question a link came from; null = the session prompt. */
+      messageId: MessageIdSchema.nullable(),
+      /** Who found a search result; null for links the user sent. */
+      foundBy: SourceFinderSchema.nullable(),
+    })
+    .superRefine((p, ctx) => {
+      const issue = (path: string, message: string) =>
+        ctx.addIssue({ code: 'custom', path: [path], message });
+      if (p.origin === 'search' && p.foundBy === null)
+        issue('foundBy', 'A search result names who found it');
+      if (p.origin === 'link' && p.foundBy !== null)
+        issue('foundBy', 'A link the user sent has no finder');
+      if (p.origin === 'search' && p.messageId !== null)
+        issue('messageId', 'A search result comes from no user message');
+      if ((p.status === 'failed') !== (p.error !== undefined))
+        issue('error', 'A failed read has an error, and only a failed read');
+    }),
+);
+
 /* ---------------------------------------------------- Head of Council */
 
 /** The user asks the Head of Council something in the private chat. */
@@ -377,6 +450,7 @@ export const CouncilEventSchema = z.discriminatedUnion('type', [
   SpotlightChangedEvent,
   UserMessageEvent,
   SessionExchangeEvent,
+  SourceAddedEvent,
   HeadAskedEvent,
   HeadWorkingEvent,
   HeadRepliedEvent,

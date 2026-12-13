@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { strategyCouncil } from '../presets/strategy-council.js';
 import { DEFAULT_COUNCIL_ID, PRESET_COUNCILS, findPresetCouncil } from '../presets/index.js';
-import { CouncilConfigSchema, parseCouncilConfig, type CouncilConfig } from './council.js';
+import {
+  CouncilConfigSchema,
+  parseCouncilConfig,
+  webSearchModeOf,
+  type CouncilConfig,
+} from './council.js';
 
 /** Mutable deep copy of the default preset, for building invalid variants. */
 function draft(): CouncilConfig {
@@ -253,5 +258,22 @@ describe('council invariants', () => {
     council.agents[0]!.scope.in[0]!.signals = ['  Micro-Service  '];
     const result = parseCouncilConfig(council);
     expect(result.ok && result.council.agents[0]!.scope.in[0]!.signals).toEqual(['micro-service']);
+  });
+});
+
+describe('web search setting', () => {
+  it('is off unless the council turns it on', () => {
+    expect(webSearchModeOf(CouncilConfigSchema.parse(strategyCouncil))).toBe('off');
+    for (const search of ['off', 'sub_agents', 'everyone'] as const) {
+      const council = CouncilConfigSchema.parse({ ...strategyCouncil, web: { search } });
+      expect(webSearchModeOf(council)).toBe(search);
+    }
+    expect(webSearchModeOf(CouncilConfigSchema.parse({ ...strategyCouncil, web: {} }))).toBe('off');
+  });
+
+  it('rejects unknown modes and fields', () => {
+    const bad = parseCouncilConfig({ ...strategyCouncil, web: { search: 'members' } });
+    expect(bad.ok).toBe(false);
+    expect(parseCouncilConfig({ ...strategyCouncil, web: { fetch: true } }).ok).toBe(false);
   });
 });

@@ -60,6 +60,7 @@ function initialView(e: EventOfType<'session:started'>): SessionView {
         taskSummary: null,
         findingSummary: null,
         severity: null,
+        sourceIds: [],
       };
     }
     agents[agent.id] = { subAgents, pendingPing: null };
@@ -84,6 +85,7 @@ function initialView(e: EventOfType<'session:started'>): SessionView {
     plan: null,
     summary: null,
     head: { working: false, chat: [], latestSummary: null },
+    sources: [],
     violations: [],
     closed: null,
     lastError: null,
@@ -109,25 +111,33 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
         taskSummary: e.payload.taskSummary,
         findingSummary: null,
         severity: null,
+        sourceIds: [],
       }));
 
     case 'subagent:completed': {
       const { councilAgentId, subAgentId, findingSummary, severity } = e.payload;
+      const sourceIds = e.payload.sourceIds ?? [];
       const updated = updateSubAgent(s, e.seq, councilAgentId, subAgentId, () => ({
         status: 'done',
         findingSummary,
         severity,
+        sourceIds,
       }));
       if (updated.anomalies !== s.anomalies) return updated;
-      return append(updated, {
-        kind: 'finding',
-        seq: e.seq,
-        ts: e.ts,
-        agentId: councilAgentId,
-        subAgentId,
-        findingSummary,
-        severity,
-      });
+      const unknown = sourceIds.find((id) => !s.sources.some((x) => x.sourceId === id));
+      return append(
+        unknown === undefined ? updated : anomaly(updated, e.seq, `Unknown source ${unknown}`),
+        {
+          kind: 'finding',
+          seq: e.seq,
+          ts: e.ts,
+          agentId: councilAgentId,
+          subAgentId,
+          findingSummary,
+          severity,
+          sourceIds,
+        },
+      );
     }
 
     case 'agent:speaking_start': {
@@ -158,6 +168,7 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
         claims: [],
         scopeTags: [],
         citationsToSubAgents: [],
+        citationsToSources: [],
       });
       return { ...next, activeSpeaker: { agentId: p.councilAgentId, messageId: p.messageId } };
     }
@@ -171,12 +182,17 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
 
     case 'agent:message': {
       const p = e.payload;
-      return updateAgentEntry(s, e.seq, p.messageId, p.councilAgentId, () => ({
+      const unknown = (p.citationsToSources ?? []).find(
+        (id) => !s.sources.some((x) => x.sourceId === id),
+      );
+      const checked = unknown === undefined ? s : anomaly(s, e.seq, `Unknown source ${unknown}`);
+      return updateAgentEntry(checked, e.seq, p.messageId, p.councilAgentId, () => ({
         text: p.text,
         streaming: false,
         claims: p.claims,
         scopeTags: p.scopeTags,
         citationsToSubAgents: p.citationsToSubAgents,
+        citationsToSources: p.citationsToSources ?? [],
       }));
     }
 
@@ -253,6 +269,28 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
 
     case 'session:exchange':
       return { ...s, responding: e.payload.state === 'started' };
+
+    case 'source:added': {
+      const p = e.payload;
+      if (s.sources.some((x) => x.sourceId === p.sourceId))
+        return anomaly(s, e.seq, `Source ${p.sourceId} already exists`);
+      if (p.foundBy !== null && !(p.foundBy.councilAgentId in s.agents))
+        return anomaly(s, e.seq, `Unknown agent ${p.foundBy.councilAgentId}`);
+      const source = {
+        seq: e.seq,
+        ts: e.ts,
+        sourceId: p.sourceId,
+        url: p.url,
+        title: p.title,
+        text: p.text,
+        origin: p.origin,
+        status: p.status,
+        error: p.error ?? null,
+        messageId: p.messageId,
+        foundBy: p.foundBy,
+      };
+      return { ...s, sources: [...s.sources, source] };
+    }
 
     case 'head:asked': {
       const { messageId, text } = e.payload;

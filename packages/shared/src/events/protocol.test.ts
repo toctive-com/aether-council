@@ -132,6 +132,16 @@ function sampleEvents(): CouncilEvent[] {
       councilAgentId: 'execution',
       note: 'Started a 1-on-1 with Execution',
     }),
+    f.emit('source:added', {
+      sourceId: 'src-1',
+      url: 'https://example.com/report',
+      title: 'Market report',
+      text: 'Demand grew 12% last year.',
+      origin: 'link',
+      status: 'read',
+      messageId: null,
+      foundBy: null,
+    }),
     f.emit('plan:synthesized', { plan }),
     f.emit('summary:synthesized', {
       summary: { sections: [], chair: [{ text: 'Rate-limit signup.', messageIds: ['m1'] }] },
@@ -171,6 +181,7 @@ describe('council event protocol', () => {
         'head:replied',
         'head:directed',
         'head:acted',
+        'source:added',
         'plan:synthesized',
         'summary:synthesized',
         'session:completed',
@@ -234,5 +245,84 @@ describe('buildAgentMessagePayload', () => {
     expect(payload.text).toBe('First. Second. Third.');
     expect(payload.scopeTags).toEqual(['sec.abuse', 'sec.access']);
     expect(payload.citationsToSubAgents).toEqual(['threat-modeler', 'access-data-guard']);
+  });
+});
+
+describe('sources', () => {
+  const base = {
+    sourceId: 'src-2',
+    url: 'https://example.com/a',
+    title: 'A page',
+    text: 'Some text',
+    origin: 'link' as const,
+    status: 'read' as const,
+    messageId: null,
+    foundBy: null,
+  };
+  const event = (payload: Record<string, unknown>) => ({
+    seq: 3,
+    sessionId: 's',
+    ts: '2026-12-13T10:00:00.000Z',
+    type: 'source:added',
+    payload: { ...base, ...payload },
+  });
+
+  it('accepts a link the user sent and a page a sub-agent found', () => {
+    expect(() => parseCouncilEvent(event({}))).not.toThrow();
+    expect(() =>
+      parseCouncilEvent(
+        event({
+          origin: 'search',
+          foundBy: { councilAgentId: 'security', subAgentId: 'threat-modeler' },
+        }),
+      ),
+    ).not.toThrow();
+    expect(() =>
+      parseCouncilEvent(event({ status: 'failed', text: '', error: 'The page timed out' })),
+    ).not.toThrow();
+  });
+
+  it('rejects inconsistent sources', () => {
+    expect(() => parseCouncilEvent(event({ origin: 'search' }))).toThrow(/names who found it/);
+    expect(() =>
+      parseCouncilEvent(event({ foundBy: { councilAgentId: 'security', subAgentId: null } })),
+    ).toThrow(/no finder/);
+    expect(() => parseCouncilEvent(event({ status: 'failed' }))).toThrow(/failed read/);
+    expect(() => parseCouncilEvent(event({ error: 'nope' }))).toThrow(/failed read/);
+    expect(() => parseCouncilEvent(event({ url: 'ftp://example.com/a' }))).toThrow();
+    expect(() => parseCouncilEvent(event({ sourceId: 'source-1' }))).toThrow(/src-3/);
+  });
+
+  it('keeps claim source citations and the message list in step', () => {
+    const payload = buildAgentMessagePayload('security', 'm1', [
+      {
+        text: 'Demand is up.',
+        scopeTag: 'sec.access',
+        citationsToSubAgents: [],
+        citationsToSources: ['src-1'],
+      },
+      {
+        text: 'Again.',
+        scopeTag: 'sec.access',
+        citationsToSubAgents: [],
+        citationsToSources: ['src-1', 'src-2'],
+      },
+    ]);
+    expect(payload.citationsToSources).toEqual(['src-1', 'src-2']);
+    const none = buildAgentMessagePayload('security', 'm2', [
+      { text: 'No sources.', scopeTag: 'sec.access', citationsToSubAgents: [] },
+    ]);
+    expect(none).not.toHaveProperty('citationsToSources');
+    const message = (p: unknown) => ({
+      seq: 4,
+      sessionId: 's',
+      ts: '2026-12-13T10:00:00.000Z',
+      type: 'agent:message',
+      payload: p,
+    });
+    expect(() => parseCouncilEvent(message(payload))).not.toThrow();
+    expect(() => parseCouncilEvent(message({ ...payload, citationsToSources: ['src-2'] }))).toThrow(
+      /distinct claim source citations/,
+    );
   });
 });

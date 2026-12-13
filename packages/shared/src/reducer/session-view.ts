@@ -6,10 +6,19 @@ import type {
   SessionMode,
   SessionPhase,
   Severity,
+  SourceOrigin,
+  SourceStatus,
   TurnKind,
 } from '../events/protocol.js';
-import type { CouncilConfig } from '../schema/council.js';
-import type { AgentId, MessageId, ScopeTag, SessionId, SubAgentId } from '../schema/ids.js';
+import type { CouncilConfig, WebSearchMode } from '../schema/council.js';
+import type {
+  AgentId,
+  MessageId,
+  ScopeTag,
+  SessionId,
+  SourceId,
+  SubAgentId,
+} from '../schema/ids.js';
 import type { CouncilSummary, ExecutionPlan } from '../schema/synthesis.js';
 
 /** Visual/HUD status of a council agent. Always derived (see `selectAgentStatus`), never stored. */
@@ -23,6 +32,8 @@ export interface SubAgentView {
   readonly taskSummary: string | null;
   readonly findingSummary: string | null;
   readonly severity: Severity | null;
+  /** Pages the sub-agent's finding rests on. */
+  readonly sourceIds: readonly SourceId[];
 }
 
 export interface PingView {
@@ -69,6 +80,7 @@ export interface AgentEntry extends EntryBase {
   readonly claims: readonly Claim[];
   readonly scopeTags: readonly ScopeTag[];
   readonly citationsToSubAgents: readonly SubAgentId[];
+  readonly citationsToSources: readonly SourceId[];
 }
 
 export interface FindingEntry extends EntryBase {
@@ -77,6 +89,7 @@ export interface FindingEntry extends EntryBase {
   readonly subAgentId: SubAgentId;
   readonly findingSummary: string;
   readonly severity: Severity;
+  readonly sourceIds: readonly SourceId[];
 }
 
 export interface DeferralEntry extends EntryBase {
@@ -158,6 +171,24 @@ export interface HeadView {
   readonly latestSummary: (HeadReply & { readonly transcriptLength: number }) | null;
 }
 
+/** A page the session read or found (`source:added`). */
+export interface SourceView {
+  readonly seq: number;
+  readonly ts: string;
+  readonly sourceId: SourceId;
+  readonly url: string;
+  readonly title: string;
+  readonly text: string;
+  readonly origin: SourceOrigin;
+  readonly status: SourceStatus;
+  readonly error: string | null;
+  readonly messageId: MessageId | null;
+  readonly foundBy: {
+    readonly councilAgentId: AgentId;
+    readonly subAgentId: SubAgentId | null;
+  } | null;
+}
+
 export interface ScopeViolationRecord {
   readonly seq: number;
   readonly agentId: AgentId;
@@ -184,6 +215,7 @@ export interface SessionView {
     readonly councilModel?: string | undefined;
     readonly subAgentModel?: string | undefined;
     readonly headModel?: string | undefined;
+    readonly webSearch?: Exclude<WebSearchMode, 'off'> | undefined;
   };
   readonly council: CouncilConfig;
   readonly lastSeq: number;
@@ -201,6 +233,8 @@ export interface SessionView {
   readonly summary: CouncilSummary | null;
   /** The Head of Council's private chat with the user. */
   readonly head: HeadView;
+  /** Pages read from the user's links or found by web searches, in the order they arrived. */
+  readonly sources: readonly SourceView[];
   readonly violations: readonly ScopeViolationRecord[];
   readonly closed: 'completed' | 'error' | null;
   readonly lastError: {

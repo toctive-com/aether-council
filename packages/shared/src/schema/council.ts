@@ -116,6 +116,24 @@ export const CouncilHeadSchema = z.strictObject({
 });
 export type CouncilHead = z.infer<typeof CouncilHeadSchema>;
 
+/**
+ * Who may search the web during a session. Searching costs money per call (OpenRouter's web
+ * plugin), so it is off unless a council turns it on. Links the user sends are read either way.
+ */
+export const WEB_SEARCH_MODES = ['off', 'sub_agents', 'everyone'] as const;
+export type WebSearchMode = (typeof WEB_SEARCH_MODES)[number];
+
+export const CouncilWebSchema = z.strictObject({
+  /** `sub_agents`: each sub-agent searches for its task; `everyone`: members too. */
+  search: z.enum(WEB_SEARCH_MODES).optional(),
+});
+export type CouncilWeb = z.infer<typeof CouncilWebSchema>;
+
+/** The council's web-search mode; `off` when it sets none. */
+export function webSearchModeOf(council: { readonly web?: CouncilWeb | undefined }): WebSearchMode {
+  return council.web?.search ?? 'off';
+}
+
 export const SubAgentSchema = z.strictObject({
   id: SubAgentIdSchema,
   name: requiredText('Sub-agent name', 60),
@@ -158,6 +176,8 @@ const CouncilConfigObjectSchema = z.strictObject({
   models: CouncilModelsSchema.optional(),
   /** The Head of Council's name, instructions and model; defaults when absent. */
   head: CouncilHeadSchema.optional(),
+  /** Web search for sub-agents and members; off when absent. */
+  web: CouncilWebSchema.optional(),
   agents: z
     .array(CouncilAgentSchema)
     .min(MIN_AGENTS, `A council needs at least ${MIN_AGENTS} agents`)

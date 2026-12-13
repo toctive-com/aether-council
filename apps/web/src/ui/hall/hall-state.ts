@@ -44,6 +44,7 @@ export function idleHallAgent(agent: CouncilAgent): HallAgentState {
       taskSummary: null,
       findingSummary: null,
       severity: null,
+      sourceIds: [],
     })),
     pendingPing: null,
   };
