@@ -28,7 +28,7 @@ import { ExportMenu } from '../ui/export/ExportMenu';
 import { useCurrentUser } from '../auth/auth';
 import { AppHeader } from '../ui/header/AppHeader';
 import { CameraPresets } from '../ui/header/CameraPresets';
-import { ConnectionBadge, ProviderBadge } from '../ui/header/Badges';
+import { ConnectionBadge, ProviderBadge, WebSearchBadge } from '../ui/header/Badges';
 import { PacingControls } from '../ui/header/PacingControls';
 import { HallStage } from '../scene3d/HallStage';
 import { hallAgentsFromView } from '../ui/hall/hall-state';
@@ -36,6 +36,7 @@ import { MODE_LABEL, PHASE_LABEL } from '../ui/labels';
 import { FloorPanel } from '../ui/floor/FloorPanel';
 import { HeadPanel } from '../ui/head/HeadPanel';
 import { PlanView } from '../ui/plan/PlanView';
+import { SourcesPanel } from '../ui/sources/SourcesPanel';
 import { SummaryPanel } from '../ui/summary/SummaryPanel';
 import { TranscriptDrawer, type TranscriptJumpRequest } from '../ui/transcript/TranscriptDrawer';
 
@@ -91,6 +92,8 @@ function SessionWorkspace({
 
   const agents = useMemo(() => hallAgentsFromView(view), [view]);
   const index = useMemo(() => indexCouncil(view.council), [view.council]);
+  // Only sessions started while signed in read links; a signed-in viewer is the owner.
+  const readsLinks = useCurrentUser() !== null;
   const live = detail.live && view.closed === null && connection !== 'ended';
   const floorOpen = live && selectFloorOpen(view);
   const roundOver = view.phase === 'awaiting_user' || view.phase === 'spotlight';
@@ -177,6 +180,7 @@ function SessionWorkspace({
               onChange={changePacing}
             />
             <ProviderBadge kind={view.provider.kind} model={view.provider.councilModel} />
+            {view.provider.webSearch && <WebSearchBadge mode={view.provider.webSearch} />}
             <ConnectionBadge state={connection} error={connectionError} />
           </>
         }
@@ -245,12 +249,14 @@ function SessionWorkspace({
                   'The dismissal did not reach the server.',
                 )
               }
+              readsLinks={readsLinks}
             />
           )}
           <HeadPanel
             view={view}
             index={index}
             onShowMessage={showMessage}
+            readsLinks={readsLinks}
             {...(live ? { onAsk: (text: string) => sessionCommands.askHead(sessionId, text) } : {})}
           />
           {cardAgentId && (
@@ -294,6 +300,7 @@ function SessionWorkspace({
             />
           )}
           {view.plan && <PlanView plan={view.plan} index={index} />}
+          {view.sources.length > 0 && <SourcesPanel sources={view.sources} index={index} />}
         </section>
         <TranscriptDrawer
           view={view}

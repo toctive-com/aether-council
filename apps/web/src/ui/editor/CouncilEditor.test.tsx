@@ -154,6 +154,29 @@ describe('CouncilEditor', () => {
     expect(onDelete).toHaveBeenCalledOnce();
   });
 
+  it('sets who searches the web, keeping no setting when it is off', async () => {
+    const { user } = setup();
+    const web = within(screen.getByTestId('web-editor'));
+    const select = web.getByLabelText<HTMLSelectElement>('Web search');
+    expect(select.value).toBe('off');
+    expect([...select.options].map((o) => o.text)).toEqual([
+      'Off',
+      'Sub-agents search',
+      'Sub-agents and members search',
+    ]);
+    await user.selectOptions(select, 'everyone');
+    expect(web.getByTestId('web-search-hint').textContent).toContain('members also search');
+    await user.click(screen.getByRole('tab', { name: 'JSON' }));
+    const json = () =>
+      JSON.parse(screen.getByTestId<HTMLTextAreaElement>('json-editor').value) as object;
+    expect(json()).toMatchObject({ web: { search: 'everyone' } });
+
+    await user.click(screen.getByRole('tab', { name: 'Form' }));
+    await user.selectOptions(screen.getByLabelText('Web search'), 'off');
+    await user.click(screen.getByRole('tab', { name: 'JSON' }));
+    expect(json()).not.toHaveProperty('web');
+  });
+
   it('edits the Head of Council, dropping the block when nothing is customised', async () => {
     const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
     const { user } = setup({ onSave });

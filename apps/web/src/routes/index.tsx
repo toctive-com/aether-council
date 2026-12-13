@@ -2,6 +2,7 @@ import { DEFAULT_COUNCIL_ID, SESSION_MODES, type SessionMode } from '@aether/sha
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useState } from 'react';
 import { z } from 'zod';
+import { useCurrentUser } from '../auth/auth';
 import { getCouncil, listCouncils, rethrowNotFound } from '../net/api';
 import { PromptComposer } from '../ui/compose/PromptComposer';
 import { AgentCard } from '../ui/council/AgentCard';
@@ -43,6 +44,7 @@ function HallPage() {
   const search = useRouterState({ select: (s) => SearchSchema.parse(s.location.search) });
   const mode: SessionMode = search.mode ?? 'problem';
   const [selected, setSelected] = useState<string | null>(null);
+  const signedIn = useCurrentUser() !== null;
   const selectedAgent =
     selected && council.config.agents.some((a) => a.id === selected) ? selected : null;
 
@@ -106,6 +108,7 @@ function HallPage() {
             councilName={council.name}
             mode={mode}
             onModeChange={(m) => setSearch({ mode: m })}
+            readsLinks={signedIn}
           />
         </section>
       </main>

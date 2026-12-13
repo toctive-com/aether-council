@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { TranscriptTab } from '../../state/session-store';
+import { sourceLookup } from '../sources/sources';
 import { TranscriptEntryView } from './TranscriptEntry';
 
 export interface TranscriptDrawerProps {
@@ -478,6 +479,8 @@ function TranscriptLog({
     return () => cancelAnimationFrame(frame);
   }, [jumpNonce, takeJump, jumpTo]);
 
+  const sources = useMemo(() => sourceLookup(view.sources), [view.sources]);
+
   const visibleMessageIds = useMemo(() => {
     const ids = new Set<MessageId>();
     for (const e of entries) {
@@ -530,6 +533,7 @@ function TranscriptLog({
                   key={entryKey(entry)}
                   entry={entry}
                   council={council}
+                  sources={sources}
                   replyToName={replyTo === null ? null : replyAuthor(view, council, replyTo)}
                   replyTargetVisible={replyTo !== null && visibleMessageIds.has(replyTo)}
                   highlighted={highlightId !== null && ownMessageId(entry) === highlightId}

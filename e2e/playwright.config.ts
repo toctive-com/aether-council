@@ -45,6 +45,13 @@ export default defineConfig({
   ],
   webServer: [
     {
+      name: 'pages',
+      command: 'node e2e/support/page-server.ts',
+      url: 'http://localhost:8798/health',
+      reuseExistingServer: false,
+      cwd: '..',
+    },
+    {
       name: 'server',
       command:
         'pnpm --filter @aether/shared build && pnpm --filter @aether/server build && pnpm --filter @aether/server start',
@@ -63,6 +70,8 @@ export default defineConfig({
         ),
         // A fixed test-only secret, so saving an OpenRouter key works.
         AUTH_SECRET: 'e2e-only-auth-secret-0123456789abcdef0123456789',
+        // Sessions read links to the local page server (support/page-server.mjs).
+        WEB_FETCH_ALLOW_PRIVATE: 'true',
       },
       reuseExistingServer: false,
       cwd: '..',

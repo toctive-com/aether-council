@@ -245,9 +245,9 @@ describe('TranscriptDrawer entries', () => {
     const chip = within(position).getByRole('list', { name: 'Scope' }).querySelector('li')!;
     expect(chip.textContent).toBe('Data privacy');
     expect(chip.title).toBe('sec.data-privacy');
-    expect(position.textContent).toContain('Sources: Threat Modeler, Access & Data Guard');
+    expect(position.textContent).toContain('Sub-agents: Threat Modeler, Access & Data Guard');
     // No citations, no sources line.
-    expect(entryOfKind('agent')[1]!.textContent).not.toContain('Sources:');
+    expect(entryOfKind('agent')[1]!.textContent).not.toContain('Sub-agents:');
   });
 
   it('gives each turn kind a short label and marks spotlight replies as 1-on-1', () => {

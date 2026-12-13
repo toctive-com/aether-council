@@ -340,6 +340,7 @@
       <li data-i18n="top.li7"><a href="#modes">The three modes</a></li>
       <li data-i18n="top.li8"><a href="#floor">Taking the floor</a></li>
       <li data-i18n="top.li19"><a href="#head">The Head of Council</a></li>
+      <li data-i18n="top.li20"><a href="#sources">Links and web search</a></li>
       <li data-i18n="top.li9"><a href="#plan">Execution plans</a></li>
       <li data-i18n="top.li10"><a href="#hall">The hall: 3D, 2D, camera</a></li>
       <li data-i18n="top.li11"><a href="#councils">Building your own council</a></li>
@@ -361,6 +362,7 @@
         <li data-i18n="top.li4"><a href="#first">Your first session</a></li><li data-i18n="top.li5"><a href="#round">Watching a round</a></li>
         <li data-i18n="top.li6"><a href="#transcript">Reading the transcript</a></li><li data-i18n="top.li7"><a href="#modes">The three modes</a></li>
         <li data-i18n="top.li8"><a href="#floor">Taking the floor</a></li><li data-i18n="top.li19"><a href="#head">The Head of Council</a></li>
+        <li data-i18n="top.li20"><a href="#sources">Links and web search</a></li>
         <li data-i18n="top.li9"><a href="#plan">Execution plans</a></li><li data-i18n="top.li10"><a href="#hall">The hall: 3D, 2D, camera</a></li>
         <li data-i18n="top.li11"><a href="#councils">Building your own council</a></li><li data-i18n="top.li12"><a href="#sessions">Replay and export</a></li>
         <li data-i18n="top.li17"><a href="#assistant">The assistant</a></li><li data-i18n="top.li13"><a href="#live">Using a real model</a></li>
@@ -557,7 +559,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
         <div class="row" data-i18n="transcript.div2">
           <span class="who" style="color:#f2a33a">Execution &amp; Delivery</span> <span class="muted">Delivery Lead · POSITION</span><br>
           I support this only with conditions. For sequencing, no agreed target for removing the free tier will cost us later if we ignore it now…
-          <span class="why">Below each message: <b>scope tags</b> (Sequencing, Milestones, Blockers), the topics it claimed; and <b>Sources</b> (Critical Path Planner, Risk &amp; Blocker Tracker), the sub-agents it relied on.</span>
+          <span class="why">Below each message: <b>scope tags</b> (Sequencing, Milestones, Blockers), the topics it claimed; <b>Sub-agents:</b> (Critical Path Planner, Risk &amp; Blocker Tracker), the sub-agents it relied on; and, when it cited web pages, <b>Pages:</b> with chips such as <code>src-1 The guide</code> that open them (see <a href="#sources">Links and web search</a>).</span>
         </div>
         <div class="row" data-i18n="transcript.div3">
           <span class="who" style="color:#f2a33a">↳ Execution &amp; Delivery:</span> <i>Outside my scope — deferring to Economics &amp; Unit Cost on budget and cost trade-offs.</i>
@@ -661,6 +663,8 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
           <tr><td><bdi dir="ltr"><code>1-on-1 with X</code>, <code>end the 1-on-1</code></bdi></td><td data-i18n="head.td7">Starts a 1-on-1 with X, or ends it.</td></tr>
           <tr><td><bdi dir="ltr"><code>invite X</code>, <code>dismiss X</code></bdi></td><td data-i18n="head.td8">Invites or dismisses X's raised hand.</td></tr>
           <tr><td><bdi dir="ltr"><code>pause</code>, <code>resume</code></bdi></td><td data-i18n="head.td9">Pauses or resumes the session.</td></tr>
+          <tr><td><code>what do the links say?</code></td><td data-i18n="head.td11">Lists the pages read in this session.</td></tr>
+          <tr><td data-i18n="head.td12">Any question with a link in it</td><td data-i18n="head.td13">Reads the page and tells you what it says.</td></tr>
           <tr><td><code>help</code></td><td data-i18n="head.td10">Lists these requests.</td></tr>
         </tbody>
       </table></div>
@@ -678,8 +682,71 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
     </section>
 
     <!-- 11 -->
+    <section class="chapter" id="sources">
+      <div class="kicker" data-i18n="sources.div1">11 · Links and web search</div>
+      <h2 data-i18n="sources.h21">Give the council pages to read</h2>
+      <p data-i18n="sources.p1">The council can work from web pages as well as from your prompt. There are two ways in: you send links, or you let the agents search the web. Every page read becomes a <strong>source</strong> with an id: <code>src-1</code>, <code>src-2</code>, and so on. Agents cite sources by id, so you can check what a claim rests on.</p>
+      <h3 data-i18n="sources.h31">Links you send</h3>
+      <p data-i18n="sources.p2">Put <code>http</code> or <code>https</code> links in a session prompt, in a message to the council on the floor, or in a question to the Head of Council. The server opens those pages and reads their text before anyone answers.</p>
+      <ul>
+        <li data-i18n="sources.li1"><strong>Shared with everyone.</strong> Every member sees the page text and can cite it. Sub-agents see the links in the prompt too.</li>
+        <li data-i18n="sources.li2"><strong>Limits.</strong> Up to 5 links per message and 20 per session. Each link is read once; sending it again reuses it. Extra links are skipped, and the session shows a notice: <em>N links were not read: …</em></li>
+        <li data-i18n="sources.li3"><strong>A hint while you type.</strong> Under the box: <em>The page behind this link will be read and shared with the council.</em> With several links it says <em>The pages behind these N links will be read and shared with the council.</em> With more than 5: <em>The first 5 of these N links will be read and shared with the council.</em></li>
+        <li data-i18n="sources.li4"><strong>Sign in first.</strong> Guests' links are not read, and the hint says <em>Links are read only in sessions you start while signed in.</em> Demo mode still reads links for signed-in users, and the demo members quote the page.</li>
+      </ul>
+      <h3 data-i18n="sources.h34">What can't be read</h3>
+      <p data-i18n="sources.p10">Some pages can't be read. The session shows the reason on the source.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th data-i18n="sources.th1">The link points to</th><th data-i18n="sources.th2">What happens</th></tr></thead>
+        <tbody>
+          <tr><td data-i18n="sources.td1">A PDF file</td><td data-i18n="sources.td2">Not read: <em>PDF files cannot be read yet; paste the text you need instead</em>.</td></tr>
+          <tr><td data-i18n="sources.td3">An image or<br>another binary file</td><td data-i18n="sources.td4">Not read.</td></tr>
+          <tr><td data-i18n="sources.td5">A page that needs<br>JavaScript or a sign-in</td><td data-i18n="sources.td6">Not read: <em>The page has no readable text (it may need JavaScript or a sign-in)</em>.</td></tr>
+          <tr><td data-i18n="sources.td7">A page that doesn't exist</td><td data-i18n="sources.td8">Not read: <em>The page was not found (404)</em>.</td></tr>
+          <tr><td data-i18n="sources.td9">A private or local<br>network address</td><td data-i18n="sources.td10">Not opened: <em>This link points to a private or local network address, which the server does not open</em>.</td></tr>
+          <tr><td data-i18n="sources.td11">A page over 2 MB</td><td data-i18n="sources.td12">Read, but cut short.</td></tr>
+          <tr><td data-i18n="sources.td13">A slow page</td><td data-i18n="sources.td14">Each page has 10 seconds to load.</td></tr>
+        </tbody>
+      </table></div>
+      <h3 data-i18n="sources.h32">Web search</h3>
+      <p data-i18n="sources.p3">Web search is a council setting. In the council editor, the <span class="ui">Web</span> section has a <span class="ui">Web search</span> dropdown with three choices. The line under it explains the one you picked:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th data-i18n="sources.th3">Setting</th><th data-i18n="sources.th4">What happens</th></tr></thead>
+        <tbody>
+          <tr><td data-i18n="sources.td15"><span class="ui">Off</span> (default)</td><td data-i18n="sources.td16">No one searches; agents work from the prompt, your links and what they know.</td></tr>
+          <tr><td data-i18n="sources.td17"><span class="ui">Sub-agents search</span></td><td data-i18n="sources.td18">Each sub-agent searches once for its task; its member reads the pages found.</td></tr>
+          <tr><td data-i18n="sources.td19"><span class="ui">Sub-agents and members search</span></td><td data-i18n="sources.td20">Sub-agents search, and members also search for their positions and their answers to you.</td></tr>
+        </tbody>
+      </table></div>
+      <ul>
+        <li data-i18n="sources.li5"><strong>When they search.</strong> Each sub-agent runs one web search for its task. With <span class="ui">Sub-agents and members search</span>, members also search when they state their opening position and when they answer you. They don't search for challenges, defenses or plan steps.</li>
+        <li data-i18n="sources.li6"><strong>Who sees the results.</strong> Pages a search finds become sources of that member only; other members don't see them. A sub-agent's finding shows the pages it rests on, and a member cites the pages it used.</li>
+        <li data-i18n="sources.li7"><strong>In the header.</strong> While search is active, the session header shows a <span class="ui">Web search</span> badge, or <span class="ui">Web search · sub-agents</span>.</li>
+        <li data-i18n="sources.li8"><strong>Through the assistant.</strong> In demo mode: <code>turn on web search for X</code> (sub-agents), <code>let members search the web in X</code> (everyone) and <code>turn off web search for X</code>. With a live model, ask in your own words.</li>
+      </ul>
+      <div class="callout warn">
+        <div class="tag" data-i18n="sources.div2">What it costs</div>
+        <p data-i18n="sources.p4">Searches run through OpenRouter's web search on your own OpenRouter key, and OpenRouter bills them: about 1.6 cents per search (4 results at $4 per 1,000), plus the tokens of the pages the model reads. A council with 18 sub-agents spends about $0.30 a session on searches. That is why search is off by default.</p>
+      </div>
+      <p data-i18n="sources.p5">Search needs a live OpenRouter model. In demo mode, or with a provider that can't search, the session runs without searching and shows a notice: <em>Web search is on for this council, but this session’s model provider cannot search the web, so the council works without it.</em></p>
+      <h3 data-i18n="sources.h33">Seeing the sources</h3>
+      <p data-i18n="sources.p6">Once a session has sources, a <span class="ui">Sources</span> panel appears under the hall, and in replays. Its subtitle counts the links you sent and the pages found by web search. Each row shows:</p>
+      <ul>
+        <li data-i18n="sources.li9">The id, such as <code>src-1</code>, and the page title. The title opens the page in a new tab.</li>
+        <li data-i18n="sources.li10">The site, and where the page came from: <span class="ui">Link in your prompt</span>, <span class="ui">Link you sent</span>, <span class="ui">Found by</span> a member, or <span class="ui">Found by</span> a member’s sub-agent.</li>
+        <li data-i18n="sources.li11"><span class="ui">What the agents read</span>: open it to see the text the agents saw. A page that failed shows <span class="ui">Could not be read:</span> and the reason.</li>
+      </ul>
+      <p data-i18n="sources.p7">Long lists show the first 8; <span class="ui">Show all N</span> lists the rest.</p>
+      <p data-i18n="sources.p8">In the transcript, a member's message has a <span class="ui">Pages:</span> line with chips such as <code>src-1 The guide</code> that open the pages it cited. A sub-agent's finding shows the pages it rests on the same way. The <span class="ui">Sub-agents:</span> line lists the sub-agents a claim rests on (see <a href="#transcript">Reading the transcript</a>).</p>
+      <div class="callout">
+        <div class="tag" data-i18n="sources.div3">Good to know</div>
+        <p data-i18n="sources.p9">The Head of Council sees every source, can read one in full, and cites sources as chips in its replies. In demo mode, ask it <code>what do the links say?</code>, or ask any question with a link in it (see <a href="#head">The Head of Council</a>). The Markdown and HTML downloads include a <strong>Sources</strong> section, and claims link to the pages they cite.</p>
+      </div>
+    </section>
+
+    <!-- 12 -->
     <section class="chapter" id="plan">
-      <div class="kicker" data-i18n="plan.div1">11 · Execution plans</div>
+      <div class="kicker" data-i18n="plan.div1">12 · Execution plans</div>
       <h2 data-i18n="plan.h21">One plan, one owner per step</h2>
       <p data-i18n="plan.p1">In <span class="ui">Goal &amp; Execution Plan</span> mode the session ends with an <strong>Execution plan</strong> under the hall, and a <span class="ui">Goal plan</span> tab in the transcript that lists each member's contributions.</p>
       <figure>
@@ -694,9 +761,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </ul>
     </section>
 
-    <!-- 12 -->
+    <!-- 13 -->
     <section class="chapter" id="hall">
-      <div class="kicker" data-i18n="hall.div1">12 · The hall</div>
+      <div class="kicker" data-i18n="hall.div1">13 · The hall</div>
       <h2 data-i18n="hall.h21">3D or 2D, your choice</h2>
       <p data-i18n="hall.p1">Where your browser supports WebGL, the hall is a 3D chamber. Members sit on podiums around a central table whose shape changes with the mode and colour changes with the phase. A <span class="ui">3D / 2D</span> switch in the hall's corner swaps to a flat diagram that shows the same information, faster and easier to scan for large councils. Your choice is remembered.</p>
       <ul>
@@ -707,9 +774,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </ul>
     </section>
 
-    <!-- 13 -->
+    <!-- 14 -->
     <section class="chapter" id="councils">
-      <div class="kicker" data-i18n="councils.div1">13 · Building your own council</div>
+      <div class="kicker" data-i18n="councils.div1">14 · Building your own council</div>
       <h2 data-i18n="councils.h21">Design the lanes, and the debate follows</h2>
       <p data-i18n="councils.p1">The <span class="ui">Councils</span> page lists <span class="ui">Your councils</span> and the <span class="ui">Templates</span>, with each member's lane, what it defers, and who may cross-examine whom. The three built-in templates are read-only. Press <span class="ui">Clone</span> on one to start from it, or <span class="ui">New council</span> to start from scratch; both need an account (see <a href="#accounts">Accounts, keys and models</a>).</p>
       <figure>
@@ -733,6 +800,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
         <li data-i18n="councils.li1"><span class="ui">Import JSON</span> loads a file into the editor for review; <span class="ui">Export JSON</span> downloads the current council. Nothing is saved until you press <span class="ui">Create council</span> or <span class="ui">Save changes</span>.</li>
         <li data-i18n="councils.li4">The <span class="ui">Models</span> section picks a model for the council's members and one for its sub-agents, and each member and sub-agent can pick its own. See <a href="#accounts">Choosing models</a>.</li>
         <li data-i18n="councils.li5">The <span class="ui">Head of Council</span> section names the council's Head, gives it optional instructions and picks its model. See <a href="#head">The Head of Council</a>.</li>
+        <li data-i18n="councils.li6">The <span class="ui">Web</span> section turns web search on for the council's sub-agents, or for its sub-agents and members. See <a href="#sources">Links and web search</a>.</li>
         <li data-i18n="councils.li2">Your councils appear in the start page's picker. You can edit or delete them later.</li>
         <li data-i18n="councils.li3">The full field reference, with a complete worked example, is in <a href="COUNCIL_CONFIG.md">COUNCIL_CONFIG.md</a>.</li>
       </ul>
@@ -742,9 +810,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </div>
     </section>
 
-    <!-- 14 -->
+    <!-- 15 -->
     <section class="chapter" id="sessions">
-      <div class="kicker" data-i18n="sessions.div1">14 · Replay and export</div>
+      <div class="kicker" data-i18n="sessions.div1">15 · Replay and export</div>
       <h2 data-i18n="sessions.h21">Every session can be watched again</h2>
       <p data-i18n="sessions.p1">The <span class="ui">Sessions</span> page lists recent sessions, marked <em>Live</em>, <em>Ended</em> or <em>Interrupted</em> (still running when the server stopped). Each one has <span class="ui">Open</span>, <span class="ui">Replay</span> and downloads. On a session page, the same options sit in the header under <span class="ui">Replay</span> and <span class="ui">Export</span>.</p>
       <figure>
@@ -762,15 +830,15 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
         <thead><tr><th data-i18n="sessions.th1">Format</th><th data-i18n="sessions.th2">Contains</th><th data-i18n="sessions.th3">Use it to</th></tr></thead>
         <tbody>
           <tr><td data-i18n="sessions.td1">JSON archive</td><td data-i18n="sessions.td2">The complete event record of the session</td><td data-i18n="sessions.td3">Replay it later or on another machine: <span class="ui">Sessions → Replay an archive file</span>. The file is read in your browser and checked; nothing is uploaded.</td></tr>
-          <tr><td data-i18n="sessions.td4">Markdown</td><td data-i18n="sessions.td5">A readable report: transcript, cited summary, plan, scope audit</td><td data-i18n="sessions.td6">Paste into docs, tickets or wikis.</td></tr>
+          <tr><td data-i18n="sessions.td4">Markdown</td><td data-i18n="sessions.td5">A readable report: transcript, cited summary, plan, scope audit, sources</td><td data-i18n="sessions.td6">Paste into docs, tickets or wikis.</td></tr>
           <tr><td data-i18n="sessions.td7">HTML</td><td data-i18n="sessions.td8">A single self-contained page with the transcript and per-member filters</td><td data-i18n="sessions.td9">Send to someone who doesn't have AetherCouncil.</td></tr>
         </tbody>
       </table></div>
     </section>
 
-    <!-- 15 -->
+    <!-- 16 -->
     <section class="chapter" id="assistant">
-      <div class="kicker" data-i18n="assistant.div1">15 · The assistant</div>
+      <div class="kicker" data-i18n="assistant.div1">16 · The assistant</div>
       <h2 data-i18n="assistant.h21">Ask for a change, then confirm it</h2>
       <p data-i18n="assistant.p1">The assistant runs the platform for you in plain language. It can design, create, edit and delete councils, add or remove members and sub-agents, start a session, find past sessions, and explain how anything here works. Press <span class="ui">Assistant</span> in the top bar, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> on any page, to open it in a side panel.</p>
       <ul>
@@ -816,9 +884,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </div>
     </section>
 
-    <!-- 16 -->
+    <!-- 17 -->
     <section class="chapter" id="live">
-      <div class="kicker" data-i18n="live.div1">16 · Using a real model</div>
+      <div class="kicker" data-i18n="live.div1">17 · Using a real model</div>
       <h2 data-i18n="live.h21">From demo mode to live AI</h2>
       <p data-i18n="live.p1">Set <code>LLM_PROVIDER</code> and the provider's variables in <code>.env</code>, then restart. The server checks the settings at start-up and tells you what is missing. Keys stay on the server and never reach the browser.</p>
       <p data-i18n="live.p2">On a hosted server, signed-in users don't need any of this: each can save their own OpenRouter key under <span class="ui">Settings</span> instead of server environment variables (see <a href="#accounts">Accounts, keys and models</a>).</p>
@@ -840,9 +908,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </ul>
     </section>
 
-    <!-- 17 -->
+    <!-- 18 -->
     <section class="chapter" id="keys">
-      <div class="kicker" data-i18n="keys.div1">17 · Keyboard shortcuts</div>
+      <div class="kicker" data-i18n="keys.div1">18 · Keyboard shortcuts</div>
       <h2 data-i18n="keys.h21">Everything works from the keyboard</h2>
       <div class="table-wrap"><table>
         <thead><tr><th data-i18n="keys.th1">Where</th><th data-i18n="keys.th2">Keys</th><th data-i18n="keys.th3">Does</th></tr></thead>
@@ -860,9 +928,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       <p class="muted" data-i18n="keys.p1">Every seat in both the 3D and 2D halls is also a labelled button for screen readers, and announces its member's status. Animations respect your system's reduced-motion setting.</p>
     </section>
 
-    <!-- 18 -->
+    <!-- 19 -->
     <section class="chapter faq" id="faq">
-      <div class="kicker" data-i18n="faq.div1">18 · Troubleshooting</div>
+      <div class="kicker" data-i18n="faq.div1">19 · Troubleshooting</div>
       <h2 data-i18n="faq.h21">Common questions</h2>
       <details><summary data-i18n="faq.summary1">The app says “The council server is unreachable”.</summary><div class="a"><p data-i18n="faq.p1">The server isn't running, or can't reach the database. Run <code>pnpm db:up</code>, then <code>pnpm dev</code>, and check the terminal for a configuration error. The badge in the top-right corner turns to <span class="ui">Server online</span> once it is back.</p></div></details>
       <details><summary data-i18n="faq.summary2">A member refused to answer my question.</summary><div class="a"><p data-i18n="faq.p2">That is a deferral: the question is outside its lane. The reply names the member who owns the topic. @mention that member instead, or ask the whole council.</p></div></details>
@@ -875,11 +943,12 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       <details><summary data-i18n="faq.summary9">I forgot my password.</summary><div class="a"><p data-i18n="faq.p9">There is no reset by email. Ask the operator of the server you use: they can reset it for you.</p></div></details>
       <details><summary data-i18n="faq.summary10">Settings says “Demo mode”.</summary><div class="a"><p data-i18n="faq.p10">You have no OpenRouter key saved and the server doesn't offer its own models, so no model is called. Save your key under <span class="ui">Settings</span> (see <a href="#accounts">Accounts, keys and models</a>) and your sessions use real models.</p></div></details>
       <details><summary data-i18n="faq.summary11">Can members see my chat with the Head?</summary><div class="a"><p data-i18n="faq.p11">No, it is private. Only its questions to members and its actions appear in the transcript.</p></div></details>
+      <details><summary data-i18n="faq.summary12">Can the council read a link I send, or search the web?</summary><div class="a"><p data-i18n="faq.p12">Yes. When you are signed in, links in your prompt, in your messages to the council and in your questions to the Head are read and shared with every member. Web search is off by default: turn it on in the <span class="ui">Web</span> section of the council editor. It needs a live OpenRouter model and is billed per search. Some pages can't be read, such as PDFs or pages that need a sign-in; the <span class="ui">Sources</span> panel says why. See <a href="#sources">Links and web search</a>.</p></div></details>
     </section>
 
-    <!-- 19 -->
+    <!-- 20 -->
     <section class="chapter" id="glossary">
-      <div class="kicker" data-i18n="glossary.div1">19 · Glossary</div>
+      <div class="kicker" data-i18n="glossary.div1">20 · Glossary</div>
       <h2 data-i18n="glossary.h21">Terms at a glance</h2>
       <dl class="glossary">
         <dt data-i18n="round.span7">Awaiting you</dt><dd data-i18n="glossary.dd1">The round is over and the floor is open for your questions.</dd>
@@ -895,8 +964,10 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
         <dt data-i18n="glossary.dt11">Proposal</dt><dd data-i18n="glossary.dd14">A change the assistant has prepared for you to review. Nothing happens until you confirm it, and you can reject it instead.</dd>
         <dt data-i18n="glossary.dt7">Scope audit</dt><dd data-i18n="glossary.dd10">The record (in the downloads) of any claims that were corrected or dropped for being outside their speaker's lane.</dd>
         <dt data-i18n="glossary.dt8">Seed</dt><dd data-i18n="glossary.dd11">A number that makes demo sessions repeatable: same prompt, mode and seed, same session.</dd>
+        <dt data-i18n="glossary.dt13">Source</dt><dd data-i18n="glossary.dd16">A web page the council read, from a link you sent or a web search, with an id such as <code>src-1</code>. Agents cite sources by id, and the <span class="ui">Sources</span> panel lists them.</dd>
         <dt data-i18n="glossary.dt9">Spotlight / 1-on-1</dt><dd data-i18n="glossary.dd12">A discussion where one member answers you first while the others listen.</dd>
         <dt data-i18n="glossary.dt10">Signal keywords</dt><dd data-i18n="glossary.dd13">Words attached to a topic that tell the council a conversation is touching it.</dd>
+        <dt data-i18n="glossary.dt14">Web search</dt><dd data-i18n="glossary.dd17">A council setting that lets sub-agents, or sub-agents and members, search the web through OpenRouter. Off by default, because each search costs money.</dd>
       </dl>
       <footer data-i18n="glossary.footer1">
         AetherCouncil v1 user guide. Developer documentation: <a href="ARCHITECTURE.md">ARCHITECTURE.md</a>, <a href="EVENT_PROTOCOL.md">EVENT_PROTOCOL.md</a>, <a href="COUNCIL_CONFIG.md">COUNCIL_CONFIG.md</a>. Screenshots were taken from the app in demo mode.
@@ -1105,7 +1176,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "transcript.div1": "07 · قراءة سجل الجلسة",
 "transcript.h21": "كل ادعاء يُظهر نطاقه ومصادره",
 "transcript.p1": "لوحة <span class=\"ui\">Council transcript<\/span> (سجل المجلس) هي السجل الكامل للجلسة. تبدو رسالة العضو هكذا:",
-"transcript.div2": "<div dir=\"ltr\" class=\"ltr-sample\"><span class=\"who\" style=\"color:#f2a33a\">Execution &amp; Delivery<\/span> <span class=\"muted\">Delivery Lead · POSITION<\/span><br>\nI support this only with conditions. For sequencing, no agreed target for removing the free tier will cost us later if we ignore it now…<\/div>\n<span class=\"why\">أسفل كل رسالة: <b>وسوم النطاق<\/b> (<bdi>Sequencing<\/bdi>، <bdi>Milestones<\/bdi>، <bdi>Blockers<\/bdi>)، وهي الموضوعات التي تحدّث فيها؛ و<b><bdi>Sources<\/bdi><\/b> (المصادر: <bdi>Critical Path Planner<\/bdi>، <bdi>Risk &amp; Blocker Tracker<\/bdi>)، وهم الوكلاء الفرعيون الذين اعتمد عليهم. (مضمون الرسالة: «أؤيد هذا بشروط فقط. من حيث التسلسل، غياب موعد متفق عليه لإلغاء الباقة المجانية سيكلفنا لاحقًا إن تجاهلناه الآن…»)<\/span>",
+"transcript.div2": "<div dir=\"ltr\" class=\"ltr-sample\"><span class=\"who\" style=\"color:#f2a33a\">Execution &amp; Delivery<\/span> <span class=\"muted\">Delivery Lead · POSITION<\/span><br>\nI support this only with conditions. For sequencing, no agreed target for removing the free tier will cost us later if we ignore it now…<\/div>\n<span class=\"why\">أسفل كل رسالة: <b>وسوم النطاق<\/b> (<bdi>Sequencing<\/bdi>، <bdi>Milestones<\/bdi>، <bdi>Blockers<\/bdi>)، وهي الموضوعات التي تحدّث فيها؛ و<b><bdi>Sub-agents:<\/bdi><\/b> (الوكلاء الفرعيون: <bdi>Critical Path Planner<\/bdi>، <bdi>Risk &amp; Blocker Tracker<\/bdi>)، وهم الوكلاء الفرعيون الذين اعتمد عليهم؛ وإذا استشهد بصفحات ويب، <b><bdi>Pages:<\/bdi><\/b> (الصفحات) مع شارات مثل <code>src-1 The guide<\/code> تفتح تلك الصفحات (انظر <a href=\"#sources\">الروابط والبحث على الويب<\/a>). (مضمون الرسالة: «أؤيد هذا بشروط فقط. من حيث التسلسل، غياب موعد متفق عليه لإلغاء الباقة المجانية سيكلفنا لاحقًا إن تجاهلناه الآن…»)<\/span>",
 "transcript.div3": "<div dir=\"ltr\" class=\"ltr-sample\"><span class=\"who\" style=\"color:#f2a33a\">↳ Execution &amp; Delivery:<\/span> <i>Outside my scope — deferring to Economics &amp; Unit Cost on budget and cost trade-offs.<\/i><\/div>\n<span class=\"why\"><b>إحالة<\/b>. لاحظ العضو نقطة خارج نطاقه فسلّمها إلى مالكها بدلًا من التخمين. (المعنى: «خارج نطاقي — أُحيل موازنات الميزانية والتكلفة إلى <bdi>Economics &amp; Unit Cost<\/bdi>».)<\/span>",
 "transcript.div4": "<div dir=\"ltr\" class=\"ltr-sample\"><span class=\"who\">VS<\/span> <span style=\"color:#2fbf8f\">Product &amp; Scope<\/span> challenges <span style=\"color:#f2a33a\">Execution &amp; Delivery<\/span> on Milestones<\/div>\n<span class=\"why\">علامة <b>استجواب متبادل<\/b> (في وضع النقاش المفتوح). لا يتحدّى بعضُهم بعضًا إلا الأعضاء الذين تتداخل نطاقاتهم، وكل تحدٍّ يتبعه دفاع.<\/span>",
 "transcript.h31": "التركيز على عضو واحد",
@@ -1147,7 +1218,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "floor.figcaption1": "<b>نقاش ثنائي مع <bdi>Security &amp; Risk<\/bdi>.<\/b> مسّت إجابته الضوابط الأمنية، وهو موضوع يراقبه <bdi>Execution &amp; Delivery<\/bdi>، فرفع ذلك العضو يده. والقرار لك: <b><bdi>Invite<\/bdi><\/b> (دعوة) يسمح له بالكلام في تلك النقطة، و<b><bdi>Dismiss<\/bdi><\/b> (صرف) يُنزل يده.",
 "floor.div2": "لماذا تُرفع الأيدي",
 "floor.p4": "رفع الأيدي ليس عشوائيًا. لا يرفع العضو يده إلا حين يتضمن ردّ العضو المسلّط عليه الضوء ادعاءً في موضوع يراقبه، ويُعرض سببه (مثلًا: <bdi>“Security &amp; Risk made a claim on Security controls, which I watch for impact on my lane”<\/bdi>، أي: «أدلى <bdi>Security &amp; Risk<\/bdi> بادعاء في الضوابط الأمنية، وأنا أراقبها لأثرها على نطاقي»). ولا يرفع يده أبدًا عضوٌ يشارك أصلًا في الرد ضمن ذلك التبادل. وتوسم كل يد بأنها <bdi>info<\/bdi> (معلومة) أو <bdi>notable<\/bdi> (جديرة بالانتباه) أو <bdi>critical<\/bdi> (حرجة).",
-"plan.div1": "11 · خطط التنفيذ",
+"plan.div1": "12 · خطط التنفيذ",
 "plan.h21": "خطة واحدة، ومالك واحد لكل خطوة",
 "plan.p1": "في وضع <span class=\"ui\">Goal &amp; Execution Plan<\/span> تنتهي الجلسة بـ <strong>خطة تنفيذ<\/strong> (<bdi>Execution plan<\/bdi>) أسفل القاعة، وبتبويب <span class=\"ui\">Goal plan<\/span> في سجل الجلسة يسرد مساهمات كل عضو.",
 "alt.5": "خطة التنفيذ: صف لكل عضو، والخطوات بطاقات مرتبة من اليسار إلى اليمين حسب الاعتماديات، تصل بينها أسهم، مع تفاصيل الخطوة المختارة: معايير القبول، وما تعتمد عليه، وما تفتحه من خطوات.",
@@ -1156,14 +1227,14 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "plan.li2": "<strong>الأسهم اعتماديات.<\/strong> الأسهم المتصلة تعبر بين النطاقات، والمتقطعة تبقى داخل نطاق واحد، واللون <span style=\"color:var(--speaking)\">الذهبي<\/span> يميّز المسار الحرج: أطول سلسلة، وهي التي تحدد أقرب موعد للإنجاز.",
 "plan.li3": "<strong>اختر خطوة<\/strong> لترى معايير قبولها (<bdi>“Done when…”<\/bdi>، أي «تكتمل حين…»)، وما تعتمد عليه، وما تفتحه، والوكلاء الفرعيين الذين تستشهد بهم.",
 "plan.li4": "إذا اعتمدت خطوتان إحداهما على الأخرى، توسمان بأنهما <em>حلقة<\/em> (<bdi>cycle<\/bdi>) لترى أن الخطة تحتاج إلى قرار.",
-"hall.div1": "12 · القاعة",
+"hall.div1": "13 · القاعة",
 "hall.h21": "ثلاثية الأبعاد أو ثنائية الأبعاد، والخيار لك",
 "hall.p1": "إذا كان متصفحك يدعم WebGL، فالقاعة غرفة ثلاثية الأبعاد. يجلس الأعضاء على منصات حول طاولة مركزية يتغير شكلها بحسب الوضع ولونها بحسب المرحلة. ويحوّلها مفتاح <span class=\"ui\">3D / 2D<\/span> في زاوية القاعة إلى مخطط مسطح يعرض المعلومات نفسها، وهو أسرع وأسهل تصفحًا في المجالس الكبيرة. ويُحفظ اختيارك.",
 "hall.li1": "<strong>تحريك الكاميرا:<\/strong> اسحب للدوران، واسحب بالزر الأيمن أو بإصبعين للتحريك الجانبي، ومرّر العجلة أو اقرص للتكبير والتصغير.",
 "hall.li2": "<strong>إعدادات الكاميرا الجاهزة:<\/strong> <span class=\"ui\">Overview<\/span> (القاعة كلها)، و<span class=\"ui\">Focus<\/span> (العضو المختار، أو المتحدث إن لم يُختر أحد)، و<span class=\"ui\">Table<\/span> (الطاولة)، و<span class=\"ui\">Reset view<\/span> (إعادة ضبط العرض). تتحرك الإعدادات الجاهزة بحركة سلسة، وتحريكك للكاميرا بنفسك له الأولوية دائمًا.",
 "hall.li3": "<strong>المجالس الكبيرة<\/strong> التي تضم حتى 64 عضوًا تجلس في مدرّج متعدد الطبقات؛ ومع كثرة الأعضاء تعرض القاعة ثنائية الأبعاد الأحرف الأولى من أسمائهم، وتتيح لك قائمة الأعضاء اختيار أي منهم بالاسم.",
 "hall.li4": "<strong>إذا لم تتوفر الأبعاد الثلاثة<\/strong> أو تعطلت، يعود التطبيق تلقائيًا إلى العرض ثنائي الأبعاد. وإضافة <code>?view=2d<\/code> إلى العنوان تفرضه.",
-"councils.div1": "13 · بناء مجلسك الخاص",
+"councils.div1": "14 · بناء مجلسك الخاص",
 "councils.h21": "صمّم النطاقات، وسيتبعها النقاش",
 "councils.p1": "تسرد صفحة <span class=\"ui\">Councils<\/span> (المجالس) <span class=\"ui\">Your councils<\/span> (مجالسك) و<span class=\"ui\">Templates<\/span> (القوالب)، مع نطاق كل عضو، وما يُحيله، ومن يحق له استجواب من. القوالب الثلاثة المدمجة للقراءة فقط. اضغط <span class=\"ui\">Clone<\/span> (استنساخ) على أحدها لتبدأ منه، أو <span class=\"ui\">New council<\/span> (مجلس جديد) لتبدأ من الصفر؛ وكلاهما يتطلب حسابًا (انظر <a href=\"#accounts\">الحسابات والمفاتيح والنماذج<\/a>).",
 "alt.6": "محرر المجالس في عرض النموذج، ويظهر فيه 'Valid council' وزرّا Import JSON وExport JSON، واسم المجلس ومعرّفه، والعضو الأول باسمه ومعرّفه ودوره ولونه وهيئته وملخص نطاقه والموضوعات الداخلة في نطاقه مع كلماتها الدالّة.",
@@ -1190,7 +1261,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "councils.li4": "يختار قسم <span class=\"ui\">Models<\/span> (النماذج) نموذجًا لأعضاء المجلس وآخر لوكلائه الفرعيين، ويمكن لكل عضو ولكل وكيل فرعي اختيار نموذجه الخاص. انظر <a href=\"#accounts\">اختيار النماذج<\/a>.",
 "councils.div2": "نصيحة تصميمية",
 "councils.p3": "اجعل النطاقات تتداخل فعلًا عند أطرافها (المنتج يراقب التكلفة، والأمن يراقب التسليم). فالتداخل هو ما يولّد الاستجواب المتبادل في النقاشات ورفع الأيدي في النقاشات الثنائية. أما الأعضاء الذين لا تتداخل نطاقاتهم فيتحدثون بالتناوب فحسب.",
-"sessions.div1": "14 · إعادة التشغيل والتصدير",
+"sessions.div1": "15 · إعادة التشغيل والتصدير",
 "sessions.h21": "يمكن مشاهدة كل جلسة مرة أخرى",
 "sessions.p1": "تسرد صفحة <span class=\"ui\">Sessions<\/span> (الجلسات) أحدث الجلسات، موسومةً بـ <bdi><em>Live<\/em><\/bdi> (مباشرة) أو <bdi><em>Ended<\/em><\/bdi> (منتهية) أو <bdi><em>Interrupted<\/em><\/bdi> (متوقفة: كانت لا تزال تعمل حين توقف الخادم). ولكل منها <span class=\"ui\">Open<\/span> (فتح) و<span class=\"ui\">Replay<\/span> (إعادة التشغيل) وخيارات التنزيل. وفي صفحة الجلسة تجد الخيارات نفسها في الشريط العلوي تحت <span class=\"ui\">Replay<\/span> و<span class=\"ui\">Export<\/span> (تصدير).",
 "alt.7": "إعادة تشغيل نقاش التسعير، متوقفة مؤقتًا عند الحدث 337 من 678 بسرعة 4x. يعرض شريط الإعادة أزرار التقدم خطوة خطوة، وزر التشغيل، وشريط تمرير للموضع عليه علامات المراحل، والمؤقت، وخيارات السرعة.",
@@ -1207,12 +1278,12 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "sessions.td2": "سجل الأحداث الكامل للجلسة",
 "sessions.td3": "إعادة تشغيلها لاحقًا أو على جهاز آخر: <span class=\"ui\">Sessions → Replay an archive file<\/span> (إعادة تشغيل ملف أرشيف). يُقرأ الملف ويُفحص داخل متصفحك، ولا يُرفع أي شيء.",
 "sessions.td4": "Markdown",
-"sessions.td5": "تقرير مقروء: سجل الجلسة، وملخص موثّق بالاستشهادات، والخطة، وتدقيق النطاق",
+"sessions.td5": "تقرير مقروء: سجل الجلسة، وملخص موثّق بالاستشهادات، والخطة، وتدقيق النطاق، والمصادر",
 "sessions.td6": "لصقه في المستندات أو التذاكر أو صفحات الويكي.",
 "sessions.td7": "HTML",
 "sessions.td8": "صفحة واحدة مستقلة فيها سجل الجلسة وعوامل تصفية لكل عضو",
 "sessions.td9": "إرسالها إلى شخص لا يملك <bdi>AetherCouncil<\/bdi>.",
-"assistant.div1": "15 · المساعد",
+"assistant.div1": "16 · المساعد",
 "assistant.h21": "اطلب التغيير، ثم أكّده",
 "assistant.p1": "يدير المساعد المنصة نيابةً عنك بلغة بسيطة. يستطيع تصميم المجالس وإنشاءها وتعديلها وحذفها، وإضافة الأعضاء والوكلاء الفرعيين أو إزالتهم، وبدء جلسة، والعثور على الجلسات السابقة، وشرح طريقة عمل أي شيء هنا. اضغط <span class=\"ui\">Assistant<\/span> (المساعد) في الشريط العلوي، أو <span dir=\"ltr\"><kbd>Ctrl<\/kbd>/<kbd>⌘<\/kbd> + <kbd>K<\/kbd><\/span> في أي صفحة، لفتحه في لوحة جانبية.",
 "assistant.li1": "تعرف اللوحة الصفحة التي أنت فيها. ففي صفحة أحد المجالس تعني عبارة <bdi>“this council”<\/bdi> (هذا المجلس) ذلك المجلس نفسه.",
@@ -1250,7 +1321,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "assistant.p4": "يعرض <span class=\"ui\">Open full page<\/span> (فتح الصفحة الكاملة) في اللوحة المحادثةَ نفسها على <code>/assistant<\/code>، مع قائمة محادثاتك (للتبديل بينها، أو بدء محادثة جديدة بزر <span class=\"ui\">New<\/span>، أو حذف إحداها) و<strong>معاينة حية<\/strong>: القاعة وقائمة أعضاء المجلس الذي سينشئه أحدث مقترح أو يغيّره، مع عدد الأعضاء قبل التغيير وبعده، وشارة <span class=\"ui\">New<\/span> (جديد) على الأعضاء المضافين. ويعيدك <span class=\"ui\">Open in panel<\/span> (الفتح في اللوحة) إلى حيث كنت.",
 "assistant.div2": "من المفيد أن تعرف",
 "assistant.p5": "المجالس المدمجة للقراءة فقط: اطلب من المساعد نسخ أحدها، ثم عدّل النسخة. لا يوجد تراجع بعد التأكيد، لكن يمكن دائمًا تعديل المجلس مرة أخرى، ويطلب الحذف تأكيدك دائمًا.",
-"live.div1": "16 · استخدام نموذج حقيقي",
+"live.div1": "17 · استخدام نموذج حقيقي",
 "live.h21": "من الوضع التجريبي إلى الذكاء الاصطناعي الحقيقي",
 "live.p1": "اضبط <code>LLM_PROVIDER<\/code> ومتغيرات المزوّد في <code>.env<\/code>، ثم أعد التشغيل. يتحقق الخادم من الإعدادات عند بدء التشغيل ويخبرك بما ينقص. تبقى المفاتيح على الخادم ولا تصل إلى المتصفح أبدًا.",
 "live.p2": "على الخادم المستضاف لا يحتاج المستخدمون المسجّلون إلى أيٍّ من ذلك: يستطيع كلٌّ منهم حفظ مفتاح <bdi>OpenRouter<\/bdi> الخاص به في <span class=\"ui\">Settings<\/span> (الإعدادات) بدلًا من متغيرات بيئة الخادم (انظر <a href=\"#accounts\">الحسابات والمفاتيح والنماذج<\/a>).",
@@ -1265,7 +1336,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "live.li3": "<strong>النطاقات تبقى صامدة.<\/strong> يُفحص رد النموذج قبل عرضه: الادعاء الخارج عن النطاق يُمنح فرصة واحدة للتصحيح، وإلا حُذف أو حُوّل إلى إحالة وسُجّل في تدقيق النطاق.",
 "live.li4": "<strong>إعادة التشغيل مجانًا.<\/strong> كل استجابة من النموذج تُخزَّن مؤقتًا. والإعداد <code>LLM_REPLAY=1<\/code> يجيب من الذاكرة المؤقتة فقط، فتستطيع إعادة تشغيل جلسة بالضبط دون استدعاء المزوّد.",
 "live.li5": "<strong>المساعد<\/strong> يستخدم <code>COUNCIL_MODEL<\/code> أيضًا. اترك <code>LLM_TEMPERATURE<\/code> دون قيمة: كثير من النماذج الحالية ترفض ضبط درجة الحرارة، فيردّ OpenRouter حينها بالرسالة <bdi>“No endpoints found”<\/bdi>.",
-"keys.div1": "17 · اختصارات لوحة المفاتيح",
+"keys.div1": "18 · اختصارات لوحة المفاتيح",
 "keys.h21": "كل شيء يعمل من لوحة المفاتيح",
 "keys.th1": "المكان",
 "keys.th2": "المفاتيح",
@@ -1294,7 +1365,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "keys.td22": "<span dir=\"ltr\"><kbd>Ctrl<\/kbd>/<kbd>⌘<\/kbd> + <kbd>K<\/kbd><\/span>",
 "keys.td23": "فتح المساعد أو إغلاقه",
 "keys.p1": "كل مقعد في القاعتين الثلاثية والثنائية الأبعاد هو أيضًا زر موسوم لقارئات الشاشة، يعلن حالة عضوه. وتحترم الحركات إعداد تقليل الحركة في نظامك.",
-"faq.div1": "18 · حل المشكلات",
+"faq.div1": "19 · حل المشكلات",
 "faq.h21": "أسئلة شائعة",
 "faq.summary1": "<span>يعرض التطبيق الرسالة <bdi>“The council server is unreachable”<\/bdi> (تعذّر الوصول إلى خادم المجلس).<\/span>",
 "faq.p1": "الخادم لا يعمل، أو لا يستطيع الوصول إلى قاعدة البيانات. شغّل <code>pnpm db:up<\/code> ثم <code>pnpm dev<\/code>، وابحث في الطرفية عن خطأ في الإعدادات. تتحول الشارة في الزاوية العليا إلى <span class=\"ui\">Server online<\/span> حين يعود الخادم.",
@@ -1316,7 +1387,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "faq.p9": "لا توجد إعادة تعيين عبر البريد الإلكتروني. اطلب ذلك من مشغّل الخادم الذي تستخدمه، فهو يستطيع إعادة تعيينها لك.",
 "faq.summary10": "<span>تعرض الإعدادات <bdi>“Demo mode”<\/bdi> (الوضع التجريبي).<\/span>",
 "faq.p10": "لم تحفظ مفتاح <bdi>OpenRouter<\/bdi>، والخادم لا يتيح نماذجه، فلا يُستدعى أي نموذج. احفظ مفتاحك في <span class=\"ui\">Settings<\/span> (الإعدادات) (انظر <a href=\"#accounts\">الحسابات والمفاتيح والنماذج<\/a>) لتستخدم جلساتك نماذج حقيقية.",
-"glossary.div1": "19 · مسرد المصطلحات",
+"glossary.div1": "20 · مسرد المصطلحات",
 "glossary.h21": "المصطلحات في لمحة",
 "glossary.dd1": "انتهت الجولة وأصبحت الكلمة متاحة لأسئلتك.",
 "glossary.dt1": "النبضة <span class=\"muted\">(<bdi>Beat<\/bdi>)<\/span>",
@@ -1384,6 +1455,70 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "head.td8": "يدعو صاحب اليد المرفوعة <bdi>X<\/bdi> أو يصرفه.",
 "head.td9": "يوقف الجلسة مؤقتًا أو يستأنفها.",
 "head.td10": "يسرد هذه الطلبات.",
+"top.li20": "<a href=\"#sources\">الروابط والبحث على الويب<\/a>",
+"sources.div1": "11 · الروابط والبحث على الويب",
+"sources.h21": "أعطِ المجلس صفحاتٍ يقرؤها",
+"sources.p1": "يستطيع المجلس أن يعمل من صفحات الويب إلى جانب طلبك، ولذلك طريقان: أن ترسل روابط، أو أن تسمح للوكلاء بالبحث على الويب. وكل صفحة تُقرأ تصبح <strong>مصدرًا<\/strong> <span class=\"muted\">(<bdi>source<\/bdi>)<\/span> له معرّف: <code>src-1<\/code>، <code>src-2<\/code>، وهكذا. ويستشهد الوكلاء بالمصادر عبر معرّفاتها، فتستطيع أن تتحقق مما يستند إليه كل ادعاء.",
+"sources.h31": "الروابط التي ترسلها",
+"sources.p2": "ضع روابط <code>http<\/code> أو <code>https<\/code> في طلب الجلسة، أو في رسالة إلى المجلس حين تأخذ الكلمة، أو في سؤال إلى رئيس المجلس. يفتح الخادم تلك الصفحات ويقرأ نصها قبل أن يجيب أحد.",
+"sources.li1": "<strong>مشتركة بين الجميع.<\/strong> يرى كل عضو نص الصفحة ويستطيع الاستشهاد به. ويرى الوكلاء الفرعيون الروابط الواردة في الطلب أيضًا.",
+"sources.li2": "<strong>الحدود.<\/strong> حتى 5 روابط في الرسالة الواحدة و20 رابطًا في الجلسة. يُقرأ كل رابط مرة واحدة، وإذا أرسلته ثانيةً أُعيد استخدام ما قُرئ منه. تُتخطّى الروابط الزائدة، وتعرض الجلسة تنبيهًا: <bdi><em>N links were not read: …<\/em><\/bdi> (لم تُقرأ N من الروابط: …)",
+"sources.li3": "<strong>تلميح أثناء الكتابة.<\/strong> يظهر أسفل مربع الكتابة: <bdi><em>The page behind this link will be read and shared with the council.<\/em><\/bdi> (ستُقرأ الصفحة التي يشير إليها هذا الرابط وتُشارَك مع المجلس). ومع عدة روابط: <bdi><em>The pages behind these N links will be read and shared with the council.<\/em><\/bdi> (ستُقرأ الصفحات التي تشير إليها هذه الروابط الـ N وتُشارَك مع المجلس). ومع أكثر من 5 روابط: <bdi><em>The first 5 of these N links will be read and shared with the council.<\/em><\/bdi> (ستُقرأ أول 5 من هذه الروابط الـ N وتُشارَك مع المجلس).",
+"sources.li4": "<strong>سجّل الدخول أولًا.<\/strong> لا تُقرأ روابط الزوار، ويقول لهم التلميح: <bdi><em>Links are read only in sessions you start while signed in.<\/em><\/bdi> (لا تُقرأ الروابط إلا في الجلسات التي تبدؤها وأنت مسجّل الدخول). ويقرأ الوضع التجريبي الروابط للمستخدمين المسجّلين أيضًا، فيقتبس الأعضاء التجريبيون من الصفحة.",
+"sources.h34": "ما لا يمكن قراءته",
+"sources.p10": "بعض الصفحات لا يمكن قراءتها، وتعرض الجلسة السبب على المصدر.",
+"sources.th1": "يشير الرابط إلى",
+"sources.th2": "ما يحدث",
+"sources.td1": "ملف <bdi>PDF<\/bdi>",
+"sources.td2": "لا يُقرأ: <bdi><em>PDF files cannot be read yet; paste the text you need instead<\/em><\/bdi> (لا يمكن قراءة ملفات <bdi>PDF<\/bdi> بعد؛ الصق النص الذي تحتاجه بدلًا من ذلك).",
+"sources.td3": "صورة أو<br>ملف ثنائي آخر",
+"sources.td4": "لا يُقرأ.",
+"sources.td5": "صفحة تحتاج إلى <bdi>JavaScript<\/bdi><br>أو إلى تسجيل الدخول",
+"sources.td6": "لا تُقرأ: <bdi><em>The page has no readable text (it may need JavaScript or a sign-in)<\/em><\/bdi> (لا نص مقروءًا في الصفحة، فقد تحتاج إلى <bdi>JavaScript<\/bdi> أو إلى تسجيل الدخول).",
+"sources.td7": "صفحة غير موجودة",
+"sources.td8": "لا تُقرأ: <bdi><em>The page was not found (404)<\/em><\/bdi> (لم يُعثر على الصفحة).",
+"sources.td9": "عنوان في شبكة<br>خاصة أو محلية",
+"sources.td10": "لا يُفتح: <bdi><em>This link points to a private or local network address, which the server does not open<\/em><\/bdi> (يشير هذا الرابط إلى عنوان في شبكة خاصة أو محلية، ولا يفتحه الخادم).",
+"sources.td11": "صفحة يزيد حجمها<br>على 2 ميغابايت",
+"sources.td12": "تُقرأ، لكن مقتطعة.",
+"sources.td13": "صفحة بطيئة",
+"sources.td14": "لكل صفحة 10 ثوانٍ لتُحمَّل.",
+"sources.h32": "البحث على الويب",
+"sources.p3": "البحث على الويب إعدادٌ من إعدادات المجلس. في محرر المجالس قسم <span class=\"ui\">Web<\/span> (الويب) فيه قائمة منسدلة <span class=\"ui\">Web search<\/span> (البحث على الويب) بثلاثة خيارات، ويشرح السطر الذي تحتها الخيار الذي اخترته:",
+"sources.th3": "الإعداد",
+"sources.th4": "ما يحدث",
+"sources.td15": "<span class=\"ui\">Off<\/span><br>(متوقف، وهو الافتراضي)",
+"sources.td16": "لا يبحث أحد؛ يعمل الوكلاء من الطلب ومن روابطك ومما يعرفونه.",
+"sources.td17": "<span class=\"ui\">Sub-agents search<\/span><br>(يبحث الوكلاء الفرعيون)",
+"sources.td18": "يبحث كل وكيل فرعي مرة واحدة لمهمته، ويقرأ عضوه الصفحات التي وجدها.",
+"sources.td19": "<span class=\"ui\">Sub-agents and members search<\/span><br>(يبحث الوكلاء الفرعيون والأعضاء)",
+"sources.td20": "يبحث الوكلاء الفرعيون، ويبحث الأعضاء أيضًا من أجل مواقفهم وإجاباتهم لك.",
+"sources.li5": "<strong>متى يبحثون.<\/strong> يُجري كل وكيل فرعي بحثًا واحدًا على الويب لمهمته. ومع <span class=\"ui\">Sub-agents and members search<\/span> يبحث الأعضاء أيضًا حين يعلنون موقفهم الافتتاحي وحين يجيبونك. ولا يبحثون من أجل التحديات أو الدفاعات أو خطوات الخطة.",
+"sources.li6": "<strong>من يرى النتائج.<\/strong> الصفحات التي يجدها البحث تصبح مصادر لذلك العضو وحده، ولا يراها الأعضاء الآخرون. وتعرض نتيجة الوكيل الفرعي الصفحات التي تستند إليها، ويستشهد العضو بالصفحات التي استخدمها.",
+"sources.li7": "<strong>في الترويسة.<\/strong> ما دام البحث مفعّلًا، تعرض ترويسة الجلسة شارة <span class=\"ui\">Web search<\/span> (البحث على الويب)، أو <span class=\"ui\">Web search · sub-agents<\/span> (البحث على الويب · الوكلاء الفرعيون).",
+"sources.li8": "<strong>عبر المساعد.<\/strong> في الوضع التجريبي: <code>turn on web search for X<\/code> (للوكلاء الفرعيين)، و<code>let members search the web in X<\/code> (للجميع)، و<code>turn off web search for X<\/code> (لإيقافه). ومع نموذج حقيقي اطلب ذلك بكلماتك.",
+"sources.div2": "التكلفة",
+"sources.p4": "يجري البحث عبر خدمة البحث على الويب في <bdi>OpenRouter<\/bdi> بمفتاح <bdi>OpenRouter<\/bdi> الخاص بك، و<bdi>OpenRouter<\/bdi> هي التي تحاسبك عليه: نحو 1.6 سنت لكل بحث (4 نتائج بسعر 4 دولارات لكل 1,000)، إضافةً إلى رموز (tokens) الصفحات التي يقرؤها النموذج. ومجلس فيه 18 وكيلًا فرعيًا ينفق نحو 0.30 دولار في الجلسة على البحث. ولهذا يكون البحث متوقفًا افتراضيًا.",
+"sources.p5": "يحتاج البحث إلى نموذج حقيقي من <bdi>OpenRouter<\/bdi>. وفي الوضع التجريبي، أو مع مزوّد لا يستطيع البحث، تجري الجلسة دون بحث وتعرض تنبيهًا: <bdi><em>Web search is on for this council, but this session’s model provider cannot search the web, so the council works without it.<\/em><\/bdi> (البحث على الويب مفعّل لهذا المجلس، لكن مزوّد النموذج في هذه الجلسة لا يستطيع البحث على الويب، فيعمل المجلس دونه).",
+"sources.h33": "عرض المصادر",
+"sources.p6": "حين يصبح للجلسة مصادر، تظهر لوحة <span class=\"ui\">Sources<\/span> (المصادر) أسفل القاعة، وفي الإعادات أيضًا. ويُحصي عنوانها الفرعي الروابط التي أرسلتها والصفحات التي وجدها البحث على الويب. ويعرض كل صف:",
+"sources.li9": "المعرّف، مثل <code>src-1<\/code>، وعنوان الصفحة. والعنوان يفتح الصفحة في لسان جديد.",
+"sources.li10": "الموقع، ومن أين جاءت الصفحة: <span class=\"ui\">Link in your prompt<\/span> (رابط في طلبك)، أو <span class=\"ui\">Link you sent<\/span> (رابط أرسلته)، أو <span class=\"ui\">Found by<\/span> (وجده) عضو، أو <span class=\"ui\">Found by<\/span> وكيل فرعي لعضو.",
+"sources.li11": "<span class=\"ui\">What the agents read<\/span> (ما قرأه الوكلاء): افتحه لترى النص الذي رآه الوكلاء. والصفحة التي تعذّرت قراءتها تعرض <span class=\"ui\"><bdi>Could not be read:<\/bdi><\/span> (تعذّرت القراءة) والسبب.",
+"sources.p7": "تعرض القوائم الطويلة أول 8 مصادر، ويسرد الزر <span class=\"ui\">Show all N<\/span> (عرض الكل) البقية.",
+"sources.p8": "في سجل الجلسة، لرسالة العضو سطر <span class=\"ui\"><bdi>Pages:<\/bdi><\/span> (الصفحات) فيه شارات مثل <code>src-1 The guide<\/code> تفتح الصفحات التي استشهد بها. وتعرض نتيجة الوكيل الفرعي الصفحات التي تستند إليها بالطريقة نفسها. أما سطر <span class=\"ui\"><bdi>Sub-agents:<\/bdi><\/span> (الوكلاء الفرعيون) فيسرد الوكلاء الفرعيين الذين يستند إليهم الادعاء (انظر <a href=\"#transcript\">قراءة سجل الجلسة<\/a>).",
+"sources.div3": "من المفيد أن تعرف",
+"sources.p9": "يرى رئيس المجلس كل المصادر، ويستطيع قراءة أي منها كاملًا، ويستشهد بها شاراتٍ في ردوده. وفي الوضع التجريبي اسأله <code>what do the links say?<\/code>، أو اطرح أي سؤال فيه رابط (انظر <a href=\"#head\">رئيس المجلس<\/a>). وتتضمن ملفات Markdown وHTML المنزّلة قسم <strong><bdi>Sources<\/bdi><\/strong> (المصادر)، وترتبط الادعاءات بالصفحات التي تستشهد بها.",
+"head.td11": "يسرد الصفحات التي قُرئت في هذه الجلسة.",
+"head.td12": "أي سؤال فيه رابط",
+"head.td13": "يقرأ الصفحة ويخبرك بما تقوله.",
+"councils.li6": "يفعّل قسم <span class=\"ui\">Web<\/span> (الويب) البحث على الويب لوكلاء المجلس الفرعيين، أو لوكلائه الفرعيين وأعضائه. انظر <a href=\"#sources\">الروابط والبحث على الويب<\/a>.",
+"faq.summary12": "<span>هل يستطيع المجلس قراءة رابط أرسله، أو البحث على الويب؟<\/span>",
+"faq.p12": "نعم. حين تكون مسجّل الدخول، تُقرأ الروابط الواردة في طلبك وفي رسائلك إلى المجلس وفي أسئلتك إلى رئيس المجلس، وتُشارَك مع كل الأعضاء. أما البحث على الويب فمتوقف افتراضيًا: فعّله من قسم <span class=\"ui\">Web<\/span> (الويب) في محرر المجالس. وهو يحتاج إلى نموذج حقيقي من <bdi>OpenRouter<\/bdi>، ويُحاسَب عليه لكل بحث. وبعض الصفحات لا يمكن قراءتها، مثل ملفات <bdi>PDF<\/bdi> أو الصفحات التي تحتاج إلى تسجيل الدخول، وتبيّن لوحة <span class=\"ui\">Sources<\/span> (المصادر) السبب. انظر <a href=\"#sources\">الروابط والبحث على الويب<\/a>.",
+"glossary.dt13": "المصدر <span class=\"muted\">(<bdi>Source<\/bdi>)<\/span>",
+"glossary.dd16": "صفحة ويب قرأها المجلس، من رابط أرسلته أو من بحث على الويب، ولها معرّف مثل <code>src-1<\/code>. يستشهد الوكلاء بالمصادر عبر معرّفاتها، وتسردها لوحة <span class=\"ui\">Sources<\/span> (المصادر).",
+"glossary.dt14": "البحث على الويب <span class=\"muted\">(<bdi>Web search<\/bdi>)<\/span>",
+"glossary.dd17": "إعداد للمجلس يسمح للوكلاء الفرعيين، أو للوكلاء الفرعيين والأعضاء، بالبحث على الويب عبر <bdi>OpenRouter<\/bdi>. وهو متوقف افتراضيًا لأن لكل بحث تكلفة.",
 "glossary.footer1": "دليل استخدام <bdi>AetherCouncil v1<\/bdi>. وثائق المطورين: <a href=\"ARCHITECTURE.md\">ARCHITECTURE.md<\/a>، <a href=\"EVENT_PROTOCOL.md\">EVENT_PROTOCOL.md<\/a>، <a href=\"COUNCIL_CONFIG.md\">COUNCIL_CONFIG.md<\/a>. التُقطت لقطات الشاشة من التطبيق في الوضع التجريبي."
 };
   var UI = { en: { copy: 'Copy', copied: 'Copied' }, ar: { copy: 'نسخ', copied: 'تم النسخ' } };

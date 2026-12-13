@@ -20,6 +20,7 @@ import { AppHeader } from '../header/AppHeader';
 import { CameraPresets } from '../header/CameraPresets';
 import { MODE_LABEL, PHASE_LABEL } from '../labels';
 import { PlanView } from '../plan/PlanView';
+import { SourcesPanel } from '../sources/SourcesPanel';
 import { SummaryPanel } from '../summary/SummaryPanel';
 import { TranscriptDrawer, type TranscriptJumpRequest } from '../transcript/TranscriptDrawer';
 import { ReplayBar } from './ReplayBar';
@@ -153,6 +154,7 @@ export function ReplayWorkspace({ events, source, actions }: ReplayWorkspaceProp
             />
           )}
           {view.plan && <PlanView plan={view.plan} index={index} />}
+          {view.sources.length > 0 && <SourcesPanel sources={view.sources} index={index} />}
         </section>
         <TranscriptDrawer
           view={view}

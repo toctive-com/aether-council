@@ -53,7 +53,7 @@ A second entry point, `@aether/shared/testing`, provides `createEventFactory` fo
  useSessionStore.applyEvents ── applyEvent (shared reducer) ──▶ SessionView
    │                                     (seqGap? → refetch GET /sessions/:id, reconnect)
    ▼
- HallStage (Hall3D | Hall2D) · TranscriptDrawer · FloorPanel · SummaryPanel · PlanView · AgentCard
+ HallStage (Hall3D | Hall2D) · TranscriptDrawer · FloorPanel · SummaryPanel · PlanView · SourcesPanel · AgentCard
 
  Later: GET /api/sessions/:id/export?format=json|md|html ──▶ archive / Markdown / HTML
         ReplayWorkspace replays a JSON archive through the same reducer, in the browser
@@ -267,7 +267,11 @@ All env vars are parsed once at boot by the zod schema in `src/config.ts`; inval
 
 ### Head of Council (`src/ui/head/`)
 
-`HeadPanel` renders `view.head.chat` and asks through `sessionCommands.askHead`; it is read-only (and hidden when empty) without `onAsk`, which is how ended sessions and replays use it. `splitCitations` turns `[msg-N]` references in a reply into links that open the transcript (`onShowMessage`), and only sources not linked inline are listed as chips. `SummaryPanel` takes the latest Head summary as `headSummary`. Transcript entries `head_directive` / `head_action` render in `TranscriptEntry.tsx`; the hall gets `head={{ name, active: view.head.working }}` (2D badge in `Hall2D`, 3D `HeadCrown`). The Head's colour is `--color-head` (mirrored as `HEAD_COLOR` for the 3D scene).
+`HeadPanel` renders `view.head.chat` and asks through `sessionCommands.askHead`; it is read-only (and hidden when empty) without `onAsk`, which is how ended sessions and replays use it. `splitCitations` turns `[msg-N]` references in a reply into links that open the transcript (`onShowMessage`) and `[src-N]` references into source chips, and only citations not linked inline are listed as chips. `SummaryPanel` takes the latest Head summary as `headSummary`. Transcript entries `head_directive` / `head_action` render in `TranscriptEntry.tsx`; the hall gets `head={{ name, active: view.head.working }}` (2D badge in `Hall2D`, 3D `HeadCrown`). The Head's colour is `--color-head` (mirrored as `HEAD_COLOR` for the 3D scene).
+
+### Sources (`src/ui/sources/`)
+
+`SourcesPanel` lists `view.sources` under the hall (live and in replays) once there are any: id, title linking to the page (new tab, `noopener noreferrer`), site, origin (`sourceOrigin`: a link in the prompt or a message, or found by a member or one of its sub-agents), the text the agents read behind a disclosure, and the reason a read failed. `SourceChip` / `SourceChips` render cited sources wherever ids appear: claims (`AgentEntry.citationsToSources`), findings (`FindingEntry.sourceIds`), Head replies and the Head summary; `TranscriptDrawer` builds one `sourceLookup` per view for its entries. `LinkHint` sits under the prompt, floor and Head composers and says what will happen to the links typed (`linkHint`, using the shared `extractLinks` and limits); routes pass `readsLinks` (signed in), and composers without it show no hint. The council editor's **Web** section sets `web.search` (`setWebSearch`), and `WebSearchBadge` shows in the session header when `provider.webSearch` is set.
 
 ### Hall: 3D with a 2D fallback
 
@@ -277,7 +281,7 @@ The 3D scene components (`Amphitheater`, `Dais`, `Podium`, `AgentTotem`, `SubAge
 
 ### Replay (`src/ui/replay/`)
 
-Replay never calls the server once the archive is loaded. `replay.ts` builds a timeline from real event timestamps, each gap clamped to 1 ms..1.5 s, and rebuilds the view through the shared reducer with checkpoints every 200 events, so seeking is fast. `use-replay.ts` drives play, pause, speed (0.5x to 16x), scrub and beat steps. `ReplayWorkspace.tsx` renders the same `HallStage`, `TranscriptDrawer`, `SummaryPanel` and `PlanView` as the live page. The archive contract (`SessionArchiveSchema`, format `aether-council-session` v1) lives in `packages/shared/src/archive/` and is shared with the server's JSON exporter.
+Replay never calls the server once the archive is loaded. `replay.ts` builds a timeline from real event timestamps, each gap clamped to 1 ms..1.5 s, and rebuilds the view through the shared reducer with checkpoints every 200 events, so seeking is fast. `use-replay.ts` drives play, pause, speed (0.5x to 16x), scrub and beat steps. `ReplayWorkspace.tsx` renders the same `HallStage`, `TranscriptDrawer`, `SummaryPanel`, `PlanView` and `SourcesPanel` as the live page. The archive contract (`SessionArchiveSchema`, format `aether-council-session` v1) lives in `packages/shared/src/archive/` and is shared with the server's JSON exporter.
 
 ### Council editor (`src/ui/editor/`)
 

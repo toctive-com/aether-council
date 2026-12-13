@@ -18,6 +18,7 @@ import {
   setHeadInstructions,
   setHeadModel,
   setHeadName,
+  setWebSearch,
   setSubAgentModel,
   toggleSubAgentTag,
   toggleWatch,
@@ -150,6 +151,16 @@ describe('model choices', () => {
     expect('model' in draft.agents[0]!).toBe(false);
     expect('model' in draft.agents[0]!.subAgents[1]!).toBe(false);
     expect(valid(draft)).toMatchObject({ ok: true });
+  });
+});
+
+describe('web search', () => {
+  it('sets the mode, and drops the setting when it is off', () => {
+    const base = strategy();
+    const draft = setWebSearch(base, 'sub_agents');
+    expect(draft.web).toEqual({ search: 'sub_agents' });
+    expect(valid(draft)).toMatchObject({ ok: true });
+    expect(JSON.stringify(setWebSearch(draft, 'off'))).toBe(JSON.stringify(base));
   });
 });
 

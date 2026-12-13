@@ -1,4 +1,5 @@
 import {
+  SOURCE_ID_PATTERN,
   headNameOf,
   type CouncilIndex,
   type HeadChatEntry,
@@ -7,6 +8,9 @@ import {
 } from '@aether/shared';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { HeadGlyph } from '../transcript/TranscriptEntry';
+import { LinkHint } from '../sources/LinkHint';
+import { SourceChip, SourceChips } from '../sources/SourceChip';
+import { sourceLookup } from '../sources/sources';
 import { HEAD_QUICK_PROMPTS, splitCitations } from './citations';
 
 const MAX_MESSAGE = 4000;
@@ -21,6 +25,8 @@ export interface HeadPanelProps {
   onAsk?: (text: string) => Promise<void>;
   /** Opens a cited transcript message. */
   onShowMessage: (messageId: MessageId) => void;
+  /** Whether this session reads the links in questions; unknown = no hint. */
+  readsLinks?: boolean | undefined;
   className?: string;
 }
 
@@ -28,7 +34,14 @@ export interface HeadPanelProps {
  * The private chat with the Head of Council. Members never see it; what the Head does on
  * the floor for you shows up in the transcript as well.
  */
-export function HeadPanel({ view, index, onAsk, onShowMessage, className = '' }: HeadPanelProps) {
+export function HeadPanel({
+  view,
+  index,
+  onAsk,
+  onShowMessage,
+  readsLinks,
+  className = '',
+}: HeadPanelProps) {
   const id = useId();
   const name = headNameOf(view.council);
   const { chat, working } = view.head;
@@ -185,6 +198,7 @@ export function HeadPanel({ view, index, onAsk, onShowMessage, className = '' }:
                   : 'Enter to send · Shift+Enter for a new line'}
               </p>
             )}
+            <LinkHint text={text} readsLinks={readsLinks} />
           </form>
         </>
       )}
@@ -219,9 +233,16 @@ function ChatMessage({
   }
   const known = (messageId: MessageId) => messageId in view.messageIndex;
   const parts = splitCitations(message.text);
-  // Sources the text already links inline are not repeated as chips.
-  const inline = new Set(parts.flatMap((p) => (p.kind === 'citation' ? [p.messageId] : [])));
+  const sources = sourceLookup(view.sources);
+  // Citations the text already links inline are not repeated as chips.
+  const inline = new Set(
+    parts.flatMap((p) =>
+      p.kind === 'citation' ? [p.messageId] : p.kind === 'source' ? [p.sourceId] : [],
+    ),
+  );
   const extra = message.citations.filter((id) => !inline.has(id));
+  const extraMessages = extra.filter((id) => !SOURCE_ID_PATTERN.test(id));
+  const extraSources = extra.filter((id) => SOURCE_ID_PATTERN.test(id));
   return (
     <li
       data-testid="head-message"
@@ -235,7 +256,11 @@ function ChatMessage({
       <p className="text-sm leading-relaxed whitespace-pre-wrap text-ink">
         <span className="sr-only">{name}: </span>
         {parts.map((part, i) =>
-          part.kind === 'text' || !known(part.messageId) ? (
+          part.kind === 'source' ? (
+            <span key={i} className="mx-0.5 inline-block align-baseline">
+              <SourceChip id={part.sourceId} sources={sources} />
+            </span>
+          ) : part.kind === 'text' || !known(part.messageId) ? (
             <span key={i}>{part.kind === 'text' ? part.text : `[${part.messageId}]`}</span>
           ) : (
             <CitationButton
@@ -247,9 +272,9 @@ function ChatMessage({
           ),
         )}
       </p>
-      {extra.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-1" aria-label="Sources">
-          {extra.map((messageId) => (
+      {extraMessages.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1" aria-label="Cited messages">
+          {extraMessages.map((messageId) => (
             <li key={messageId}>
               <CitationButton
                 messageId={messageId}
@@ -260,6 +285,11 @@ function ChatMessage({
             </li>
           ))}
         </ul>
+      )}
+      {extraSources.length > 0 && (
+        <div className="mt-2">
+          <SourceChips ids={extraSources} sources={sources} />
+        </div>
       )}
     </li>
   );

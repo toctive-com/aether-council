@@ -486,7 +486,7 @@ export class MockCouncilEngine implements CouncilEngine {
     if (!source || !item) return null;
     const name = source.title || sourceDomain(source.url);
     return {
-      text: `The page you shared, "${name}", bears on ${lowerLabel(item.label)}: "${openingSentence(source.text)}"`,
+      text: `The page you shared, "${name}", bears on ${lowerLabel(item.label)}: "${openingSentence(source.text, source.title)}"`,
       scopeTag: item.tag,
       citationsToSubAgents: [],
       citationsToSources: [source.sourceId],
@@ -520,8 +520,14 @@ export class MockCouncilEngine implements CouncilEngine {
 }
 
 /** The first sentence of a page's text, at most 160 characters. */
-function openingSentence(text: string): string {
-  const flat = text.replace(/\s+/gu, ' ').trim();
+/** The page's first sentence, skipping a heading that repeats its title. */
+function openingSentence(text: string, title: string): string {
+  const lines = text
+    .split(/\n+/u)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length > 1 && lines[0] === title.trim()) lines.shift();
+  const flat = lines.join(' ').replace(/\s+/gu, ' ');
   const end = flat.search(/[.!?](\s|$)/u);
   const sentence = end > 0 ? flat.slice(0, end + 1) : flat;
   return sentence.length > 160 ? `${sentence.slice(0, 159)}…` : sentence;

@@ -17,6 +17,8 @@ export interface FloorPanelProps {
   onSend: (text: string) => Promise<boolean>;
   onInvite: (agentId: AgentId) => void;
   onDismiss: (agentId: AgentId) => void;
+  /** Whether this session reads the links in messages (passed to the composer). */
+  readsLinks?: boolean | undefined;
   className?: string;
 }
 
@@ -36,6 +38,7 @@ export function FloorPanel({
   onSend,
   onInvite,
   onDismiss,
+  readsLinks,
   className = '',
 }: FloorPanelProps) {
   const id = useId();
@@ -119,6 +122,7 @@ export function FloorPanel({
         spotlightAgentId={spotlightAgentId}
         enabled={floorOpen}
         onSend={onSend}
+        readsLinks={readsLinks}
       />
     </section>
   );

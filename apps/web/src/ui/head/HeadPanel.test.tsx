@@ -75,6 +75,15 @@ describe('splitCitations', () => {
     ]);
     expect(splitCitations('no refs [here]')).toEqual([{ kind: 'text', text: 'no refs [here]' }]);
   });
+
+  it('tells source ids apart from message ids', () => {
+    expect(splitCitations('Read [src-2, msg-4].')).toEqual([
+      { kind: 'text', text: 'Read ' },
+      { kind: 'source', sourceId: 'src-2' },
+      { kind: 'citation', messageId: 'msg-4' },
+      { kind: 'text', text: '.' },
+    ]);
+  });
 });
 
 describe('HeadPanel', () => {
@@ -93,7 +102,7 @@ describe('HeadPanel', () => {
     const links = within(reply!).getAllByTestId('head-citation');
     // Linked once: inline in the text, not again as a source chip.
     expect(links.map((l) => l.textContent)).toEqual(['Security & Risk']);
-    expect(within(reply!).queryByRole('list', { name: 'Sources' })).toBeNull();
+    expect(within(reply!).queryByRole('list', { name: 'Cited messages' })).toBeNull();
     await userEvent.click(links[0]!);
     expect(onShowMessage).toHaveBeenCalledWith('msg-1');
     // Read-only: no composer.
@@ -183,10 +192,45 @@ describe('the Head in the transcript and the summary', () => {
     ...answered(f).map((e) => ({ ...e })),
   ]);
 
+  it('links the pages a reply cites, inline and as chips', () => {
+    const view = viewWith((f) => [
+      f.emit('source:added', {
+        sourceId: 'src-1',
+        url: 'https://docs.example/guide',
+        title: 'The guide',
+        text: 'Text',
+        origin: 'link',
+        status: 'read',
+        messageId: null,
+        foundBy: null,
+      }),
+      f.emit('head:asked', { messageId: 'msg-2', text: 'What do the links say?' }),
+      f.emit('head:replied', {
+        messageId: 'msg-3',
+        replyTo: 'msg-2',
+        text: 'The guide asks for MFA [src-1].',
+        citations: ['src-1', 'msg-1'],
+        kind: 'answer',
+      }),
+    ]);
+    render(<HeadPanel view={view} index={index} onShowMessage={() => {}} />);
+    const reply = screen.getAllByTestId('head-message')[1]!;
+    const chips = within(reply).getAllByTestId('source-chip');
+    // Cited inline, so not repeated as a chip; the message citation stays a button.
+    expect(chips).toHaveLength(1);
+    expect(chips[0]!.getAttribute('href')).toBe('https://docs.example/guide');
+    expect(
+      within(reply)
+        .getAllByTestId('head-citation')
+        .map((b) => b.textContent),
+    ).toEqual(['Security & Risk']);
+  });
+
   it('renders directives and actions with the Head’s name', () => {
     const [directive, action] = view.transcript.slice(1);
     const props = {
       council: index,
+      sources: new Map(),
       replyToName: null,
       replyTargetVisible: false,
       highlighted: false,

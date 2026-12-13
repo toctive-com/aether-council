@@ -6,6 +6,7 @@ import {
   previewResponders,
   type MentionQuery,
 } from './mention-input';
+import { LinkHint } from '../sources/LinkHint';
 
 const MAX_MESSAGE = 4000;
 
@@ -16,10 +17,18 @@ export interface FloorComposerProps {
   enabled: boolean;
   /** Resolves true when the server accepted the message (the draft is then cleared). */
   onSend: (text: string) => Promise<boolean>;
+  /** Whether this session reads the links in messages; unknown = no hint. */
+  readsLinks?: boolean | undefined;
 }
 
 /** Message box for the open floor, with `@mention` autocomplete and a "who answers" preview. */
-export function FloorComposer({ index, spotlightAgentId, enabled, onSend }: FloorComposerProps) {
+export function FloorComposer({
+  index,
+  spotlightAgentId,
+  enabled,
+  onSend,
+  readsLinks,
+}: FloorComposerProps) {
   const id = useId();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
@@ -192,6 +201,7 @@ export function FloorComposer({ index, spotlightAgentId, enabled, onSend }: Floo
         )}
         {trimmed.length === 0 && 'Enter to send · Shift+Enter for a new line'}
       </p>
+      <LinkHint text={text} readsLinks={readsLinks} />
     </form>
   );
 }

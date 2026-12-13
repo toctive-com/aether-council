@@ -17,6 +17,8 @@ import {
   type UserEntry,
 } from '@aether/shared';
 import { memo, type CSSProperties, type ReactNode } from 'react';
+import { SourceChips } from '../sources/SourceChip';
+import type { SourceLookup } from '../sources/sources';
 
 const TURN_LABEL: Record<TurnKind, string> = {
   position: 'Position',
@@ -39,6 +41,8 @@ const UNKNOWN_COLOR = 'var(--color-faint)';
 export interface TranscriptEntryProps {
   entry: TranscriptEntry;
   council: CouncilIndex;
+  /** The session's sources, for the pages agents and sub-agents cite. */
+  sources: SourceLookup;
   /** Name of the agent an agent entry replies to, when it replies to one. */
   replyToName: string | null;
   /** Whether the replied-to entry is in the current list (so jumping to it is possible). */
@@ -66,7 +70,7 @@ export const TranscriptEntryView = memo(function TranscriptEntryView(props: Tran
     case 'ping':
       return <PingLine entry={entry} council={props.council} />;
     case 'finding':
-      return <FindingRow entry={entry} council={props.council} />;
+      return <FindingRow entry={entry} council={props.council} sources={props.sources} />;
     case 'head_directive':
       return (
         <HeadDirective entry={entry} council={props.council} highlighted={props.highlighted} />
@@ -151,6 +155,7 @@ function Dot({ color }: { color: string }) {
 function AgentMessage({
   entry,
   council,
+  sources,
   replyToName,
   replyTargetVisible,
   highlighted,
@@ -160,7 +165,8 @@ function AgentMessage({
   const agent = council.agent(entry.agentId);
   const color = agent?.color ?? UNKNOWN_COLOR;
   const name = agent?.name ?? entry.agentId;
-  const sources = entry.citationsToSubAgents.map((id) => council.subAgent(id)?.name ?? id);
+  const subAgents = entry.citationsToSubAgents.map((id) => council.subAgent(id)?.name ?? id);
+  const pages = entry.citationsToSources;
   const replyTo = entry.inReplyToMessageId;
 
   return (
@@ -231,7 +237,7 @@ function AgentMessage({
         )}
       </p>
 
-      {(entry.scopeTags.length > 0 || sources.length > 0) && (
+      {(entry.scopeTags.length > 0 || subAgents.length > 0 || pages.length > 0) && (
         <footer className="mt-2 flex flex-col gap-1.5">
           {entry.scopeTags.length > 0 && (
             <ul className="flex flex-wrap gap-1" aria-label="Scope">
@@ -246,11 +252,12 @@ function AgentMessage({
               ))}
             </ul>
           )}
-          {sources.length > 0 && (
+          {subAgents.length > 0 && (
             <p className="text-[11px] leading-snug text-faint">
-              <span className="text-muted">Sources:</span> {sources.join(', ')}
+              <span className="text-muted">Sub-agents:</span> {subAgents.join(', ')}
             </p>
           )}
+          <SourceChips ids={pages} sources={sources} />
         </footer>
       )}
     </EntryShell>
@@ -469,7 +476,15 @@ function HeadActionLine({ entry, council }: { entry: HeadActionEntry; council: C
   );
 }
 
-function FindingRow({ entry, council }: { entry: FindingEntry; council: CouncilIndex }) {
+function FindingRow({
+  entry,
+  council,
+  sources,
+}: {
+  entry: FindingEntry;
+  council: CouncilIndex;
+  sources: SourceLookup;
+}) {
   const sub = council.subAgent(entry.subAgentId);
   return (
     <EntryShell
@@ -486,6 +501,11 @@ function FindingRow({ entry, council }: { entry: FindingEntry; council: CouncilI
         </span>
       </div>
       <p className="mt-1 leading-snug text-muted">{entry.findingSummary}</p>
+      {entry.sourceIds.length > 0 && (
+        <div className="mt-1.5">
+          <SourceChips ids={entry.sourceIds} sources={sources} />
+        </div>
+      )}
     </EntryShell>
   );
 }

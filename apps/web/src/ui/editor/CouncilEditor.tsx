@@ -2,8 +2,12 @@ import {
   DEFAULT_HEAD_NAME,
   MAX_AGENTS,
   MIN_AGENTS,
+  WEB_SEARCH_LABELS,
+  WEB_SEARCH_MODES,
   parseCouncilConfig,
+  webSearchModeOf,
   type ConfigIssue,
+  type WebSearchMode,
 } from '@aether/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AgentEditor } from './AgentEditor';
@@ -17,9 +21,10 @@ import {
   setHeadInstructions,
   setHeadModel,
   setHeadName,
+  setWebSearch,
   type CouncilDraft,
 } from './council-draft';
-import { TextField } from './fields';
+import { SelectField, TextField } from './fields';
 import { IssueIndex, fieldId, parseJsonText } from './issues';
 
 export interface CouncilEditorProps {
@@ -33,6 +38,13 @@ export interface CouncilEditorProps {
 export type SaveOutcome = { ok: true } | { ok: false; message: string; issues?: ConfigIssue[] };
 
 type Tab = 'form' | 'json';
+
+const WEB_SEARCH_HINT: Record<WebSearchMode, string> = {
+  off: 'No one searches; agents work from the prompt, your links and what they know.',
+  sub_agents: 'Each sub-agent searches once for its task; its member reads the pages found.',
+  everyone:
+    'Sub-agents search, and members also search for their positions and their answers to you.',
+};
 
 /** Loose shape check: can the form render this JSON without crashing? (Validity is separate.) */
 function isRenderable(value: unknown): value is CouncilDraft {
@@ -469,6 +481,37 @@ export function CouncilEditor({ initial, mode, onSave, onDelete }: CouncilEditor
                 placeholder="e.g. Push the council towards a decision; ask Security before anything ships."
                 className="sm:col-span-2"
               />
+            </section>
+
+            <section
+              className="panel grid gap-3 p-4 sm:grid-cols-2"
+              aria-labelledby={`${uid}-web`}
+              data-testid="web-editor"
+            >
+              <div className="sm:col-span-2">
+                <h2 id={`${uid}-web`} className="font-display text-sm font-semibold text-ink">
+                  Web
+                </h2>
+                <p className="text-xs text-faint">
+                  Links you send in a session are always read and shared with every member.
+                  Searching is extra: each search costs about 2 cents on your OpenRouter bill, and
+                  it needs a live model (demo sessions run without it).
+                </p>
+              </div>
+              <SelectField
+                label="Web search"
+                path="web.search"
+                value={webSearchModeOf(draft)}
+                onChange={(v) => edit(setWebSearch(draft, v as WebSearchMode))}
+                issues={issues}
+                options={WEB_SEARCH_MODES.map((mode) => ({
+                  value: mode,
+                  label: WEB_SEARCH_LABELS[mode],
+                }))}
+              />
+              <p className="self-end text-xs text-muted" data-testid="web-search-hint">
+                {WEB_SEARCH_HINT[webSearchModeOf(draft)]}
+              </p>
             </section>
 
             <div className="flex items-center gap-2 px-1">

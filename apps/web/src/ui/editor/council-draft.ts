@@ -3,6 +3,7 @@ import {
   COUNCIL_SCHEMA_VERSION,
   MAX_SUB_AGENTS,
   type CouncilConfig,
+  type WebSearchMode,
   type CouncilConfigInput,
 } from '@aether/shared';
 
@@ -345,6 +346,13 @@ export function setSubAgentModel(
     ...a,
     subAgents: a.subAgents.map((s, k) => (k === subIndex ? withOptional(s, 'model', model) : s)),
   }));
+}
+
+/** Who searches the web in sessions; `off` drops the setting, so such councils keep none. */
+export function setWebSearch(draft: CouncilDraft, search: WebSearchMode): CouncilDraft {
+  return search === 'off'
+    ? withOptional(draft, 'web', null)
+    : { ...draft, web: { ...draft.web, search } };
 }
 
 type HeadDraft = NonNullable<CouncilDraft['head']>;

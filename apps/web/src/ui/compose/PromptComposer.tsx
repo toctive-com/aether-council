@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ApiRequestError, createSession } from '../../net/api';
 import { MODE_LABEL } from '../labels';
+import { LinkHint } from '../sources/LinkHint';
 import { SAMPLE_PROMPTS } from './samples';
 
 const MAX_PROMPT = 4000;
@@ -12,6 +13,8 @@ export interface PromptComposerProps {
   councilName: string;
   mode: SessionMode;
   onModeChange: (mode: SessionMode) => void;
+  /** Whether sessions started here read the prompt's links (signed in); unknown = no hint. */
+  readsLinks?: boolean | undefined;
   className?: string;
 }
 
@@ -21,6 +24,7 @@ export function PromptComposer({
   councilName,
   mode,
   onModeChange,
+  readsLinks,
   className = '',
 }: PromptComposerProps) {
   const navigate = useNavigate();
@@ -95,6 +99,7 @@ export function PromptComposer({
         placeholder={`Bring a problem, a debate or a goal to the ${councilName}…`}
         className="min-h-20 w-full resize-y rounded-lg border border-line bg-hall/60 px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-faint focus:border-accent-strong focus:outline-none"
       />
+      <LinkHint text={text} readsLinks={readsLinks} className="-mt-1" />
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex items-center gap-2 text-xs text-muted">
           <input

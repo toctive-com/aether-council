@@ -9,6 +9,8 @@ import type {
 } from '@aether/shared';
 import { useId, useState, type JSX } from 'react';
 import { splitCitations } from '../head/citations';
+import { SourceChip } from '../sources/SourceChip';
+import { sourceLookup } from '../sources/sources';
 
 /** Member sections shown before "Show all" — keeps a 64-seat council's summary scannable. */
 const SECTIONS_PREVIEW = 6;
@@ -17,7 +19,7 @@ export interface SummaryPanelProps {
   summary: CouncilSummary;
   index: CouncilIndex;
   /** Resolves citation authors; citations are message ids in this view's transcript. */
-  view: Pick<SessionView, 'transcript' | 'messageIndex'>;
+  view: Pick<SessionView, 'transcript' | 'messageIndex' | 'sources'>;
   /** Shows a cited message in the transcript. */
   onShowMessage: (messageId: MessageId) => void;
   /** The Head of Council's most recent summary, shown first when there is one. */
@@ -92,6 +94,12 @@ export function SummaryPanel({
           <p className="text-sm leading-relaxed whitespace-pre-wrap text-ink">
             {splitCitations(headSummary.summary.text).map((part, i) => {
               if (part.kind === 'text') return <span key={i}>{part.text}</span>;
+              if (part.kind === 'source')
+                return (
+                  <span key={i} className="mx-0.5 inline-block align-baseline">
+                    <SourceChip id={part.sourceId} sources={sourceLookup(view.sources)} />
+                  </span>
+                );
               const who = author(part.messageId);
               return who === null ? (
                 <span key={i}>[{part.messageId}]</span>

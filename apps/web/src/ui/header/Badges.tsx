@@ -1,4 +1,4 @@
-import type { ProviderKind } from '@aether/shared';
+import { WEB_SEARCH_LABELS, type ProviderKind, type WebSearchMode } from '@aether/shared';
 import type { ConnectionState } from '../../state/session-store';
 
 const PROVIDER_LABEL: Record<ProviderKind, string> = {
@@ -26,6 +26,27 @@ export function ProviderBadge({ kind, model }: { kind: ProviderKind; model?: str
     >
       <span aria-hidden className={`size-1.5 rounded-full ${live ? 'bg-accent' : 'bg-faint'}`} />
       {live ? `LLM · ${PROVIDER_LABEL[kind]}` : 'Demo mode'}
+    </span>
+  );
+}
+
+/** Shown when the session's agents search the web (each search is billed by OpenRouter). */
+export function WebSearchBadge({ mode }: { mode: Exclude<WebSearchMode, 'off'> }) {
+  return (
+    <span
+      data-testid="web-search-badge"
+      title={`Web search: ${WEB_SEARCH_LABELS[mode]}. Pages found become sources.`}
+      className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs text-muted"
+    >
+      <svg aria-hidden viewBox="0 0 16 16" className="size-3" fill="none">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.3" />
+        <path
+          d="M2 8h12M8 2c1.8 1.7 2.6 3.7 2.6 6S9.8 12.3 8 14c-1.8-1.7-2.6-3.7-2.6-6S6.2 3.7 8 2z"
+          stroke="currentColor"
+          strokeWidth="1.3"
+        />
+      </svg>
+      {mode === 'everyone' ? 'Web search' : 'Web search · sub-agents'}
     </span>
   );
 }
