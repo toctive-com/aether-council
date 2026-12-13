@@ -69,6 +69,7 @@ describe('CouncilEditSchema', () => {
       'set_description',
       'set_council_models',
       'set_head',
+      'set_web_search',
       'add_member',
       'update_member',
       'remove_member',
@@ -634,6 +635,19 @@ describe('Head of Council', () => {
     expect(renamedOnly.head).toEqual({ instructions: 'Push for a decision.' });
     const reset = applied(renamedOnly, [{ op: 'set_head', head: { instructions: null } }]).council;
     expect('head' in reset).toBe(false);
+  });
+
+  it('turns web search on for sub-agents or everyone, and off again', () => {
+    const council = smallCouncil();
+    const subs = applied(council, [{ op: 'set_web_search', search: 'sub_agents' }]).council;
+    expect(subs.web).toEqual({ search: 'sub_agents' });
+    const all = applied(subs, [{ op: 'set_web_search', search: 'everyone' }]).council;
+    expect(all.web).toEqual({ search: 'everyone' });
+    const off = applied(all, [{ op: 'set_web_search', search: 'off' }]).council;
+    expect('web' in off).toBe(false);
+    expect(CouncilEditSchema.safeParse({ op: 'set_web_search', search: 'always' }).success).toBe(
+      false,
+    );
   });
 
   it('rejects an empty change or an empty name', () => {

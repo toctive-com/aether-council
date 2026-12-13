@@ -12,7 +12,13 @@ import type { AwarenessLine, FindingRecord, PriorClaim, StepRef } from '../engin
 export interface Evidence {
   readonly findings: readonly FindingRecord[];
   readonly sources: readonly SourceView[];
+  /** A web search runs with this turn; its results reach the model beside the prompt. */
+  readonly searching?: boolean;
 }
+
+/** Told to a model whose call carries a web search. */
+const SEARCH_NOTE =
+  'A web search ran for this turn and its results are in your context. Use them only where they bear on your lane, and cite a page you rely on by its exact URL in citationsToSources.';
 
 /** Characters of source text one prompt may carry, shared among its sources. */
 export const SOURCE_PROMPT_BUDGET = { member: 12_000, subAgent: 8_000 } as const;
@@ -89,10 +95,10 @@ function findingsBlock(index: CouncilIndex, findings: readonly FindingRecord[]):
   if (findings.length === 0) return 'Your sub-agents have not reported anything you can cite.';
   return [
     'Your sub-agents reported:',
-    ...findings.map(
-      (f) =>
-        `- "${f.subAgentId}" (${index.subAgent(f.subAgentId)?.name ?? f.subAgentId}, ${f.severity}): ${f.findingSummary}`,
-    ),
+    ...findings.map((f) => {
+      const pages = f.sourceIds?.length ? ` (from pages ${f.sourceIds.join(', ')})` : '';
+      return `- "${f.subAgentId}" (${index.subAgent(f.subAgentId)?.name ?? f.subAgentId}, ${f.severity}): ${f.findingSummary}${pages}`;
+    }),
   ].join('\n');
 }
 
@@ -128,10 +134,13 @@ export function sourcesBlock(sources: readonly SourceView[], budget: number): st
 }
 
 function evidenceBlock(index: CouncilIndex, evidence: Evidence): string {
-  const sources = sourcesBlock(evidence.sources, SOURCE_PROMPT_BUDGET.member);
-  return sources
-    ? `${findingsBlock(index, evidence.findings)}\n\n${sources}`
-    : findingsBlock(index, evidence.findings);
+  return [
+    findingsBlock(index, evidence.findings),
+    sourcesBlock(evidence.sources, SOURCE_PROMPT_BUDGET.member),
+    evidence.searching ? SEARCH_NOTE : '',
+  ]
+    .filter((part) => part.length > 0)
+    .join('\n\n');
 }
 
 function claimLine(index: CouncilIndex, prior: PriorClaim): string {
@@ -161,6 +170,8 @@ export const prompts = {
     prompt: string,
     /** Links the user sent (sub-agents see no other sources). */
     sources: readonly SourceView[] = [],
+    /** A web search runs with this call. */
+    searching = false,
   ) {
     const links = sourcesBlock(sources, SOURCE_PROMPT_BUDGET.subAgent);
     const labels = sub.scopeTags.map((t) => index.scopeItem(t)?.label ?? t).join(', ');
@@ -169,7 +180,9 @@ export const prompts = {
         `You are ${sub.name}, a specialist sub-agent who reports privately to ${agent.name} (${agent.roleTitle}).`,
         `Your task: ${sub.task}`,
         `Stay strictly within: ${labels}.`,
-        'You see only the user’s prompt. You never address the user or other council members.',
+        searching
+          ? 'You see the user’s prompt and the results of one web search. You never address the user or other council members.'
+          : 'You see only the user’s prompt. You never address the user or other council members.',
         'Reply with JSON only, matching the provided schema.',
       ].join('\n'),
       user: [
@@ -178,6 +191,12 @@ export const prompts = {
         '',
         'Return one compact finding (one or two sentences, specific to the prompt) and its severity:',
         'info = worth knowing; notable = should be addressed; critical = blocks the proposal as it stands.',
+        ...(searching
+          ? [
+              '',
+              'A web search ran for this task and its results are in your context. Rest the finding on them where they help, and list the exact URLs of the pages it relies on in sourceUrls (empty when none).',
+            ]
+          : []),
       ].join('\n'),
     };
   },

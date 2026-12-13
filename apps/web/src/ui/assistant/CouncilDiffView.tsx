@@ -1,5 +1,6 @@
 import {
   DEFAULT_HEAD_NAME,
+  WEB_SEARCH_LABELS,
   type CouncilConfig,
   type CouncilDiff,
   type FieldChange,
@@ -48,10 +49,14 @@ const MODEL_FIELDS: ReadonlySet<string> = new Set([
   'headModel',
 ]);
 
-/** A missing value: an unset model is inherited, the Head's name is the default one. */
+/**
+ * A missing value: an unset model is inherited, the Head's name is the default one, web
+ * search is off.
+ */
 const shown = (field: string, value: string | null) => {
   if (value !== null && value !== '') return value;
   if (MODEL_FIELDS.has(field)) return '(inherited)';
+  if (field === 'webSearch') return WEB_SEARCH_LABELS.off;
   return field === 'headName' ? `(${DEFAULT_HEAD_NAME})` : '(none)';
 };
 

@@ -9,6 +9,8 @@ import {
   buildCouncil,
   diffCouncils,
   headNameOf,
+  WEB_SEARCH_LABELS,
+  webSearchModeOf,
   isEmptyDiff,
   listForHumans,
   slugId,
@@ -173,6 +175,7 @@ export function describeCouncil(record: Pick<CouncilRecord, 'isPreset' | 'config
     `Head of Council: ${headNameOf(config)} · model ${config.head?.model ?? '(inherited from members)'}${
       config.head?.instructions ? ` · instructions: ${config.head.instructions}` : ''
     }`,
+    `Web search: ${WEB_SEARCH_LABELS[webSearchModeOf(config)]}`,
     `Open: ${appLinks.council(config.id)}${record.isPreset ? '' : ` · Edit: ${appLinks.councilEditor(config.id)}`}`,
   ];
   config.agents.forEach((agent, i) => {

@@ -76,6 +76,16 @@ describe('diffCouncils', () => {
     ]);
   });
 
+  it('reports the web search setting as a council field (null when off)', () => {
+    const on = edited([{ op: 'set_web_search', search: 'everyone' }]);
+    expect(diffCouncils(strategy, on).fields).toEqual([
+      { field: 'webSearch', before: null, after: 'Sub-agents and members search' },
+    ]);
+    expect(diffCouncils(on, strategy).fields).toEqual([
+      { field: 'webSearch', before: 'Sub-agents and members search', after: null },
+    ]);
+  });
+
   it('reports council fields, added members and the cascade of a removal', () => {
     const after = edited([
       { op: 'rename_council', name: 'Board' },

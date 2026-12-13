@@ -21,7 +21,7 @@ function session(
   seed = 42,
   prompt = PROMPT,
 ): EngineSession {
-  return { index: indexCouncil(council), prompt, mode, seed, sources: [] };
+  return { index: indexCouncil(council), prompt, mode, seed, sources: [], webSearch: 'off' };
 }
 
 const strategy = findPresetCouncil('strategy-council')!;

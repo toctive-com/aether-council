@@ -1,11 +1,13 @@
 import { z } from 'zod';
-import type {
-  CouncilAgent,
-  CouncilConfig,
-  OutOfScopeRule,
-  ScopeItem,
-  SubAgent,
-  VoiceProfile,
+import {
+  WEB_SEARCH_LABELS,
+  webSearchModeOf,
+  type CouncilAgent,
+  type CouncilConfig,
+  type OutOfScopeRule,
+  type ScopeItem,
+  type SubAgent,
+  type VoiceProfile,
 } from '../schema/council.js';
 
 /**
@@ -85,8 +87,8 @@ export const CouncilDiffSchema = z.strictObject({
   kind: z.enum(['create', 'delete', 'edit']),
   councilId: z.string(),
   /** Council-level fields: `name`, `description`, `membersModel`, `subAgentsModel`,
-   * `headName`, `headInstructions`, `headModel`. A null model is an inherited one; a null
-   * head name is the default name. */
+   * `headName`, `headInstructions`, `headModel`, `webSearch`. A null model is an inherited
+   * one; a null head name is the default name; a null web search is off. */
   fields: z.array(FieldChangeSchema),
   membersAdded: z.array(MemberRefSchema),
   membersRemoved: z.array(MemberRefSchema),
@@ -107,6 +109,12 @@ function fieldChanges(
   return pairs
     .filter(([, before, after]) => before !== after)
     .map(([field, before, after]) => ({ field, before, after }));
+}
+
+/** The council's web search as a display string; null when off (or no council). */
+function webSearchLabel(council: CouncilConfig | null): string | null {
+  const mode = council ? webSearchModeOf(council) : 'off';
+  return mode === 'off' ? null : WEB_SEARCH_LABELS[mode];
 }
 
 /** Items of `a` whose key is not in `b`. */
@@ -262,6 +270,7 @@ export function diffCouncils(
       ['headName', before?.head?.name ?? null, after?.head?.name ?? null],
       ['headInstructions', before?.head?.instructions ?? null, after?.head?.instructions ?? null],
       ['headModel', before?.head?.model ?? null, after?.head?.model ?? null],
+      ['webSearch', webSearchLabel(before), webSearchLabel(after)],
     ]),
     membersAdded: missingFrom(afterAgents, beforeAgents, (a) => a.id).map(memberRef),
     membersRemoved: missingFrom(beforeAgents, afterAgents, (a) => a.id).map(memberRef),

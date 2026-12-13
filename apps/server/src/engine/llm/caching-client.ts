@@ -31,6 +31,8 @@ export function cacheKey(
     maxTokens: request.maxTokens,
     seed: request.seed ?? null,
     temperature,
+    // Only when set, so keys of requests without search are unchanged.
+    ...(request.webSearch ? { webSearch: request.webSearch } : {}),
   });
   return createHash('sha256').update(material).digest('hex');
 }
@@ -42,6 +44,7 @@ export function cacheKey(
 export class CachingLlmClient implements LlmClient {
   readonly provider: LlmClient['provider'];
   readonly models: LlmClient['models'];
+  readonly supportsWebSearch: boolean;
 
   constructor(
     private readonly inner: LlmClient,
@@ -50,6 +53,7 @@ export class CachingLlmClient implements LlmClient {
   ) {
     this.provider = inner.provider;
     this.models = inner.models;
+    this.supportsWebSearch = inner.supportsWebSearch === true;
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
@@ -63,9 +67,14 @@ export class CachingLlmClient implements LlmClient {
       );
     }
     const response = await this.inner.complete(request);
-    const { text, model, usage } = response;
+    const { text, model, usage, webSources } = response;
     await this.store
-      .put(key, this.inner.provider, modelOf(this.inner, request), { text, model, usage })
+      .put(key, this.inner.provider, modelOf(this.inner, request), {
+        text,
+        model,
+        usage,
+        ...(webSources ? { webSources: [...webSources] } : {}),
+      })
       .catch((error: unknown) => this.options.onStoreError?.(error));
     return response;
   }

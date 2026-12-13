@@ -94,6 +94,38 @@ describe('CachingLlmClient', () => {
     );
   });
 
+  it('keys searching requests apart and replays the pages they found', async () => {
+    const webSources = [{ url: 'https://a.example/', title: 'A', content: 'Text' }];
+    const complete = vi.fn((_: LlmRequest) =>
+      Promise.resolve({
+        text: '{}',
+        model: 'm',
+        usage: { inputTokens: 1, outputTokens: 1 },
+        cached: false,
+        webSources,
+      }),
+    );
+    const inner: LlmClient = {
+      provider: 'openrouter',
+      models: { council: 'big', subAgent: 'small' },
+      supportsWebSearch: true,
+      complete,
+    };
+    const cached = new CachingLlmClient(inner, memoryStore(), { replay: false, temperature: 0 });
+    expect(cached.supportsWebSearch).toBe(true);
+
+    const searching = request({ webSearch: { maxResults: 4 } });
+    expect(cacheKey(inner, searching, 0)).not.toBe(cacheKey(inner, request(), 0));
+    expect(cacheKey(inner, searching, 0)).not.toBe(
+      cacheKey(inner, request({ webSearch: { maxResults: 2 } }), 0),
+    );
+
+    await cached.complete(searching);
+    const replayed = await cached.complete(searching);
+    expect(replayed).toMatchObject({ cached: true, webSources });
+    expect(complete).toHaveBeenCalledOnce();
+  });
+
   it('never calls the provider in replay mode', async () => {
     const { client, complete } = fakeClient();
     const cached = new CachingLlmClient(client, memoryStore(), { replay: true, temperature: 0 });
@@ -147,5 +179,12 @@ describe('BudgetedLlmClient', () => {
     await budgeted.complete(request());
     await budgeted.complete(request());
     expect(budgeted.spentTokens).toBe(0);
+  });
+  it('can search exactly when the client it wraps can', () => {
+    const { client } = fakeClient();
+    expect(new BudgetedLlmClient(client, 1).supportsWebSearch).toBe(false);
+    expect(new BudgetedLlmClient({ ...client, supportsWebSearch: true }, 1).supportsWebSearch).toBe(
+      true,
+    );
   });
 });

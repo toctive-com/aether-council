@@ -345,3 +345,168 @@ describe('LlmCouncilEngine', () => {
     expect(requests.every((r) => r.model === undefined)).toBe(true);
   });
 });
+
+describe('web search', () => {
+  const SHARED = 'https://pages.example/shared';
+  const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const subName = (r: LlmRequest) => /You are (.+?), a specialist/.exec(r.system)?.[1] ?? 'x';
+
+  /** Pages the fake search finds: a page every sub-agent finds, plus one per caller. */
+  const pagesFor = (r: LlmRequest) =>
+    r.tier === 'subagent'
+      ? [
+          { url: SHARED, title: 'Shared page', content: 'MFA is due before launch.' },
+          { url: `https://pages.example/${slug(subName(r))}`, title: subName(r), content: '' },
+        ]
+      : [
+          {
+            url: `https://pages.example/member-${ownTags(r.system)[0]}`,
+            title: 'Member page',
+            content: 'SSO rollout notes.',
+          },
+          { url: 'https://pages.example/uncited', title: 'Not cited', content: 'Noise.' },
+        ];
+
+  /** The fake model, able to search, citing what it finds. */
+  function searchingModel(overrides: ((r: LlmRequest, call: number) => unknown)[] = []) {
+    const { client, requests } = fakeModel([
+      ...overrides,
+      (r) =>
+        r.schema.name === 'subagent_finding_searched'
+          ? {
+              findingSummary: 'The shared page says MFA is due before launch.',
+              severity: 'notable',
+              // Cited in another spelling of the same URL: it is normalised before matching.
+              sourceUrls: ['https://PAGES.example/shared'],
+            }
+          : undefined,
+      (r) => {
+        if (r.schema.name !== 'council_turn' || !r.webSearch) return undefined;
+        const tag = ownTags(r.system)[0]!;
+        return {
+          claims: [
+            {
+              text: `From my lane, the page I found settles the ${tag} question before launch.`,
+              scopeTag: tag,
+              citationsToSubAgents: [],
+              citationsToSources: [`https://pages.example/member-${tag}`],
+            },
+          ],
+          deferrals: [],
+        };
+      },
+    ]);
+    const searching: LlmClient = {
+      provider: client.provider,
+      models: client.models,
+      supportsWebSearch: true,
+      async complete(request) {
+        const res = await client.complete(request);
+        return request.webSearch ? { ...res, webSources: pagesFor(request) } : res;
+      },
+    };
+    return { client: searching, requests };
+  }
+
+  const withSearch = (search: 'sub_agents' | 'everyone') => ({
+    ...structuredClone(council),
+    web: { search },
+  });
+
+  it('lets sub-agents search, and their pages become sources of their member', async () => {
+    const { client, requests } = searchingModel();
+    const session = await run('problem', client, [], withSearch('sub_agents'));
+    const events = session.events();
+
+    expect(ofType(events, 'session:error')).toEqual([]);
+    expect(ofType(events, 'session:started')[0]!.payload.provider.webSearch).toBe('sub_agents');
+    const subCalls = requests.filter((r) => r.tier === 'subagent');
+    expect(subCalls.length).toBeGreaterThan(0);
+    for (const r of subCalls.filter((r) => r.schema.name.startsWith('subagent_finding'))) {
+      expect(r.webSearch).toEqual({ maxResults: 4 });
+      expect(r.schema.name).toBe('subagent_finding_searched');
+    }
+    // Members do not search in this mode.
+    expect(requests.filter((r) => r.tier === 'council' && r.webSearch)).toEqual([]);
+
+    const sources = session.view.sources;
+    expect(sources.every((s) => s.origin === 'search' && s.foundBy?.subAgentId)).toBe(true);
+    // The page every sub-agent found is one source per member, not one per sub-agent.
+    const shared = sources.filter((s) => s.url === `${SHARED}`);
+    expect(shared).toHaveLength(council.agents.length);
+    expect(new Set(shared.map((s) => s.foundBy!.councilAgentId)).size).toBe(council.agents.length);
+
+    for (const completed of ofType(events, 'subagent:completed')) {
+      const { councilAgentId, sourceIds } = completed.payload;
+      const own = shared.find((s) => s.foundBy!.councilAgentId === councilAgentId)!;
+      expect(sourceIds).toEqual([own.sourceId]);
+    }
+
+    // Members read their squad's pages and see which finding rests on which page.
+    const position = requests.find((r) => r.schema.name === 'council_turn')!;
+    expect(position.user).toContain('found by your sub-agent');
+    expect(position.user).toMatch(/\(from pages src-\d+\)/);
+    expect(position.user).toContain('MFA is due before launch.');
+  });
+
+  it('lets members search for their positions and cite what they found', async () => {
+    const { client, requests } = searchingModel();
+    const session = await run('problem', client, [], withSearch('everyone'));
+    const events = session.events();
+
+    expect(ofType(events, 'session:error')).toEqual([]);
+    const positionCalls = requests.filter((r) => r.schema.name === 'council_turn');
+    expect(positionCalls.every((r) => r.webSearch?.maxResults === 4)).toBe(true);
+    expect(positionCalls[0]!.user).toContain('A web search ran for this turn');
+
+    const memberSources = session.view.sources.filter((s) => s.foundBy?.subAgentId === null);
+    // Only the pages a turn cites become sources.
+    expect(memberSources.map((s) => s.url).some((u) => u.endsWith('/uncited'))).toBe(false);
+    for (const message of ofType(events, 'agent:message')) {
+      const cited = message.payload.citationsToSources ?? [];
+      expect(cited).toHaveLength(1);
+      const source = session.view.sources.find((s) => s.sourceId === cited[0])!;
+      expect(source.foundBy).toEqual({
+        councilAgentId: message.payload.councilAgentId,
+        subAgentId: null,
+      });
+      // The source exists before the message that cites it.
+      expect(
+        events.findIndex(
+          (e) => e.type === 'source:added' && e.payload.sourceId === source.sourceId,
+        ),
+      ).toBeLessThan(events.indexOf(message));
+    }
+  });
+
+  it('does not search again when retrying malformed JSON, and lists the pages instead', async () => {
+    let broke = false;
+    const { client, requests } = searchingModel([
+      (r) => {
+        if (broke || r.schema.name !== 'subagent_finding_searched') return undefined;
+        broke = true;
+        return 'not json';
+      },
+    ]);
+    const session = await run('problem', client, [], withSearch('sub_agents'));
+    expect(ofType(session.events(), 'session:error')).toEqual([]);
+    const first = requests.findIndex((r) => r.schema.name === 'subagent_finding_searched');
+    const retry = requests
+      .slice(first + 1)
+      .find((r) => r.system === requests[first]!.system && r.user.includes('could not be used'))!;
+    expect(retry.webSearch).toBeUndefined();
+    expect(retry.user).toContain(`Your web search found these pages:\n- Shared page — ${SHARED}`);
+  });
+
+  it('works without search, and says so, when the provider cannot search', async () => {
+    const { client, requests } = fakeModel();
+    const session = await run('problem', client, [], withSearch('everyone'));
+    const events = session.events();
+    expect(ofType(events, 'session:error').map((e) => e.payload)).toEqual([
+      expect.objectContaining({ code: 'WEB_SEARCH_UNAVAILABLE', recoverable: true }),
+    ]);
+    expect(ofType(events, 'session:started')[0]!.payload.provider).not.toHaveProperty('webSearch');
+    expect(requests.some((r) => r.webSearch)).toBe(false);
+    expect(session.status).toBe('awaiting_user');
+  });
+});

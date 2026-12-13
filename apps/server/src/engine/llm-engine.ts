@@ -24,8 +24,10 @@ import { OUTPUTS, type OutputSpec } from './llm/output-schemas.js';
 import type {
   CallOptions,
   CouncilEngine,
+  EngineDraft,
   EngineSession,
   FindingRecord,
+  FoundPage,
   PlanStepDraft,
   StepLinks,
   SubAgentFinding,
@@ -44,6 +46,15 @@ const LIMITS = {
   reason: 400,
 } as const;
 
+/** Pages one web search puts in front of the model. */
+export const WEB_SEARCH_RESULTS = 4;
+
+/** A parsed reply and the pages its web search found (empty without a search). */
+interface Answer<T> {
+  readonly value: T;
+  readonly pages: readonly FoundPage[];
+}
+
 const clip = (text: string, max: number) => {
   const t = text.trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
@@ -59,6 +70,7 @@ export class LlmCouncilEngine implements CouncilEngine {
   readonly repairAttempts = 1;
   readonly models: { councilModel: string; subAgentModel: string };
   readonly head: HeadBrain;
+  readonly webSearch: boolean;
 
   /**
    * `headClient`, when given, runs the Head of Council on its own token budget; without it
@@ -71,6 +83,7 @@ export class LlmCouncilEngine implements CouncilEngine {
   ) {
     this.head = new LlmHeadBrain(headClient ?? llm);
     this.kind = llm.provider;
+    this.webSearch = llm.supportsWebSearch === true;
     this.models = { councilModel: llm.models.council, subAgentModel: llm.models.subAgent };
   }
 
@@ -89,53 +102,47 @@ export class LlmCouncilEngine implements CouncilEngine {
       session.mode,
       session.prompt,
       session.sources.filter((s) => s.origin === 'link'),
+      this.searches(session, 'subagent'),
     );
-    const out = await this.ask(
+    const model = subAgentModelOf(session.index.council, sub);
+    if (!this.searches(session, 'subagent')) {
+      const out = await this.ask('subagent', prompt, OUTPUTS.finding, session, options, model);
+      return {
+        findingSummary: clip(out.findingSummary, LIMITS.finding) || 'No finding reported.',
+        severity: out.severity,
+      };
+    }
+    const { value: out, pages } = await this.answer(
       'subagent',
       prompt,
-      OUTPUTS.finding,
+      OUTPUTS.searchedFinding,
       session,
       options,
-      subAgentModelOf(session.index.council, sub),
+      model,
+      true,
     );
     return {
       findingSummary: clip(out.findingSummary, LIMITS.finding) || 'No finding reported.',
       severity: out.severity,
+      ...(pages.length > 0 ? { foundPages: pages, citedUrls: out.sourceUrls } : {}),
     };
   }
 
   async draftPosition(
     ...[session, request, options]: Parameters<CouncilEngine['draftPosition']>
-  ): Promise<AgentDraft> {
+  ): Promise<EngineDraft> {
     const agent = this.agent(session, request.agentId);
-    const prompt =
-      session.mode === 'goal'
-        ? prompts.position(
-            session.index,
-            agent,
-            'problem',
-            session.prompt,
-            evidence(session, request.agentId, request.findings),
-            request.repairFeedback,
-          )
-        : prompts.position(
-            session.index,
-            agent,
-            session.mode,
-            session.prompt,
-            evidence(session, request.agentId, request.findings),
-            request.repairFeedback,
-          );
-    return toDraft(
-      await this.ask(
-        'council',
-        prompt,
-        OUTPUTS.draft,
-        session,
-        options,
-        memberModelOf(session.index.council, agent),
-      ),
+    // A repair re-asks with the guardrail's feedback; the first attempt's search is enough.
+    const search = this.searches(session, 'council') && !request.repairFeedback;
+    const prompt = prompts.position(
+      session.index,
+      agent,
+      session.mode === 'goal' ? 'problem' : session.mode,
+      session.prompt,
+      evidence(session, request.agentId, request.findings, search),
+      request.repairFeedback,
     );
+    return this.draft(prompt, session, options, agent, search);
   }
 
   async draftChallenge(
@@ -151,16 +158,7 @@ export class LlmCouncilEngine implements CouncilEngine {
       request.target,
       request.repairFeedback,
     );
-    return toDraft(
-      await this.ask(
-        'council',
-        prompt,
-        OUTPUTS.draft,
-        session,
-        options,
-        memberModelOf(session.index.council, agent),
-      ),
-    );
+    return this.draft(prompt, session, options, agent, false);
   }
 
   async draftDefense(
@@ -177,23 +175,17 @@ export class LlmCouncilEngine implements CouncilEngine {
       request.challenge,
       request.repairFeedback,
     );
-    return toDraft(
-      await this.ask(
-        'council',
-        prompt,
-        OUTPUTS.draft,
-        session,
-        options,
-        memberModelOf(session.index.council, agent),
-      ),
-    );
+    return this.draft(prompt, session, options, agent, false);
   }
 
   async draftReply(
     ...[session, request, options]: Parameters<CouncilEngine['draftReply']>
-  ): Promise<AgentDraft> {
+  ): Promise<EngineDraft> {
     const agent = this.agent(session, request.agentId);
     const { trigger } = request;
+    // Questions from the user (or the Head on the user's behalf) search; pings do not.
+    const search =
+      trigger.kind === 'user' && this.searches(session, 'council') && !request.repairFeedback;
     const prompt =
       trigger.kind === 'user'
         ? prompts.replyToUser(
@@ -201,7 +193,7 @@ export class LlmCouncilEngine implements CouncilEngine {
             agent,
             session.mode,
             session.prompt,
-            evidence(session, request.agentId, request.findings),
+            evidence(session, request.agentId, request.findings, search),
             request.history,
             trigger.text,
             request.repairFeedback,
@@ -218,16 +210,7 @@ export class LlmCouncilEngine implements CouncilEngine {
             trigger.triggeringClaim,
             request.repairFeedback,
           );
-    return toDraft(
-      await this.ask(
-        'council',
-        prompt,
-        OUTPUTS.draft,
-        session,
-        options,
-        memberModelOf(session.index.council, agent),
-      ),
-    );
+    return this.draft(prompt, session, options, agent, search);
   }
 
   async draftPlanSteps(
@@ -318,6 +301,33 @@ export class LlmCouncilEngine implements CouncilEngine {
 
   /* ------------------------------------------------------------------ */
 
+  /** Whether calls of this tier search the web in this session. */
+  private searches(session: EngineSession, tier: ModelTier): boolean {
+    if (!this.webSearch) return false;
+    return tier === 'subagent' ? session.webSearch !== 'off' : session.webSearch === 'everyone';
+  }
+
+  /** A member's turn: one structured call, searching first when `search` is set. */
+  private async draft(
+    prompt: { system: string; user: string },
+    session: EngineSession,
+    options: CallOptions | undefined,
+    agent: CouncilAgent,
+    search: boolean,
+  ): Promise<EngineDraft> {
+    const { value, pages } = await this.answer(
+      'council',
+      prompt,
+      OUTPUTS.draft,
+      session,
+      options,
+      memberModelOf(session.index.council, agent),
+      search,
+    );
+    const draft = toDraft(value);
+    return pages.length > 0 ? { ...draft, foundPages: pages } : draft;
+  }
+
   /** One structured call. `model` is the council's choice; unset = the client's tier default. */
   private async ask<S extends z.ZodType>(
     tier: ModelTier,
@@ -327,8 +337,20 @@ export class LlmCouncilEngine implements CouncilEngine {
     options: CallOptions | undefined,
     model: string | undefined,
   ): Promise<z.infer<S>> {
+    return (await this.answer(tier, prompt, output, session, options, model, false)).value;
+  }
+
+  private async answer<S extends z.ZodType>(
+    tier: ModelTier,
+    prompt: { system: string; user: string },
+    output: OutputSpec<S>,
+    session: EngineSession,
+    options: CallOptions | undefined,
+    model: string | undefined,
+    search: boolean,
+  ): Promise<Answer<z.infer<S>>> {
     try {
-      return await this.askOnce(tier, prompt, output, session, options, model);
+      return await this.askOnce(tier, prompt, output, session, options, model, search);
     } catch (error) {
       throw this.reportFailure(error, tier, model, output.name, options);
     }
@@ -367,8 +389,9 @@ export class LlmCouncilEngine implements CouncilEngine {
     session: EngineSession,
     options: CallOptions | undefined,
     model: string | undefined,
-  ): Promise<z.infer<S>> {
-    const send = (user: string) =>
+    search: boolean,
+  ): Promise<Answer<z.infer<S>>> {
+    const send = (user: string, withSearch: boolean) =>
       this.llm.complete({
         tier,
         ...(model !== undefined ? { model } : {}),
@@ -377,18 +400,24 @@ export class LlmCouncilEngine implements CouncilEngine {
         schema: { name: output.name, json: output.json },
         maxTokens: MAX_TOKENS[tier],
         seed: session.seed,
+        ...(withSearch ? { webSearch: { maxResults: WEB_SEARCH_RESULTS } } : {}),
         ...(options?.signal ? { signal: options.signal } : {}),
       });
 
-    const first = await send(prompt.user);
+    const first = await send(prompt.user, search);
+    const pages = first.webSources ?? [];
     try {
-      return parseStructured(first.text, output.schema);
+      return { value: parseStructured(first.text, output.schema), pages };
     } catch (error) {
       if (!(error instanceof LlmError) || error.code !== 'INVALID_OUTPUT') throw error;
+      // The retry only fixes the JSON, so it does not search again: the first search's pages
+      // are listed in the prompt instead, so URLs the model cites still match them.
+      const found = pages.length > 0 ? `\n\n${foundPagesNote(pages)}` : '';
       const retry = await send(
-        `${prompt.user}\n\nYour previous reply could not be used. ${error.message}. Reply again with only the JSON object.`,
+        `${prompt.user}${found}\n\nYour previous reply could not be used. ${error.message}. Reply again with only the JSON object.`,
+        false,
       );
-      return parseStructured(retry.text, output.schema);
+      return { value: parseStructured(retry.text, output.schema), pages };
     }
   }
 
@@ -404,8 +433,21 @@ function evidence(
   session: EngineSession,
   agentId: AgentId,
   findings: readonly FindingRecord[],
+  searching = false,
 ): Evidence {
-  return { findings, sources: session.sources.filter((s) => canSeeSource(s, agentId)) };
+  return {
+    findings,
+    sources: session.sources.filter((s) => canSeeSource(s, agentId)),
+    ...(searching ? { searching } : {}),
+  };
+}
+
+/** The pages a search found, for a retry that cannot search again. */
+function foundPagesNote(pages: readonly FoundPage[]): string {
+  return [
+    'Your web search found these pages:',
+    ...pages.map((p) => `- ${p.title || p.url} — ${p.url}: ${clip(p.content, 1200)}`),
+  ].join('\n');
 }
 
 function toDraft(out: z.infer<typeof OUTPUTS.draft.schema>): AgentDraft {

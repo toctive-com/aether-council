@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { loadServerConfig } from '../../src/config.js';
 import { createEngineFactory } from '../../src/engine/engine-factory.js';
 import type { LlmResponseStore } from '../../src/engine/llm/caching-client.js';
+import { createOpenRouterClient } from '../../src/engine/llm/openai-compatible-client.js';
+import { OUTPUTS } from '../../src/engine/llm/output-schemas.js';
+import { parseStructured } from '../../src/engine/llm/json.js';
 import { createInstantClock } from '../../src/orchestrator/clock.js';
 import { CouncilSession } from '../../src/orchestrator/council-session.js';
 
@@ -34,6 +37,29 @@ const ofType = <T extends CouncilEvent['type']>(events: readonly CouncilEvent[],
   events.filter((e): e is EventOfType<T> => e.type === type);
 
 describe.skipIf(!enabled)('live: OpenRouter', () => {
+  it('searches the web once and returns the pages it found', { timeout: 120_000 }, async () => {
+    const client = createOpenRouterClient({
+      apiKey: process.env.OPENROUTER_API_KEY!,
+      baseURL: process.env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1',
+      appName: 'AetherCouncil live test',
+      models: { council: process.env.COUNCIL_MODEL!, subAgent: process.env.SUBAGENT_MODEL! },
+      // Claude 5 models on OpenRouter reject a temperature, so none is sent.
+      temperature: null,
+    });
+    const res = await client.complete({
+      tier: 'subagent',
+      system: 'You are a research sub-agent. Reply with JSON only, matching the provided schema.',
+      user: 'What does the HTTP 418 status code mean? Return one finding and list the URLs of the pages it relies on in sourceUrls.',
+      schema: { name: OUTPUTS.searchedFinding.name, json: OUTPUTS.searchedFinding.json },
+      maxTokens: 2000,
+      webSearch: { maxResults: 2 },
+    });
+    const finding = parseStructured(res.text, OUTPUTS.searchedFinding.schema);
+    expect(finding.findingSummary.length).toBeGreaterThan(0);
+    expect(res.webSources?.length).toBeGreaterThan(0);
+    for (const page of res.webSources ?? []) expect(page.url).toMatch(/^https?:\/\//);
+  });
+
   it('runs a full problem round with in-scope, cited claims', { timeout: 600_000 }, async () => {
     const config = loadServerConfig({
       ...process.env,

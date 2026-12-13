@@ -1,5 +1,12 @@
 import OpenAI from 'openai';
-import { LlmError, modelOf, type LlmClient, type LlmRequest, type LlmResponse } from './types.js';
+import {
+  LlmError,
+  modelOf,
+  type LlmClient,
+  type LlmRequest,
+  type LlmResponse,
+  type WebSource,
+} from './types.js';
 
 export interface OpenAiCompatibleOptions {
   provider: 'openai' | 'openrouter';
@@ -17,8 +24,41 @@ export interface OpenAiCompatibleOptions {
    * do not take one (Anthropic's, for example) then have no endpoint at all (404).
    */
   sendSeed?: boolean;
+  /** Honour `request.webSearch` with OpenRouter's web plugin. */
+  webSearch?: boolean;
   /** Test seam: replaces the HTTP layer. */
   fetch?: typeof fetch;
+}
+
+/**
+ * OpenRouter's `web` plugin with the Exa engine: exactly one search per call, results put in
+ * front of the model, pages returned as `url_citation` annotations. Chosen over the newer
+ * `openrouter:web_search` server tool, which lets the model search repeatedly and ignored a
+ * `max_uses` cap in testing (one call grew to 114k prompt tokens), so cost was unbounded.
+ */
+function webPlugin(maxResults: number) {
+  return [{ id: 'web', engine: 'exa', max_results: maxResults }];
+}
+
+/** Pages from `message.annotations` (`url_citation`), de-duplicated by URL. */
+export function webSourcesOf(message: unknown): WebSource[] {
+  const annotations = (message as { annotations?: unknown } | null)?.annotations;
+  if (!Array.isArray(annotations)) return [];
+  const seen = new Map<string, WebSource>();
+  for (const a of annotations as unknown[]) {
+    const citation =
+      (a as { type?: unknown; url_citation?: unknown } | null)?.type === 'url_citation'
+        ? ((a as { url_citation?: Record<string, unknown> }).url_citation ?? null)
+        : null;
+    const url = typeof citation?.['url'] === 'string' ? citation['url'] : null;
+    if (!url || seen.has(url)) continue;
+    seen.set(url, {
+      url,
+      title: typeof citation?.['title'] === 'string' ? citation['title'] : '',
+      content: typeof citation?.['content'] === 'string' ? citation['content'] : '',
+    });
+  }
+  return [...seen.values()];
 }
 
 /**
@@ -28,11 +68,13 @@ export interface OpenAiCompatibleOptions {
 export class OpenAiCompatibleClient implements LlmClient {
   readonly provider: 'openai' | 'openrouter';
   readonly models: { council: string; subAgent: string };
+  readonly supportsWebSearch: boolean;
   private readonly client: OpenAI;
 
   constructor(private readonly options: OpenAiCompatibleOptions) {
     this.provider = options.provider;
     this.models = options.models;
+    this.supportsWebSearch = options.webSearch === true;
     this.client = new OpenAI({
       apiKey: options.apiKey,
       ...(options.baseURL ? { baseURL: options.baseURL } : {}),
@@ -60,6 +102,9 @@ export class OpenAiCompatibleClient implements LlmClient {
       ...(request.seed !== undefined && this.options.sendSeed !== false
         ? { seed: request.seed }
         : {}),
+      ...(request.webSearch && this.supportsWebSearch
+        ? { plugins: webPlugin(request.webSearch.maxResults) }
+        : {}),
       ...this.options.extraBody,
     };
     const completion = await this.client.chat.completions.create(body, {
@@ -76,6 +121,7 @@ export class OpenAiCompatibleClient implements LlmClient {
     const text = choice.message.content ?? '';
     if (text.trim() === '')
       throw new LlmError('EMPTY_RESPONSE', `${model} returned an empty message`);
+    const webSources = request.webSearch ? webSourcesOf(choice.message) : [];
     return {
       text,
       model: completion.model || model,
@@ -84,6 +130,7 @@ export class OpenAiCompatibleClient implements LlmClient {
         outputTokens: completion.usage?.completion_tokens ?? 0,
       },
       cached: false,
+      ...(webSources.length > 0 ? { webSources } : {}),
     };
   }
 }
@@ -109,6 +156,7 @@ export function createOpenRouterClient(options: {
     // ...which would also make `seed` mandatory and rule out every Anthropic endpoint.
     // Re-runs stay reproducible through the response cache, which keys on the seed.
     sendSeed: false,
+    webSearch: true,
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
 }

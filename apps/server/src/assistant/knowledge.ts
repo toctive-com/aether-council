@@ -138,6 +138,17 @@ export const KNOWLEDGE: readonly KnowledgeSection[] = [
     ].join('\n'),
   },
   {
+    id: 'web',
+    title: 'Links and web search',
+    // prettier-ignore
+    keywords: ['link', 'links', 'url', 'urls', 'page', 'pages', 'website', 'web', 'internet', 'online', 'search', 'browse', 'source', 'sources', 'article', 'read', 'fetch', 'google', 'cite', 'citation', 'citations'],
+    text: [
+      "Links: when a signed-in user puts links (http or https) in a session prompt, a message to the council or a question to the Head of Council, the server reads those pages and every member sees their text as a source (src-1, src-2, …) it can cite. Up to 5 links per message and 20 per session; PDFs, images, private network addresses and pages that need JavaScript or a sign-in cannot be read, and the session says so. Guests' links are not read.",
+      'Web search is a council setting (council editor → Web search, or ask me): Off (the default), Sub-agents search (each sub-agent runs one web search for its task) or Sub-agents and members search (members also search for their opening positions and their answers to you). Pages found become sources for that member only. Searching needs a live OpenRouter model and costs extra on the OpenRouter bill (about 2 cents per search, plus the tokens of the pages the model reads); in demo mode the session says search is unavailable and runs without it.',
+      "Sources show in the session's Sources panel, as chips on the claims and findings that cite them, and in exports.",
+    ].join('\n'),
+  },
+  {
     id: 'accounts',
     title: 'Accounts, privacy and templates',
     // prettier-ignore

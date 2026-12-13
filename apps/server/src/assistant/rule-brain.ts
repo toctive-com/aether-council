@@ -12,6 +12,7 @@ import {
   type NewMemberInput,
   type NewSubAgentInput,
   type SessionMode,
+  type WebSearchMode,
 } from '@aether/shared';
 import {
   REVIEW_HINT,
@@ -142,6 +143,13 @@ const RULE_PATTERNS: readonly { intent: RuleIntent; patterns: readonly RegExp[] 
       ),
       /^(?:use|set|switch to)(?: the)? model (\S+) for (?:member )?(.+?) in (.+)$/i,
       /^(?:use|set|switch to)(?: the)? model (\S+) for (?:the )?(?:members (?:of|in) )?(.+)$/i,
+    ],
+  },
+  {
+    intent: 'set_web_search',
+    patterns: [
+      /^(?:turn|switch) (on|off) (?:the )?web search (?:for|in|on) (.+)$/i,
+      /^let (?:the )?(members|sub-?agents|everyone) search the web (?:for|in|on) (.+)$/i,
     ],
   },
   {
@@ -510,6 +518,23 @@ const handlers: Record<RuleIntent, IntentHandler> = {
         [{ op: 'set_council_models', models: { [role]: choice } }],
       );
     });
+  },
+
+  set_web_search: (match, turn) => {
+    const who = (match[1] ?? '').toLowerCase();
+    // "Turn on" picks the cheaper mode; members search only when asked for by name.
+    const search: WebSearchMode =
+      who === 'off' ? 'off' : who === 'members' || who === 'everyone' ? 'everyone' : 'sub_agents';
+    return withCouncil(match[2], turn, (council) =>
+      proposeEdit(
+        turn,
+        council,
+        search === 'off'
+          ? `Turn off web search in “${council.name}”`
+          : `${search === 'everyone' ? 'Let sub-agents and members' : 'Let sub-agents'} search the web in “${council.name}”`,
+        [{ op: 'set_web_search', search }],
+      ),
+    );
   },
 
   delete_council: (match, turn) =>

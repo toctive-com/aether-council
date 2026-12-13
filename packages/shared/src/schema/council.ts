@@ -129,6 +129,13 @@ export const CouncilWebSchema = z.strictObject({
 });
 export type CouncilWeb = z.infer<typeof CouncilWebSchema>;
 
+/** How each mode reads in the editor and in proposals. */
+export const WEB_SEARCH_LABELS: Record<WebSearchMode, string> = {
+  off: 'Off',
+  sub_agents: 'Sub-agents search',
+  everyone: 'Sub-agents and members search',
+};
+
 /** The council's web-search mode; `off` when it sets none. */
 export function webSearchModeOf(council: { readonly web?: CouncilWeb | undefined }): WebSearchMode {
   return council.web?.search ?? 'off';

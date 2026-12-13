@@ -11,7 +11,9 @@ import {
   headModelOf,
   headNameOf,
   indexCouncil,
+  normalizeUrl,
   parseMentions,
+  webSearchModeOf,
   type AgentEntry,
   type AgentId,
   type CouncilConfig,
@@ -23,7 +25,10 @@ import {
   type SessionPhase,
   type SessionView,
   type SourceId,
+  type SourceView,
+  type SubAgentId,
   type TurnKind,
+  type WebSearchMode,
 } from '@aether/shared';
 import { awarenessLines, findingsFor } from '../agents/awareness.js';
 import {
@@ -32,7 +37,15 @@ import {
   type AgentDraft,
   type GuardrailResult,
 } from '../agents/scope-guardrail.js';
-import type { CouncilEngine, EngineSession, PriorClaim, StepRef } from '../engine/types.js';
+import type {
+  CouncilEngine,
+  EngineDraft,
+  EngineSession,
+  FoundPage,
+  PriorClaim,
+  StepRef,
+  SubAgentFinding,
+} from '../engine/types.js';
 import { describeEntry, headSummary, readMessages, sessionDigest } from '../head/digest.js';
 import { RuleHeadBrain } from '../head/rule-head.js';
 import type {
@@ -46,6 +59,7 @@ import type { LinkReader } from '../web/link-reader.js';
 import { BeatGate, type Pacing } from './beat-gate.js';
 import { systemClock, type Clock } from './clock.js';
 import { createLimiter, mapWithConcurrency } from './concurrency.js';
+import { foundPageSource, knownSource, pagesByUrl, resolveSourceRefs } from './found-pages.js';
 import { detectDomainPings } from './domain-ping.js';
 import { SessionEventLog, type EventListener } from './event-log.js';
 import { buildExecutionPlan } from './plan-builder.js';
@@ -146,7 +160,7 @@ interface TurnSpec {
   turnKind: TurnKind;
   isSpotlightDiscussion: boolean;
   inReplyToMessageId?: string;
-  produce: (repairFeedback: string | undefined) => Promise<AgentDraft>;
+  produce: (repairFeedback: string | undefined) => Promise<EngineDraft>;
 }
 
 /** A validated draft waiting to be spoken, or the reason the engine could not produce one. */
@@ -156,6 +170,8 @@ type DraftOutcome =
       result: GuardrailResult;
       earlier: readonly GuardrailResult[];
       dropped: ReadonlySet<number>;
+      /** Pages the member's web search found, by normalised URL; cited ones become sources. */
+      found: ReadonlyMap<string, FoundPage>;
     }
   | { ok: false; error: string };
 
@@ -197,6 +213,8 @@ export class CouncilSession {
   private sourceCounter = 0;
   /** Links read or being read (normalised URL), so a link sent twice is read once. */
   private readonly linksSeen = new Set<string>();
+  /** Who searches the web: the council's setting, or 'off' when the engine cannot search. */
+  private readonly webSearch: WebSearchMode;
 
   constructor(options: CouncilSessionOptions) {
     this.council = CouncilConfigSchema.parse(options.council);
@@ -212,6 +230,8 @@ export class CouncilSession {
     this.limits = { ...DEFAULT_LIMITS, ...options.limits };
     this.models = options.models ?? options.engine.models ?? {};
     this.linkReader = options.linkReader ?? null;
+    const wanted = webSearchModeOf(this.council);
+    this.webSearch = this.engine.webSearch === true ? wanted : 'off';
     const clock = options.clock ?? systemClock;
     this.log = new SessionEventLog(this.id, clock);
     this.gate = new BeatGate(clock, options.pacing, (pacing) => {
@@ -680,8 +700,15 @@ export class CouncilSession {
         kind: this.engine.kind,
         ...this.models,
         ...(headModel && headModel !== this.models.councilModel ? { headModel } : {}),
+        ...(this.webSearch !== 'off' ? { webSearch: this.webSearch } : {}),
       },
     });
+    if (webSearchModeOf(this.council) !== 'off' && this.webSearch === 'off') {
+      this.reportRecoverable(
+        'Web search is on for this council, but this session’s model provider cannot search the web, so the council works without it.',
+        'WEB_SEARCH_UNAVAILABLE',
+      );
+    }
     const pacing = this.gate.pacing;
     if (pacing.speed !== 1 || pacing.paused) this.log.append('session:pacing', pacing);
 
@@ -735,7 +762,7 @@ export class CouncilSession {
     let presentation = Promise.resolve();
     await mapWithConcurrency(tasks, this.limits.subAgentConcurrency, async ({ agent, sub }) => {
       await this.gate.whenRunnable(this.abort.signal);
-      let finding: { findingSummary: string; severity: 'info' | 'notable' | 'critical' };
+      let finding: SubAgentFinding;
       try {
         finding = await this.engine.runSubAgent(
           this.engineSession(),
@@ -752,10 +779,13 @@ export class CouncilSession {
       }
       presentation = presentation.then(async () => {
         await this.gate.beat(this.abort.signal);
+        const sourceIds = this.addSubAgentPages(agent.id, sub.id, finding);
         this.log.append('subagent:completed', {
           councilAgentId: agent.id,
           subAgentId: sub.id,
-          ...finding,
+          findingSummary: finding.findingSummary,
+          severity: finding.severity,
+          ...(sourceIds.length > 0 ? { sourceIds } : {}),
         });
         await this.gate.delay(this.timing.subAgentDelayMs, this.abort.signal);
       });
@@ -996,12 +1026,18 @@ export class CouncilSession {
   private async draftTurn(spec: TurnSpec): Promise<DraftOutcome> {
     const available = new Set(this.findings(spec.agentId).map((f) => f.subAgentId));
     const earlier: GuardrailResult[] = [];
+    // Pages found on any attempt stay citable: a repair does not search again.
+    const found = new Map<string, FoundPage>();
     let feedback: string | undefined;
     for (let attempt = 0; ; attempt += 1) {
       await this.gate.whenRunnable(this.abort.signal);
       let draft: AgentDraft;
       try {
-        draft = await spec.produce(feedback);
+        const produced = await spec.produce(feedback);
+        for (const [url, page] of pagesByUrl(produced.foundPages)) {
+          if (!found.has(url)) found.set(url, page);
+        }
+        draft = resolveSourceRefs(produced, this.visibleSources(spec.agentId), found);
       } catch (error) {
         this.rethrowIfAborted();
         return {
@@ -1012,7 +1048,7 @@ export class CouncilSession {
       const result = enforceScope(this.index, spec.agentId, draft, {
         availableCitations: available,
         maxClaims: this.limits.maxClaimsPerTurn,
-        citableSources: this.citableSources(spec.agentId),
+        citableSources: new Set([...this.citableSources(spec.agentId), ...found.keys()]),
       });
       if (result.clean || attempt >= this.engine.repairAttempts) {
         const dropped = new Set(
@@ -1020,7 +1056,7 @@ export class CouncilSession {
             v.action === 'dropped' && v.claimIndex !== undefined ? [v.claimIndex] : [],
           ),
         );
-        return { ok: true, result, earlier, dropped };
+        return { ok: true, result, earlier, dropped, found };
       }
       earlier.push(result);
       feedback = formatViolationsForRepair(this.index, spec.agentId, result.violations);
@@ -1036,7 +1072,9 @@ export class CouncilSession {
       this.reportRecoverable(outcome.error);
       return null;
     }
-    const { result, earlier, dropped } = outcome;
+    const { earlier, dropped } = outcome;
+    // Found pages the turn cites become sources before it is spoken, so its citations resolve.
+    const result = this.addMemberPages(spec.agentId, outcome.result, outcome.found);
     const messageId = this.nextMessageId();
     this.log.append('agent:speaking_start', {
       councilAgentId: spec.agentId,
@@ -1195,6 +1233,7 @@ export class CouncilSession {
       mode: this.mode,
       seed: this.seed,
       sources: this.view.sources,
+      webSearch: this.webSearch,
     };
   }
 
@@ -1245,10 +1284,83 @@ export class CouncilSession {
   /** Sources a member may cite now: those it can see that were read. */
   private citableSources(agentId: AgentId): Set<SourceId> {
     return new Set(
-      this.view.sources
-        .filter((s) => s.status === 'read' && canSeeSource(s, agentId))
+      this.visibleSources(agentId)
+        .filter((s) => s.status === 'read')
         .map((s) => s.sourceId),
     );
+  }
+
+  private visibleSources(agentId: AgentId): SourceView[] {
+    return this.view.sources.filter((s) => canSeeSource(s, agentId));
+  }
+
+  /**
+   * Records a found page as a source of `agentId`'s, unless the member can already see a
+   * source with that URL, and returns the id either way.
+   */
+  private addFoundPage(
+    agentId: AgentId,
+    subAgentId: SubAgentId | null,
+    url: string,
+    page: FoundPage,
+  ): SourceId {
+    const known = knownSource(this.visibleSources(agentId), url);
+    if (known) return known.sourceId;
+    const sourceId = this.nextSourceId();
+    this.log.append('source:added', {
+      sourceId,
+      ...foundPageSource(url, page),
+      foundBy: { councilAgentId: agentId, subAgentId },
+    });
+    return sourceId;
+  }
+
+  /**
+   * Every page a sub-agent's search found becomes a source its member can read; the finding
+   * names the ones it cites (or all of them, when it cites none it found).
+   */
+  private addSubAgentPages(
+    agentId: AgentId,
+    subAgentId: SubAgentId,
+    finding: SubAgentFinding,
+  ): SourceId[] {
+    const pages = pagesByUrl(finding.foundPages);
+    if (pages.size === 0) return [];
+    const ids = new Map<string, SourceId>();
+    for (const [url, page] of pages)
+      ids.set(url, this.addFoundPage(agentId, subAgentId, url, page));
+    const cited = (finding.citedUrls ?? []).flatMap((ref) => {
+      const url = normalizeUrl(ref);
+      const id = url ? ids.get(url) : undefined;
+      return id ? [id] : [];
+    });
+    return [...new Set(cited.length > 0 ? cited : ids.values())].slice(0, 10);
+  }
+
+  /** Turns the found-page URLs a validated turn cites into source ids, adding the sources. */
+  private addMemberPages(
+    agentId: AgentId,
+    result: GuardrailResult,
+    found: ReadonlyMap<string, FoundPage>,
+  ): GuardrailResult {
+    if (found.size === 0) return result;
+    const ids = new Map<string, SourceId>();
+    const idOf = (ref: string): SourceId => {
+      const page = found.get(ref);
+      if (!page) return ref;
+      let id = ids.get(ref);
+      if (!id) {
+        id = this.addFoundPage(agentId, null, ref, page);
+        ids.set(ref, id);
+      }
+      return id;
+    };
+    const claims = result.claims.map((claim) =>
+      claim.citationsToSources
+        ? { ...claim, citationsToSources: [...new Set(claim.citationsToSources.map(idOf))] }
+        : claim,
+    );
+    return { ...result, claims };
   }
 
   private nextSourceId(): SourceId {

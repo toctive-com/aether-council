@@ -135,6 +135,10 @@ export const EDIT_DOCS: Record<CouncilEditOp, EditDoc> = {
       head: { name: 'Chief of Staff', instructions: 'Push the council towards a decision.' },
     },
   },
+  set_web_search: {
+    args: "{ search: 'off' | 'sub_agents' | 'everyone' } (who searches the web in sessions: no one, each sub-agent for its task, or sub-agents and members; every search costs extra on the user's OpenRouter bill)",
+    example: { op: 'set_web_search', search: 'sub_agents' },
+  },
   add_member: {
     args: '{ member: Member }',
     example: { op: 'add_member', member: exampleMember('Security', 'Access control') },

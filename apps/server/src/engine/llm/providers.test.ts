@@ -211,6 +211,89 @@ const anthropicReply = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+describe('OpenRouter web search', () => {
+  const models = { council: 'vendor/big-model', subAgent: 'vendor/small-model' };
+  const openRouter = (fn: typeof fetch) =>
+    createOpenRouterClient({
+      apiKey: 'sk-or',
+      baseURL: 'https://openrouter.ai/api/v1',
+      appName: 'AetherCouncil',
+      models,
+      temperature: 0,
+      fetch: fn,
+    });
+  const citation = (url: string, title: string, content?: string) => ({
+    type: 'url_citation',
+    url_citation: {
+      url,
+      title,
+      start_index: 0,
+      end_index: 10,
+      ...(content !== undefined ? { content } : {}),
+    },
+  });
+  const searchedReply = (annotations: unknown) => {
+    const reply = openAiReply('{"ok":true}');
+    (reply.choices[0]!.message as Record<string, unknown>).annotations = annotations;
+    return reply;
+  };
+
+  it('can search, and adds the web plugin only to requests that ask for it', async () => {
+    const { fn, calls } = fakeFetch(openAiReply('{}'));
+    const client = openRouter(fn);
+    expect(client.supportsWebSearch).toBe(true);
+
+    await client.complete(request());
+    expect(calls[0]!.body).not.toHaveProperty('plugins');
+
+    await client.complete(request({ webSearch: { maxResults: 3 } }));
+    expect(calls[1]!.body.plugins).toEqual([{ id: 'web', engine: 'exa', max_results: 3 }]);
+    // Search keeps the structured-output routing.
+    expect(calls[1]!.body.provider).toEqual({ require_parameters: true });
+  });
+
+  it('returns the pages the search found, once per URL', async () => {
+    const { fn } = fakeFetch(
+      searchedReply([
+        citation('https://a.example/one', 'One', 'Text of one'),
+        citation('https://b.example/two', 'Two'),
+        citation('https://a.example/one', 'One again', 'Repeated'),
+        { type: 'file', file: {} },
+        { type: 'url_citation' },
+      ]),
+    );
+    const res = await openRouter(fn).complete(request({ webSearch: { maxResults: 4 } }));
+    expect(res.webSources).toEqual([
+      { url: 'https://a.example/one', title: 'One', content: 'Text of one' },
+      { url: 'https://b.example/two', title: 'Two', content: '' },
+    ]);
+    expect(res.text).toBe('{"ok":true}');
+  });
+
+  it('reports no pages when the request did not search or nothing was found', async () => {
+    const { fn } = fakeFetch(searchedReply([citation('https://a.example/', 'A', 'x')]));
+    expect(await openRouter(fn).complete(request())).not.toHaveProperty('webSources');
+    const { fn: empty } = fakeFetch(openAiReply('{}'));
+    const res = await openRouter(empty).complete(request({ webSearch: { maxResults: 4 } }));
+    expect(res).not.toHaveProperty('webSources');
+  });
+
+  it('other OpenAI-compatible servers cannot search and never get the plugin', async () => {
+    const { fn, calls } = fakeFetch(openAiReply('{}'));
+    const client = new OpenAiCompatibleClient({
+      provider: 'openai',
+      apiKey: 'k',
+      baseURL: 'http://local/v1',
+      models,
+      temperature: null,
+      fetch: fn,
+    });
+    expect(client.supportsWebSearch).toBe(false);
+    await client.complete(request({ webSearch: { maxResults: 4 } }));
+    expect(calls[0]!.body).not.toHaveProperty('plugins');
+  });
+});
+
 describe('Anthropic client', () => {
   const models = { council: 'claude-opus-5-5', subAgent: 'claude-haiku-5-5' };
 

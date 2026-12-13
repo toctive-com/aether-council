@@ -40,6 +40,7 @@ const FIELD_LABEL: Record<string, string> = {
   headName: 'Head of Council name',
   headInstructions: 'Head of Council instructions',
   headModel: 'Head of Council model',
+  webSearch: 'Web search',
 };
 
 /** Display name of a diff field (`roleTitle` → "Role"). */

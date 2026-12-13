@@ -144,7 +144,7 @@ Every council has a Head of Council: a session-level agent that is not a member.
 
 ### 2.11 Web search
 
-Members and sub-agents can look things up on the web during a session. Each search costs money on the user's OpenRouter key (about $0.007 per search through Exa, plus the extra prompt tokens), so it is off unless the council turns it on.
+Members and sub-agents can look things up on the web during a session. Each search costs money on the user's OpenRouter key (Exa bills $4 per 1,000 results and a search fetches 4, so about $0.016 per search, plus the prompt tokens of the pages; a council with 18 sub-agents spends about $0.30 a session on their searches), so it is off unless the council turns it on.
 
 | Field    | Type | Required | Rules                                                                                                                                                              |
 | -------- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

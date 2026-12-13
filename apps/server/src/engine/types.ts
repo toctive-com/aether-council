@@ -8,9 +8,11 @@ import type {
   ScopeTag,
   SessionMode,
   Severity,
+  SourceId,
   SourceView,
   StepId,
   SubAgentId,
+  WebSearchMode,
 } from '@aether/shared';
 import type { AgentDraft } from '../agents/scope-guardrail.js';
 import type { HeadBrain } from '../head/types.js';
@@ -26,6 +28,24 @@ export interface EngineSession {
    * (`canSeeSource`) and sub-agents only the user's links; the guardrail enforces the same.
    */
   readonly sources: readonly SourceView[];
+  /**
+   * Who searches the web this session: sub-agents only, or sub-agents and members (positions
+   * and replies to the user). Already 'off' when the engine cannot search.
+   */
+  readonly webSearch: WebSearchMode;
+}
+
+/** A page a web search found, as the provider returned it. */
+export interface FoundPage {
+  readonly url: string;
+  readonly title: string;
+  /** The text the provider gave the model: the page or an excerpt (may be empty). */
+  readonly content: string;
+}
+
+/** A member's draft, with the pages its own web search found (when it searched). */
+export interface EngineDraft extends AgentDraft {
+  readonly foundPages?: readonly FoundPage[];
 }
 
 export interface CallOptions {
@@ -40,10 +60,18 @@ export interface Repairable {
 export interface SubAgentFinding {
   readonly findingSummary: string;
   readonly severity: Severity;
+  /** Pages the sub-agent's web search found (when it searched). */
+  readonly foundPages?: readonly FoundPage[];
+  /** URLs of found pages the finding rests on. */
+  readonly citedUrls?: readonly string[];
 }
 
-export interface FindingRecord extends SubAgentFinding {
+export interface FindingRecord {
   readonly subAgentId: SubAgentId;
+  readonly findingSummary: string;
+  readonly severity: Severity;
+  /** Sources the finding rests on (pages the sub-agent found). */
+  readonly sourceIds?: readonly SourceId[];
 }
 
 /** A validated claim already in the transcript, addressed by message. */
@@ -110,6 +138,8 @@ export interface CouncilEngine {
    * Head; a live engine has one on its own token budget. Absent = the demo Head.
    */
   readonly head?: HeadBrain;
+  /** Whether sub-agents and members can search the web (`EngineSession.webSearch`). */
+  readonly webSearch?: boolean;
   /** Models behind each tier, recorded on `session:started`. Absent for the mock engine. */
   readonly models?: { readonly councilModel: string; readonly subAgentModel: string };
 
@@ -138,7 +168,7 @@ export interface CouncilEngine {
     session: EngineSession,
     request: { agentId: AgentId; findings: readonly FindingRecord[] } & Repairable,
     options?: CallOptions,
-  ): Promise<AgentDraft>;
+  ): Promise<EngineDraft>;
 
   draftChallenge(
     session: EngineSession,
@@ -170,7 +200,7 @@ export interface CouncilEngine {
       history: readonly AwarenessLine[];
     } & Repairable,
     options?: CallOptions,
-  ): Promise<AgentDraft>;
+  ): Promise<EngineDraft>;
 
   draftPlanSteps(
     session: EngineSession,

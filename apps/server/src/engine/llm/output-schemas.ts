@@ -14,6 +14,13 @@ export const FindingOutput = z.strictObject({
   severity: z.enum(SEVERITIES),
 });
 
+/** A sub-agent that searched the web also names the pages its finding rests on. */
+export const SearchedFindingOutput = z.strictObject({
+  findingSummary: z.string(),
+  severity: z.enum(SEVERITIES),
+  sourceUrls: z.array(z.string()),
+});
+
 export const DraftOutput = z.strictObject({
   claims: z.array(
     z.strictObject({
@@ -75,6 +82,7 @@ const spec = <S extends z.ZodType>(name: string, schema: S): OutputSpec<S> => ({
 
 export const OUTPUTS = {
   finding: spec('subagent_finding', FindingOutput),
+  searchedFinding: spec('subagent_finding_searched', SearchedFindingOutput),
   draft: spec('council_turn', DraftOutput),
   planSteps: spec('plan_steps', PlanStepsOutput),
   links: spec('plan_links', LinksOutput),

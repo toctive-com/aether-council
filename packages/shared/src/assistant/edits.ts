@@ -9,6 +9,7 @@ import {
   MIN_SUB_AGENTS,
   ModelIdSchema,
   SUB_AGENT_KINDS,
+  WEB_SEARCH_MODES,
   parseCouncilConfig,
   requiredText,
   type ConfigIssue,
@@ -101,6 +102,8 @@ export const CouncilEditSchema = z.discriminatedUnion('op', [
   op('set_council_models', { models: CouncilModelChangesSchema }),
   /** The Head of Council's name, instructions and model; null resets one to its default. */
   op('set_head', { head: HeadChangesSchema }),
+  /** Who searches the web in this council's sessions; `off` removes the setting. */
+  op('set_web_search', { search: z.enum(WEB_SEARCH_MODES) }),
   op('add_member', { member: NewMemberInputSchema }),
   op('update_member', { memberId: ReferenceSchema, changes: MemberChangesSchema }),
   /** Also drops other members' deferrals to it and watches of its lanes (reported in notes). */
@@ -218,6 +221,12 @@ const handlers: { [K in CouncilEditOp]: Handler<K> } = {
     }
     if (Object.keys(head).length > 0) ctx.council.head = head;
     else delete ctx.council.head;
+    return ok;
+  },
+
+  set_web_search(ctx, edit) {
+    if (edit.search === 'off') delete ctx.council.web;
+    else ctx.council.web = { ...ctx.council.web, search: edit.search };
     return ok;
   },
 

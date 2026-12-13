@@ -84,6 +84,9 @@ describe('phrase set', () => {
     ['set the model a/b for head of council in X', 'set_model'],
     ['set the model a/b for Legal in X', 'set_model'],
     ['switch to model a/b for this council', 'set_model'],
+    ['turn on the web search for X', 'set_web_search'],
+    ['switch off web search in X', 'set_web_search'],
+    ['let subagents search the web in X', 'set_web_search'],
     ['delete the council Launch Review', 'delete_council'],
     ['run a goal plan with strategy about launching in March', 'start_session'],
     ['convene a problem analysis session using strategy on churn', 'start_session'],
@@ -273,6 +276,17 @@ describe('RuleAssistantBrain', () => {
     expect(head.proposal?.diff?.fields).toEqual([
       { field: 'headModel', before: null, after: 'anthropic/claude-haiku-5.5' },
     ]);
+  });
+
+  it('turns web search on, for members too, and off', async () => {
+    const on = await say('turn on web search for my council');
+    expect(on.proposal?.summary).toBe('Let sub-agents search the web in “My Council”');
+    expect(on.proposal?.after?.web).toEqual({ search: 'sub_agents' });
+    expect(on.proposal?.diff?.fields).toEqual([
+      { field: 'webSearch', before: null, after: 'Sub-agents search' },
+    ]);
+    const all = await say('let members search the web in my council');
+    expect(all.proposal?.after?.web).toEqual({ search: 'everyone' });
   });
 
   it('"default" clears a model; unknown models are refused before proposing', async () => {

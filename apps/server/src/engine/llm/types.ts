@@ -14,7 +14,22 @@ export interface LlmRequest {
   readonly maxTokens: number;
   /** Forwarded where the provider supports it, for best-effort reproducibility. */
   readonly seed?: number;
+  /** Search the web once before answering; only for clients with `supportsWebSearch`. */
+  readonly webSearch?: WebSearchRequest;
   readonly signal?: AbortSignal;
+}
+
+export interface WebSearchRequest {
+  /** Pages to fetch for the model (the provider's search engine picks them). */
+  readonly maxResults: number;
+}
+
+/** A page a web search put in front of the model. */
+export interface WebSource {
+  readonly url: string;
+  readonly title: string;
+  /** The page text the provider passed to the model (may be an excerpt, or empty). */
+  readonly content: string;
 }
 
 export interface LlmUsage {
@@ -30,11 +45,15 @@ export interface LlmResponse {
   readonly usage: LlmUsage;
   /** True when served from the response cache (no tokens spent). */
   readonly cached: boolean;
+  /** Pages a web search found for this call (`request.webSearch`), in the provider's order. */
+  readonly webSources?: readonly WebSource[];
 }
 
 export interface LlmClient {
   readonly provider: Exclude<ProviderKind, 'mock'>;
   readonly models: { readonly council: string; readonly subAgent: string };
+  /** Whether `request.webSearch` is honoured. Absent = no. */
+  readonly supportsWebSearch?: boolean;
   complete(request: LlmRequest): Promise<LlmResponse>;
 }
 

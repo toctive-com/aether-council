@@ -39,6 +39,14 @@ export const DEMO_COMMANDS = [
       'use model default for X',
     ],
   },
+  {
+    intent: 'set_web_search',
+    examples: [
+      'turn on web search for X',
+      'let members search the web in X',
+      'turn off web search for X',
+    ],
+  },
   { intent: 'delete_council', examples: ['delete council X'] },
   {
     intent: 'start_session',

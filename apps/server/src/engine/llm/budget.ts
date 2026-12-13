@@ -8,6 +8,7 @@ import { LlmError, type LlmClient, type LlmRequest, type LlmResponse } from './t
 export class BudgetedLlmClient implements LlmClient {
   readonly provider: LlmClient['provider'];
   readonly models: LlmClient['models'];
+  readonly supportsWebSearch: boolean;
   private spent = 0;
 
   constructor(
@@ -16,6 +17,7 @@ export class BudgetedLlmClient implements LlmClient {
   ) {
     this.provider = inner.provider;
     this.models = inner.models;
+    this.supportsWebSearch = inner.supportsWebSearch === true;
   }
 
   get spentTokens(): number {

@@ -60,7 +60,14 @@ export function findingsFor(
   if (!runtime) return [];
   return Object.values(runtime.subAgents).flatMap((s) =>
     s.status === 'done' && s.findingSummary !== null && s.severity !== null && !failed.has(s.id)
-      ? [{ subAgentId: s.id, findingSummary: s.findingSummary, severity: s.severity }]
+      ? [
+          {
+            subAgentId: s.id,
+            findingSummary: s.findingSummary,
+            severity: s.severity,
+            ...(s.sourceIds.length > 0 ? { sourceIds: s.sourceIds } : {}),
+          },
+        ]
       : [],
   );
 }

@@ -88,7 +88,13 @@ export const llmCache = pgTable('llm_cache', {
   provider: text('provider').notNull(),
   model: text('model').notNull(),
   response: jsonb('response')
-    .$type<{ text: string; model: string; usage: { inputTokens: number; outputTokens: number } }>()
+    .$type<{
+      text: string;
+      model: string;
+      usage: { inputTokens: number; outputTokens: number };
+      /** Pages a web search found (requests with `webSearch` only). */
+      webSources?: { url: string; title: string; content: string }[];
+    }>()
     .notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
