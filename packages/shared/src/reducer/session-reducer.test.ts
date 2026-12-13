@@ -580,3 +580,96 @@ describe('session end', () => {
     expect(state.anomalies[0]?.message).toMatch(/Duplicate session:started/);
   });
 });
+
+describe('Head of Council', () => {
+  const ask = (messageId: string, text: string) => f.emit('head:asked', { messageId, text });
+  const reply = (
+    messageId: string,
+    replyTo: string,
+    kind: 'answer' | 'summary',
+    citations: string[] = [],
+  ) => f.emit('head:replied', { messageId, replyTo, text: `Reply ${messageId}`, citations, kind });
+
+  it('starts with an empty private chat', () => {
+    expect(state.head).toEqual({ working: false, chat: [], latestSummary: null });
+  });
+
+  it('keeps the private chat out of the transcript and pins the latest summary', () => {
+    apply(...speak('security', 'm1', 'Rate-limit signup.', 'sec.controls'));
+    apply(
+      ask('h1', 'Summarise so far'),
+      f.emit('head:working', { working: true }),
+      reply('h2', 'h1', 'summary', ['m1']),
+      f.emit('head:working', { working: false }),
+    );
+    expect(state.transcript.map((e) => e.kind)).toEqual(['agent']);
+    expect(state.head.working).toBe(false);
+    expect(state.head.chat.map((m) => [m.role, m.messageId])).toEqual([
+      ['user', 'h1'],
+      ['head', 'h2'],
+    ]);
+    expect(state.head.latestSummary).toMatchObject({
+      messageId: 'h2',
+      citations: ['m1'],
+      transcriptLength: 1,
+    });
+
+    apply(ask('h3', 'Who disagrees?'), reply('h4', 'h3', 'answer'));
+    expect(state.head.chat).toHaveLength(4);
+    expect(state.head.latestSummary?.messageId).toBe('h2');
+  });
+
+  it('flags a reply to an unknown question or a reused id', () => {
+    apply(reply('h2', 'h1', 'answer'));
+    expect(state.head.chat).toEqual([]);
+    expect(state.anomalies[0]?.message).toMatch(/unknown question h1/);
+    apply(ask('h1', 'A'), ask('h1', 'B'));
+    expect(state.head.chat).toHaveLength(1);
+    expect(state.anomalies[1]?.message).toMatch(/h1 already exists/);
+  });
+
+  it("puts directives and actions in the transcript, and in the members' filters", () => {
+    apply(
+      f.emit('head:directed', {
+        messageId: 'h5',
+        text: 'Execution, can the review fit before launch?',
+        targetAgentIds: ['execution'],
+      }),
+      f.emit('head:acted', {
+        action: 'spotlight',
+        councilAgentId: 'security',
+        note: 'Started a 1-on-1 with Security',
+      }),
+      f.emit('head:acted', { action: 'pause', councilAgentId: null, note: 'Paused the session' }),
+    );
+    expect(state.transcript.map((e) => e.kind)).toEqual([
+      'head_directive',
+      'head_action',
+      'head_action',
+    ]);
+    expect(state.messageIndex['h5']).toBe(0);
+    expect(selectTranscript(state, { kind: 'all' })).toHaveLength(3);
+    const forExecution = selectTranscript(state, { kind: 'agent', agentId: 'execution' });
+    expect(forExecution.map((e) => e.kind)).toEqual(['head_directive']);
+    const forSecurity = selectTranscript(state, { kind: 'agent', agentId: 'security' });
+    expect(forSecurity.map((e) => e.kind)).toEqual(['head_action']);
+  });
+
+  it('flags directives and actions naming unknown members', () => {
+    apply(
+      f.emit('head:directed', { messageId: 'h6', text: 'Hello', targetAgentIds: ['nobody'] }),
+      f.emit('head:acted', { action: 'invite', councilAgentId: 'ghost', note: 'Invited Ghost' }),
+    );
+    expect(state.transcript).toEqual([]);
+    expect(state.anomalies.map((a) => a.message)).toEqual([
+      'Unknown agent nobody',
+      'Unknown agent ghost',
+    ]);
+  });
+
+  it('stops working when the session closes', () => {
+    apply(ask('h1', 'Summarise'), f.emit('head:working', { working: true }));
+    apply(f.emit('session:completed', {}));
+    expect(state.head.working).toBe(false);
+  });
+});

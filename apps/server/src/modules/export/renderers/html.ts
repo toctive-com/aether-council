@@ -1,5 +1,6 @@
 import {
   formatDeferralLine,
+  headNameOf,
   indexCouncil,
   type CitedPoint,
   type CouncilIndex,
@@ -113,7 +114,9 @@ export function buildHtmlPayload(input: ExportInput): HtmlPayload {
   const index = indexCouncil(view.council);
   const anchors = new Set(
     view.transcript.flatMap((e) =>
-      e.kind === 'agent' || e.kind === 'user' ? [anchorId(e.messageId)] : [],
+      e.kind === 'agent' || e.kind === 'user' || e.kind === 'head_directive'
+        ? [anchorId(e.messageId)]
+        : [],
     ),
   );
   const ref = (messageId: string): HtmlRef => {
@@ -247,6 +250,24 @@ function entryPayload(
         text: `${name(entry.challengerId)} challenges ${name(entry.targetAgentId)} on ${scopeLabel(index, entry.intersectingTag)}`,
         tags: [{ tag: entry.intersectingTag, label: scopeLabel(index, entry.intersectingTag) }],
         replyTo: ref(entry.targetMessageId),
+      };
+    case 'head_directive':
+      return {
+        ...base,
+        anchor: anchorId(entry.messageId),
+        agentId: null,
+        involves: [...entry.targetAgentIds],
+        title: `${headNameOf(index.council)} → ${entry.targetAgentIds.map(name).join(', ')}`,
+        text: entry.text,
+      };
+    case 'head_action':
+      return {
+        ...base,
+        agentId: null,
+        involves: entry.agentId ? [entry.agentId] : [],
+        title: headNameOf(index.council),
+        meta: 'Floor action',
+        text: entry.note,
       };
     case 'ping':
       return {
@@ -593,7 +614,7 @@ const SCRIPT = `
 
   var rows = data.entries.map(function (entry) {
     var cls = 'entry entry-' + entry.kind;
-    if (entry.kind === 'deferral' || entry.kind === 'challenge' || entry.kind === 'ping') cls += ' entry-note';
+    if (entry.kind === 'deferral' || entry.kind === 'challenge' || entry.kind === 'ping' || entry.kind === 'head_action') cls += ' entry-note';
     var li = el('li', cls);
     if (entry.agentId) accent(li, entry.agentId);
     if (entry.anchor) li.id = entry.anchor;

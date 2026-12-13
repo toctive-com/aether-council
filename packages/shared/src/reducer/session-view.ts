@@ -1,5 +1,7 @@
 import type {
   Claim,
+  HeadAction,
+  HeadReplyKind,
   ProviderKind,
   SessionMode,
   SessionPhase,
@@ -98,8 +100,63 @@ export interface PingEntry extends EntryBase, Omit<PingView, 'seq'> {
   readonly agentId: AgentId;
 }
 
+/** The Head of Council addressing members in the transcript (`head:directed`). */
+export interface HeadDirectiveEntry extends EntryBase {
+  readonly kind: 'head_directive';
+  readonly messageId: MessageId;
+  readonly text: string;
+  readonly targetAgentIds: readonly AgentId[];
+}
+
+/** A floor action the Head of Council took (`head:acted`). */
+export interface HeadActionEntry extends EntryBase {
+  readonly kind: 'head_action';
+  readonly action: HeadAction;
+  readonly agentId: AgentId | null;
+  readonly note: string;
+}
+
 export type TranscriptEntry =
-  UserEntry | AgentEntry | FindingEntry | DeferralEntry | ChallengeEntry | PingEntry;
+  | UserEntry
+  | AgentEntry
+  | FindingEntry
+  | DeferralEntry
+  | ChallengeEntry
+  | PingEntry
+  | HeadDirectiveEntry
+  | HeadActionEntry;
+
+/** One message of the private chat between the user and the Head of Council. */
+export type HeadChatEntry =
+  | {
+      readonly role: 'user';
+      readonly seq: number;
+      readonly ts: string;
+      readonly messageId: MessageId;
+      readonly text: string;
+    }
+  | {
+      readonly role: 'head';
+      readonly seq: number;
+      readonly ts: string;
+      readonly messageId: MessageId;
+      readonly replyTo: MessageId;
+      readonly text: string;
+      /** Transcript messages the reply rests on. */
+      readonly citations: readonly MessageId[];
+      readonly kind: HeadReplyKind;
+    };
+
+export type HeadReply = Extract<HeadChatEntry, { role: 'head' }>;
+
+/** The Head of Council's side of the session. */
+export interface HeadView {
+  /** True while the Head works on a turn. */
+  readonly working: boolean;
+  readonly chat: readonly HeadChatEntry[];
+  /** The most recent summary the Head gave, with the transcript length it covered. */
+  readonly latestSummary: (HeadReply & { readonly transcriptLength: number }) | null;
+}
 
 export interface ScopeViolationRecord {
   readonly seq: number;
@@ -126,6 +183,7 @@ export interface SessionView {
     readonly kind: ProviderKind;
     readonly councilModel?: string | undefined;
     readonly subAgentModel?: string | undefined;
+    readonly headModel?: string | undefined;
   };
   readonly council: CouncilConfig;
   readonly lastSeq: number;
@@ -141,6 +199,8 @@ export interface SessionView {
   readonly messageIndex: Readonly<Record<MessageId, number>>;
   readonly plan: ExecutionPlan | null;
   readonly summary: CouncilSummary | null;
+  /** The Head of Council's private chat with the user. */
+  readonly head: HeadView;
   readonly violations: readonly ScopeViolationRecord[];
   readonly closed: 'completed' | 'error' | null;
   readonly lastError: {

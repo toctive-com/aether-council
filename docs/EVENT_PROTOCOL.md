@@ -39,7 +39,7 @@ Every event has the same envelope:
 | `seq`       | integer        | `>= 1`. Per-session, starts at 1, increments by exactly 1. Doubles as the SSE `id`.      |
 | `sessionId` | string         | 1 to 64 characters. The server uses a UUID.                                              |
 | `ts`        | string         | ISO-8601 date-time (`z.iso.datetime()`, UTC with a `Z` suffix). Set by the server clock. |
-| `type`      | string literal | One of the 21 types in section 2. This is the discriminator of `CouncilEventSchema`.     |
+| `type`      | string literal | One of the 26 types in section 2. This is the discriminator of `CouncilEventSchema`.     |
 | `payload`   | object         | Shape depends on `type`.                                                                 |
 
 ### Sequence rules
@@ -71,29 +71,34 @@ Order follows `CouncilEventSchema`, and `COUNCIL_EVENT_TYPES` is derived from th
 
 Summary:
 
-| #   | Type                    | Emitted by                                                          | Reducer effect (short)                               |
-| --- | ----------------------- | ------------------------------------------------------------------- | ---------------------------------------------------- |
-| 1   | `session:started`       | `runRound`                                                          | Creates the view                                     |
-| 2   | `session:phase`         | `runRound` / `phase()`, `spotlight()`                               | `phase`                                              |
-| 3   | `session:pacing`        | `runRound` (non-default initial pacing), `BeatGate` change callback | `pacing`                                             |
-| 4   | `subagent:working`      | `runSubAgents`                                                      | Sub-agent `working`                                  |
-| 5   | `subagent:completed`    | `runSubAgents`                                                      | Sub-agent `done`, `finding` transcript entry         |
-| 6   | `agent:speaking_start`  | `presentTurn`                                                       | New streaming `agent` entry, `activeSpeaker`         |
-| 7   | `agent:token`           | `presentTurn`                                                       | Appends `delta` to entry text                        |
-| 8   | `agent:message`         | `presentTurn`                                                       | Final text, claims, tags, citations; stops streaming |
-| 9   | `agent:speaking_end`    | `presentTurn`                                                       | Stops streaming, clears `activeSpeaker`              |
-| 10  | `agent:deferral`        | `presentTurn`                                                       | `deferral` transcript entry                          |
-| 11  | `agent:scope_violation` | `presentTurn`                                                       | Appends to `violations` (audit only)                 |
-| 12  | `agent:domain_ping`     | `raiseHands`                                                        | `pendingPing`, `ping` transcript entry               |
-| 13  | `agent:ping_resolved`   | `invite`, `dismissPing`, `spotlight(null)`                          | Clears `pendingPing`                                 |
-| 14  | `crossexam:challenge`   | `runCrossExamination`                                               | `challenge` transcript entry                         |
-| 15  | `spotlight:changed`     | `spotlight`                                                         | `spotlightAgentId`                                   |
-| 16  | `user:message`          | `sendUserMessage`                                                   | `user` transcript entry                              |
-| 17  | `session:exchange`      | `sendUserMessage`, `invite`, `settleExchange`                       | `responding`                                         |
-| 18  | `plan:synthesized`      | `runLinking` (goal mode)                                            | `plan`                                               |
-| 19  | `summary:synthesized`   | `runRound` (synthesis phase)                                        | `summary`                                            |
-| 20  | `session:completed`     | `close`                                                             | `closed: 'completed'`                                |
-| 21  | `session:error`         | `reportRecoverable` (recoverable), `track` (fatal)                  | `lastError`, maybe `closed: 'error'`                 |
+| #   | Type                    | Emitted by                                                          | Reducer effect (short)                                |
+| --- | ----------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1   | `session:started`       | `runRound`                                                          | Creates the view                                      |
+| 2   | `session:phase`         | `runRound` / `phase()`, `spotlight()`                               | `phase`                                               |
+| 3   | `session:pacing`        | `runRound` (non-default initial pacing), `BeatGate` change callback | `pacing`                                              |
+| 4   | `subagent:working`      | `runSubAgents`                                                      | Sub-agent `working`                                   |
+| 5   | `subagent:completed`    | `runSubAgents`                                                      | Sub-agent `done`, `finding` transcript entry          |
+| 6   | `agent:speaking_start`  | `presentTurn`                                                       | New streaming `agent` entry, `activeSpeaker`          |
+| 7   | `agent:token`           | `presentTurn`                                                       | Appends `delta` to entry text                         |
+| 8   | `agent:message`         | `presentTurn`                                                       | Final text, claims, tags, citations; stops streaming  |
+| 9   | `agent:speaking_end`    | `presentTurn`                                                       | Stops streaming, clears `activeSpeaker`               |
+| 10  | `agent:deferral`        | `presentTurn`                                                       | `deferral` transcript entry                           |
+| 11  | `agent:scope_violation` | `presentTurn`                                                       | Appends to `violations` (audit only)                  |
+| 12  | `agent:domain_ping`     | `raiseHands`                                                        | `pendingPing`, `ping` transcript entry                |
+| 13  | `agent:ping_resolved`   | `invite`, `dismissPing`, `spotlight(null)`                          | Clears `pendingPing`                                  |
+| 14  | `crossexam:challenge`   | `runCrossExamination`                                               | `challenge` transcript entry                          |
+| 15  | `spotlight:changed`     | `spotlight`                                                         | `spotlightAgentId`                                    |
+| 16  | `user:message`          | `sendUserMessage`                                                   | `user` transcript entry                               |
+| 17  | `session:exchange`      | `sendUserMessage`, `invite`, `settleExchange`                       | `responding`                                          |
+| 18  | `head:asked`            | `askHead`                                                           | User message in `head.chat`                           |
+| 19  | `head:working`          | `askHead` (Head turn start and end)                                 | `head.working`                                        |
+| 20  | `head:replied`          | `askHead` (end of the Head's turn)                                  | Head reply in `head.chat`, maybe `head.latestSummary` |
+| 21  | `head:directed`         | `askHead` (the Head asks members)                                   | `head_directive` transcript entry                     |
+| 22  | `head:acted`            | `askHead` (the Head acts on the floor)                              | `head_action` transcript entry                        |
+| 23  | `plan:synthesized`      | `runLinking` (goal mode)                                            | `plan`                                                |
+| 24  | `summary:synthesized`   | `runRound` (synthesis phase)                                        | `summary`                                             |
+| 25  | `session:completed`     | `close`                                                             | `closed: 'completed'`                                 |
+| 26  | `session:error`         | `reportRecoverable` (recoverable), `track` (fatal)                  | `lastError`, maybe `closed: 'error'`                  |
 
 ### 2.1 `session:started`
 
@@ -106,6 +111,7 @@ Summary:
 | `provider.kind`          | enum             | `mock`, `openrouter`, `openai`, `anthropic`, `gemini`            |
 | `provider.councilModel`  | string, optional | Omitted when unknown                                             |
 | `provider.subAgentModel` | string, optional | Omitted when unknown                                             |
+| `provider.headModel`     | string, optional | The Head of Council's model, when it differs from `councilModel` |
 
 - Emitted by: `runRound`, as the first action of `start()`. `SessionsService.create` calls `start()` right after it constructs the session. `session:started`, any initial `session:pacing` and `session:phase dispatch` are appended synchronously before the first `await`, so `POST /sessions` already returns a non-null view.
 - Reducer: when the state is `null`, it builds the initial view. Every council agent gets an `AgentRuntime` whose sub-agents are all `idle` and whose `pendingPing` is `null`. Other initial values are `phase: 'dispatch'`, `pacing: { speed: 1, paused: false }`, an empty transcript and `responding: false`. `seqGap` is set to `{ expected: 1, received: seq }` when `seq !== 1`. A second `session:started` is ignored and recorded as an anomaly.
@@ -300,7 +306,27 @@ This event brackets the council's answer to a user message or an invitation. It 
 - Every `started` is followed by exactly one `settled`, unless the session closes or fails first. Exchanges never nest, because commands that start one are only accepted in `awaiting_user`.
 - Reducer: `responding = state === 'started'`. `session:completed` and a fatal `session:error` also set `responding = false`.
 
-### 2.18 `plan:synthesized`
+### 2.18–2.22 Head of Council
+
+The Head of Council is a session-level agent every council has (see `head` in [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md)). It is not a council member: it never emits `agent:*` events. The user talks to it in a private chat; its directives to members and its floor actions are public transcript entries. Chat message ids come from the same `msg-N` counter as transcript messages.
+
+| Event           | Fields                                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `head:asked`    | `messageId`, `text` (trimmed, 1 to 4000)                                                                                                                  |
+| `head:working`  | `working` (boolean)                                                                                                                                       |
+| `head:replied`  | `messageId`, `replyTo` (a `head:asked` id), `text` (trimmed, 1 to 8000), `citations` (transcript message ids, at most 40), `kind` (`answer` or `summary`) |
+| `head:directed` | `messageId`, `text` (trimmed, 1 to 4000), `targetAgentIds` (agent ids, at least one)                                                                      |
+| `head:acted`    | `action` (`spotlight`, `end_spotlight`, `invite`, `dismiss`, `pause`, `resume`), `councilAgentId` (agent id or null), `note` (trimmed, 1 to 400)          |
+
+- Sequence: `head:asked`, `head:working true`, then any number of `head:directed` (each followed by the members' ordinary turns inside a `session:exchange`) and `head:acted` (each followed by the event the action itself causes, such as `spotlight:changed` or `session:pacing`), then `head:replied` and `head:working false`.
+- Reducer:
+  - `head:asked` and `head:replied` append to `head.chat`, never to the transcript. A reused chat message id, or a reply to an unknown question, is an anomaly. A `summary` reply also becomes `head.latestSummary`, with the transcript length it covered.
+  - `head:working` sets `head.working`. `session:completed` and a fatal `session:error` reset it.
+  - `head:directed` appends a `head_directive` entry and indexes it in `messageIndex`; `head:acted` appends a `head_action` entry. Unknown agent ids are anomalies. The "agent" transcript filter includes directives addressed to that member and actions on it.
+- Members hear `head:directed` (as the Head's name) in their awareness of the conversation; they never see the private chat.
+- Archives that contain these events have `version: 2`; version 1 archives (from before the Head) still load.
+
+### 2.23 `plan:synthesized`
 
 | Field  | Type            |
 | ------ | --------------- |
@@ -321,7 +347,7 @@ This event brackets the council's answer to a user message or an invitation. It 
 - Emitted by: `runLinking`, in goal mode only, at the end of the `linking` phase. `buildExecutionPlan` produces the plan.
 - Reducer: `plan = payload.plan`.
 
-### 2.19 `summary:synthesized`
+### 2.24 `summary:synthesized`
 
 | Field     | Type             |
 | --------- | ---------------- |
@@ -332,7 +358,7 @@ This event brackets the council's answer to a user message or an invitation. It 
 - Emitted by: `runRound`, in every mode, right after `session:phase synthesis`. `buildSummary` produces the summary.
 - Reducer: `summary = payload.summary`.
 
-### 2.20 `session:completed`
+### 2.25 `session:completed`
 
 The payload is an empty strict object: `{}`.
 
@@ -340,7 +366,7 @@ The payload is an empty strict object: `{}`.
 - Reducer: sets `closed: 'completed'`, `activeSpeaker: null` and `responding: false`. If a message was still streaming, its entry stops streaming and gets `cutShort: true`; its text stays partial. The transcript and both text exports label it as cut short.
 - Transport: terminal. The SSE stream sends `event: end` after it, and the persister stores status `closed`.
 
-### 2.21 `session:error`
+### 2.26 `session:error`
 
 | Field         | Type    | Limits               |
 | ------------- | ------- | -------------------- |

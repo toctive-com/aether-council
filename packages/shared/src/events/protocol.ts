@@ -40,6 +40,21 @@ export const TURN_KINDS = [
 ] as const;
 export type TurnKind = (typeof TURN_KINDS)[number];
 
+/** Floor actions the Head of Council can take for the user (recorded as `head:acted`). */
+export const HEAD_ACTIONS = [
+  'spotlight',
+  'end_spotlight',
+  'invite',
+  'dismiss',
+  'pause',
+  'resume',
+] as const;
+export type HeadAction = (typeof HEAD_ACTIONS)[number];
+
+/** An answer to a question, or a summary of the session so far. */
+export const HEAD_REPLY_KINDS = ['answer', 'summary'] as const;
+export type HeadReplyKind = (typeof HEAD_REPLY_KINDS)[number];
+
 export const SEVERITIES = ['info', 'notable', 'critical'] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
@@ -138,6 +153,8 @@ export const SessionStartedEvent = event(
       kind: z.enum(PROVIDER_KINDS),
       councilModel: z.string().optional(),
       subAgentModel: z.string().optional(),
+      /** The Head of Council's model, when it differs from councilModel. */
+      headModel: z.string().optional(),
     }),
   }),
 );
@@ -276,6 +293,51 @@ export const SessionExchangeEvent = event(
   z.strictObject({ state: z.enum(['started', 'settled']) }),
 );
 
+/* ---------------------------------------------------- Head of Council */
+
+/** The user asks the Head of Council something in the private chat. */
+export const HeadAskedEvent = event(
+  'head:asked',
+  z.strictObject({ messageId: MessageIdSchema, text: z.string().trim().min(1).max(4000) }),
+);
+
+/** The Head starts or stops working on a turn (the chat's typing indicator). */
+export const HeadWorkingEvent = event('head:working', z.strictObject({ working: z.boolean() }));
+
+/** The Head's reply in the private chat; citations name transcript messages. */
+export const HeadRepliedEvent = event(
+  'head:replied',
+  z.strictObject({
+    messageId: MessageIdSchema,
+    /** The `head:asked` message this answers. */
+    replyTo: MessageIdSchema,
+    text: z.string().trim().min(1).max(8000),
+    citations: z.array(MessageIdSchema).max(40),
+    kind: z.enum(HEAD_REPLY_KINDS),
+  }),
+);
+
+/** The Head addresses members in the public transcript; they answer as usual. */
+export const HeadDirectedEvent = event(
+  'head:directed',
+  z.strictObject({
+    messageId: MessageIdSchema,
+    text: z.string().trim().min(1).max(4000),
+    targetAgentIds: z.array(AgentIdSchema).min(1),
+  }),
+);
+
+/** A floor action the Head took for the user, shown in the transcript. */
+export const HeadActedEvent = event(
+  'head:acted',
+  z.strictObject({
+    action: z.enum(HEAD_ACTIONS),
+    /** The member acted on (spotlight, invite, dismiss); null otherwise. */
+    councilAgentId: AgentIdSchema.nullable(),
+    note: z.string().trim().min(1).max(400),
+  }),
+);
+
 export const PlanSynthesizedEvent = event(
   'plan:synthesized',
   z.strictObject({ plan: ExecutionPlanSchema }),
@@ -315,6 +377,11 @@ export const CouncilEventSchema = z.discriminatedUnion('type', [
   SpotlightChangedEvent,
   UserMessageEvent,
   SessionExchangeEvent,
+  HeadAskedEvent,
+  HeadWorkingEvent,
+  HeadRepliedEvent,
+  HeadDirectedEvent,
+  HeadActedEvent,
   PlanSynthesizedEvent,
   SummarySynthesizedEvent,
   SessionCompletedEvent,

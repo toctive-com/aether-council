@@ -83,6 +83,7 @@ function initialView(e: EventOfType<'session:started'>): SessionView {
     messageIndex: {},
     plan: null,
     summary: null,
+    head: { working: false, chat: [], latestSummary: null },
     violations: [],
     closed: null,
     lastError: null,
@@ -253,6 +254,65 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
     case 'session:exchange':
       return { ...s, responding: e.payload.state === 'started' };
 
+    case 'head:asked': {
+      const { messageId, text } = e.payload;
+      if (s.head.chat.some((m) => m.messageId === messageId))
+        return anomaly(s, e.seq, `Head chat message ${messageId} already exists`);
+      return {
+        ...s,
+        head: {
+          ...s.head,
+          chat: [...s.head.chat, { role: 'user', seq: e.seq, ts: e.ts, messageId, text }],
+        },
+      };
+    }
+
+    case 'head:working':
+      return { ...s, head: { ...s.head, working: e.payload.working } };
+
+    case 'head:replied': {
+      const p = e.payload;
+      if (s.head.chat.some((m) => m.messageId === p.messageId))
+        return anomaly(s, e.seq, `Head chat message ${p.messageId} already exists`);
+      if (!s.head.chat.some((m) => m.role === 'user' && m.messageId === p.replyTo))
+        return anomaly(s, e.seq, `Head reply to unknown question ${p.replyTo}`);
+      const reply = { role: 'head' as const, seq: e.seq, ts: e.ts, ...p };
+      return {
+        ...s,
+        head: {
+          ...s.head,
+          chat: [...s.head.chat, reply],
+          latestSummary:
+            p.kind === 'summary'
+              ? { ...reply, transcriptLength: s.transcript.length }
+              : s.head.latestSummary,
+        },
+      };
+    }
+
+    case 'head:directed': {
+      const p = e.payload;
+      if (p.messageId in s.messageIndex)
+        return anomaly(s, e.seq, `Message ${p.messageId} already exists`);
+      const unknown = p.targetAgentIds.find((id) => !(id in s.agents));
+      if (unknown !== undefined) return anomaly(s, e.seq, `Unknown agent ${unknown}`);
+      return append(s, { kind: 'head_directive', seq: e.seq, ts: e.ts, ...p });
+    }
+
+    case 'head:acted': {
+      const { action, councilAgentId, note } = e.payload;
+      if (councilAgentId !== null && !(councilAgentId in s.agents))
+        return anomaly(s, e.seq, `Unknown agent ${councilAgentId}`);
+      return append(s, {
+        kind: 'head_action',
+        seq: e.seq,
+        ts: e.ts,
+        action,
+        agentId: councilAgentId,
+        note,
+      });
+    }
+
     case 'plan:synthesized':
       return { ...s, plan: e.payload.plan };
 
@@ -260,12 +320,23 @@ function reduce(s: SessionView, e: CouncilEvent): SessionView {
       return { ...s, summary: e.payload.summary };
 
     case 'session:completed':
-      return { ...cutShortActiveSpeech(s), closed: 'completed', responding: false };
+      return {
+        ...cutShortActiveSpeech(s),
+        closed: 'completed',
+        responding: false,
+        head: { ...s.head, working: false },
+      };
 
     case 'session:error':
       return e.payload.recoverable
         ? { ...s, lastError: e.payload }
-        : { ...cutShortActiveSpeech(s), lastError: e.payload, closed: 'error', responding: false };
+        : {
+            ...cutShortActiveSpeech(s),
+            lastError: e.payload,
+            closed: 'error',
+            responding: false,
+            head: { ...s.head, working: false },
+          };
   }
 }
 
@@ -296,7 +367,8 @@ function anomaly(s: SessionView, seq: number, message: string): SessionView {
 
 function append(s: SessionView, entry: TranscriptEntry): SessionView {
   const transcript = [...s.transcript, entry];
-  const hasMessageId = entry.kind === 'agent' || entry.kind === 'user';
+  const hasMessageId =
+    entry.kind === 'agent' || entry.kind === 'user' || entry.kind === 'head_directive';
   return {
     ...s,
     transcript,

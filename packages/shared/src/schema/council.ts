@@ -97,6 +97,25 @@ export const CouncilModelsSchema = z.strictObject({
 });
 export type CouncilModels = z.infer<typeof CouncilModelsSchema>;
 
+/** What the Head of Council is called when a council does not name it. */
+export const DEFAULT_HEAD_NAME = 'Head of Council';
+export const MAX_HEAD_INSTRUCTIONS = 2000;
+
+/**
+ * The Head of Council: a session-level agent every council has. It is not a member (no lane,
+ * no seat, not counted in MAX_AGENTS); it talks to the user in a private chat, summarises the
+ * session and runs the floor. Every field is optional.
+ */
+export const CouncilHeadSchema = z.strictObject({
+  /** Display name; DEFAULT_HEAD_NAME when unset. */
+  name: requiredText('Head name', 60).optional(),
+  /** Extra guidance for how the Head runs this council ("push for a decision", …). */
+  instructions: requiredText('Head instructions', MAX_HEAD_INSTRUCTIONS).optional(),
+  /** The Head's model; unset inherits like a member's (see headModelOf). */
+  model: ModelIdSchema.optional(),
+});
+export type CouncilHead = z.infer<typeof CouncilHeadSchema>;
+
 export const SubAgentSchema = z.strictObject({
   id: SubAgentIdSchema,
   name: requiredText('Sub-agent name', 60),
@@ -137,6 +156,8 @@ const CouncilConfigObjectSchema = z.strictObject({
   description: requiredText('Council description', 400),
   /** Default models for this council's members and sub-agents. */
   models: CouncilModelsSchema.optional(),
+  /** The Head of Council's name, instructions and model; defaults when absent. */
+  head: CouncilHeadSchema.optional(),
   agents: z
     .array(CouncilAgentSchema)
     .min(MIN_AGENTS, `A council needs at least ${MIN_AGENTS} agents`)

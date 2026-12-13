@@ -2,6 +2,7 @@ import {
   findPresetCouncil,
   formatDeferralLine,
   reduceEvents,
+  type CouncilEvent,
   type SessionMode,
   type SessionView,
 } from '@aether/shared';
@@ -98,7 +99,7 @@ describe('renderJsonExport', () => {
     const archive = parseSessionArchive(text);
     expect(archive).toEqual(JSON.parse(text));
     expect(archive.format).toBe('aether-council-session');
-    expect(archive.version).toBe(1);
+    expect(archive.version).toBe(2);
     expect(archive.exportedAt).toBe(EXPORTED_AT);
     expect(archive.events).toHaveLength(source.events.length);
     expect(archive.session).toEqual({
@@ -376,6 +377,52 @@ describe('renderHtmlTranscript', () => {
     expect(html).toContain(
       '<title>A &lt;/title&gt;&lt;script&gt;x&lt;/script&gt;: Problem analysis</title>',
     );
+  });
+});
+
+describe('Head of Council entries', () => {
+  /** The debate session plus a Head directive and a floor action at the end. */
+  function withHead(): ExportInput {
+    const base = input('debate');
+    const last = base.events.at(-1)!;
+    const at = (n: number) => ({ seq: last.seq + n, sessionId: last.sessionId, ts: last.ts });
+    const events: CouncilEvent[] = [
+      ...base.events,
+      {
+        ...at(1),
+        type: 'head:directed',
+        payload: {
+          messageId: 'msg-900',
+          text: 'Security, what would make the review faster?',
+          targetAgentIds: ['security'],
+        },
+      },
+      {
+        ...at(2),
+        type: 'head:acted',
+        payload: { action: 'pause', councilAgentId: null, note: 'Paused the session' },
+      },
+    ];
+    return { ...base, events, view: reduceEvents(events)! };
+  }
+
+  it("render in Markdown with the Head's name", () => {
+    const md = renderMarkdownReport(withHead());
+    expect(md).toContain('**Head of Council** → Security & Risk');
+    expect(md).toContain('Security, what would make the review faster?');
+    expect(md).toContain('> _Head of Council:_ Paused the session');
+  });
+
+  it('render in the HTML payload, with an anchor for the directive', () => {
+    const data = buildHtmlPayload(withHead());
+    const directive = data.entries.find((e) => e.kind === 'head_directive')!;
+    expect(directive).toMatchObject({
+      anchor: 'msg-900',
+      title: 'Head of Council → Security & Risk',
+      involves: ['security'],
+    });
+    const action = data.entries.find((e) => e.kind === 'head_action')!;
+    expect(action).toMatchObject({ title: 'Head of Council', text: 'Paused the session' });
   });
 });
 

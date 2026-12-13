@@ -59,9 +59,15 @@ describe('session archive', () => {
     expect(() => parseSessionArchive(JSON.stringify({ ...archive, format: 'x' }))).toThrow(
       /^Invalid session archive: format/,
     );
-    expect(() => parseSessionArchive(JSON.stringify({ ...archive, version: 2 }))).toThrow(
+    expect(() => parseSessionArchive(JSON.stringify({ ...archive, version: 3 }))).toThrow(
       /version/,
     );
+  });
+
+  it('still reads version 1 archives (made before the Head of Council)', () => {
+    expect(SESSION_ARCHIVE_VERSION).toBe(2);
+    const archive = { ...sampleArchive(), version: 1 };
+    expect(parseSessionArchive(JSON.stringify(archive)).version).toBe(1);
   });
 
   it('requires session:started first, one session id and increasing seq', () => {

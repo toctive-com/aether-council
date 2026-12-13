@@ -118,6 +118,36 @@ describe('awareness', () => {
     ]);
   });
 
+  it('includes the Head of Council addressing members, never its private chat', () => {
+    const f = createEventFactory();
+    const view = reduceEvents([
+      f.emit('session:started', {
+        mode: 'debate',
+        prompt: 'p',
+        council: { ...council, head: { name: 'Chief of Staff' } },
+        seed: 1,
+        provider: { kind: 'mock' },
+      }),
+      f.emit('head:asked', { messageId: 'h1', text: 'Private question' }),
+      f.emit('head:replied', {
+        messageId: 'h2',
+        replyTo: 'h1',
+        text: 'Private answer',
+        citations: [],
+        kind: 'answer',
+      }),
+      f.emit('head:directed', {
+        messageId: 'h3',
+        text: 'Security, what would make the gate faster?',
+        targetAgentIds: ['security'],
+      }),
+      f.emit('head:acted', { action: 'pause', councilAgentId: null, note: 'Paused' }),
+    ])!;
+    expect(awarenessLines(index, view)).toEqual([
+      { speaker: 'Chief of Staff', text: 'Security, what would make the gate faster?' },
+    ]);
+  });
+
   it('keeps the newest lines within the budget and marks the omission', () => {
     const lines = awarenessLines(index, scriptedView(), 60);
     expect(lines[0]).toEqual({ speaker: 'System', text: '3 earlier line(s) omitted.' });

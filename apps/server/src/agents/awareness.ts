@@ -1,5 +1,6 @@
 import {
   formatDeferralLine,
+  headNameOf,
   type AgentId,
   type CouncilIndex,
   type SessionView,
@@ -21,7 +22,10 @@ export function awarenessLines(
   const lines: AwarenessLine[] = [];
   for (const entry of view.transcript) {
     if (entry.kind === 'user') lines.push({ speaker: 'User', text: entry.text });
-    else if (entry.kind === 'agent' && !entry.streaming && entry.text.length > 0) {
+    else if (entry.kind === 'head_directive') {
+      // Members hear the Head address the council; its private chat with the user stays out.
+      lines.push({ speaker: headNameOf(view.council), text: entry.text });
+    } else if (entry.kind === 'agent' && !entry.streaming && entry.text.length > 0) {
       lines.push({ speaker: index.agent(entry.agentId)?.name ?? entry.agentId, text: entry.text });
     } else if (entry.kind === 'deferral') {
       lines.push({

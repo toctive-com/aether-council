@@ -62,6 +62,7 @@ Ids and tags are not trimmed or lowercased for you. `"Launch_Review"` fails with
 | `name`          | string                         | yes      | 1 to 80 characters after trimming.                                                                           |
 | `description`   | string                         | yes      | 1 to 400 characters. Sent to every member's LLM system prompt, so describe what the council reviews.         |
 | `models`        | object                         | optional | `{ member?, subAgent? }`, strict: default [model ids](#29-models) for this council's members and sub-agents. |
+| `head`          | object                         | optional | The [Head of Council](#210-head-of-council): `{ name?, instructions?, model? }`, strict.                     |
 | `agents`        | array of [members](#23-member) | yes      | 2 to 64 entries. Array order is the council order (see [§4](#4-how-the-config-drives-a-session)).            |
 
 ### 2.3 Member
@@ -129,6 +130,16 @@ Every model field is optional, and an unset one inherits. Most specific first:
 - **Sub-agents:** `agents[].subAgents[].model` → `models.subAgent` → the user's default sub-agent model → the server default. The council-wide hand-raise review uses `models.subAgent` and then the same chain.
 
 The server default is `COUNCIL_MODEL` / `SUBAGENT_MODEL` when the server runs on OpenRouter, else `google/gemini-3.8-flash` / `anthropic/claude-haiku-5.5`. On the demo engine, models are ignored.
+
+### 2.10 Head of Council
+
+Every council has a Head of Council: a session-level agent that is not a member. It has no lane, no seat and does not count toward the 64-member limit. In a session the user talks to it in a private chat; it answers questions about the session, summarises it with citations, puts questions to members and runs the floor (1-on-1s, raised hands, pause and resume) when asked. The `head` object only adjusts it; leave it out for the defaults.
+
+| Field          | Type     | Required | Rules                                                                                                            |
+| -------------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `name`         | string   | optional | 1 to 60 characters after trimming. Defaults to "Head of Council" (`DEFAULT_HEAD_NAME`).                          |
+| `instructions` | string   | optional | 1 to 2000 characters. Extra guidance for how it runs this council, for example "push for a decision".            |
+| `model`        | model id | optional | Its model. Unset inherits like a member: `models.member` → the user's default member model → the server default. |
 
 ### 2.8 Normalisation on parse
 

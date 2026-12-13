@@ -1,5 +1,6 @@
 import {
   formatDeferralLine,
+  headNameOf,
   indexCouncil,
   type AgentEntry,
   type CitedPoint,
@@ -272,6 +273,17 @@ function transcriptBlock(entry: TranscriptEntry, index: CouncilIndex, cite: Cite
       return `> ✋ ${inline(agentName(index, entry.agentId))} raised a hand (${entry.severity}): ${inline(
         entry.reasonInScope,
       )}`;
+    case 'head_directive':
+      return [
+        `<a id="${anchorId(entry.messageId)}"></a>`,
+        `**${inline(headNameOf(index.council))}** → ${inline(
+          entry.targetAgentIds.map((id) => agentName(index, id)).join(', '),
+        )}`,
+        '',
+        paragraph(entry.text),
+      ].join('\n');
+    case 'head_action':
+      return `> _${inline(headNameOf(index.council))}:_ ${inline(entry.note)}`;
     case 'finding':
       return null; // grouped per agent at the end of the transcript
   }

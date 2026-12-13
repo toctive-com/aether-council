@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { findPresetCouncil } from '../presets/index.js';
 import { ModelIdSchema, parseCouncilConfig, type CouncilConfig } from './council.js';
-import { memberModelOf, modelsNamedBy, subAgentModelOf } from './models.js';
+import {
+  headModelOf,
+  headNameOf,
+  memberModelOf,
+  modelsNamedBy,
+  subAgentModelOf,
+} from './models.js';
 
 function strategy(): CouncilConfig {
   return structuredClone(findPresetCouncil('strategy-council')!);
@@ -67,11 +73,45 @@ describe('council model choices', () => {
     expect(subAgentModelOf(council, council.agents[0]!.subAgents[0]!)).toBeUndefined();
   });
 
+  it("give the Head of Council its own model, else the members' model", () => {
+    const council = strategy();
+    expect(headModelOf(council)).toBeUndefined();
+    council.models = { member: 'vendor/member-default' };
+    expect(headModelOf(council)).toBe('vendor/member-default');
+    council.head = { model: 'vendor/head' };
+    expect(parseCouncilConfig(council).ok).toBe(true);
+    expect(headModelOf(council)).toBe('vendor/head');
+    expect(modelsNamedBy(council)).toEqual(['vendor/head', 'vendor/member-default']);
+  });
+
   it('report a bad model id at its exact path', () => {
     const council = strategy();
     council.agents[1]!.subAgents[0]!.model = 'bad model';
     const result = parseCouncilConfig(council);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.issues[0]?.path).toBe('agents.1.subAgents.0.model');
+  });
+});
+
+describe('the Head of Council', () => {
+  it('is called "Head of Council" unless the council names it', () => {
+    const council = strategy();
+    expect(headNameOf(council)).toBe('Head of Council');
+    council.head = { name: 'Chief of Staff', instructions: 'Push for a decision by the end.' };
+    expect(parseCouncilConfig(council).ok).toBe(true);
+    expect(headNameOf(council)).toBe('Chief of Staff');
+  });
+
+  it('rejects an empty name, long instructions and unknown fields', () => {
+    const council = strategy();
+    for (const [head, path] of [
+      [{ name: '  ' }, 'head.name'],
+      [{ instructions: 'x'.repeat(2001) }, 'head.instructions'],
+      [{ seat: 'centre' }, 'head'],
+    ] as const) {
+      const result = parseCouncilConfig({ ...council, head });
+      expect(result.ok, path).toBe(false);
+      if (!result.ok) expect(result.issues[0]?.path).toBe(path);
+    }
   });
 });

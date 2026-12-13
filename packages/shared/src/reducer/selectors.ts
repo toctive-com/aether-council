@@ -95,6 +95,10 @@ function involvesAgent(e: TranscriptEntry, agentId: AgentId): boolean {
       return e.agentId === agentId || e.toAgentId === agentId;
     case 'challenge':
       return e.challengerId === agentId || e.targetAgentId === agentId;
+    case 'head_directive':
+      return e.targetAgentIds.includes(agentId);
+    case 'head_action':
+      return e.agentId === agentId;
   }
 }
 
