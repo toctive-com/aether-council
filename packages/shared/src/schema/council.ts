@@ -71,6 +71,32 @@ export const OutOfScopeRuleSchema = z.strictObject({
   deferTo: AgentIdSchema,
 });
 
+/**
+ * A model id as the provider names it, e.g. OpenRouter's `anthropic/claude-haiku-5.5` or
+ * `meta-llama/llama-4-maverick:free`. Checked for shape only; whether the provider serves
+ * it is known only when a session calls it.
+ */
+export const ModelIdSchema = z
+  .string()
+  .trim()
+  .min(1, 'Model id is required')
+  .max(128, 'Model id must be at most 128 characters')
+  .regex(/^[A-Za-z0-9~][A-Za-z0-9._:~/-]*$/, 'Model id must look like "vendor/model-name"');
+export type ModelId = z.infer<typeof ModelIdSchema>;
+
+/**
+ * Model choices for a council. Every field is optional: an unset field inherits, from the
+ * most specific to the least — sub-agent → council `subAgent` → the user's default →
+ * the server's default (and likewise for members with `member`).
+ */
+export const CouncilModelsSchema = z.strictObject({
+  /** Members (the council tier) without a model of their own. */
+  member: ModelIdSchema.optional(),
+  /** Sub-agents without a model of their own. */
+  subAgent: ModelIdSchema.optional(),
+});
+export type CouncilModels = z.infer<typeof CouncilModelsSchema>;
+
 export const SubAgentSchema = z.strictObject({
   id: SubAgentIdSchema,
   name: requiredText('Sub-agent name', 60),
@@ -78,6 +104,8 @@ export const SubAgentSchema = z.strictObject({
   kind: z.enum(SUB_AGENT_KINDS),
   /** Must be a subset of the parent agent's in-scope tags. */
   scopeTags: z.array(ScopeTagSchema).min(1, 'A sub-agent needs at least one scope tag'),
+  /** This sub-agent's model; unset inherits (see CouncilModelsSchema). */
+  model: ModelIdSchema.optional(),
 });
 
 export const CouncilAgentSchema = z.strictObject({
@@ -87,6 +115,8 @@ export const CouncilAgentSchema = z.strictObject({
   color: HexColorSchema,
   avatar: z.strictObject({ shape: z.enum(AVATAR_SHAPES) }),
   voice: VoiceProfileSchema.optional(),
+  /** This member's model; unset inherits (see CouncilModelsSchema). */
+  model: ModelIdSchema.optional(),
   scope: z.strictObject({
     summary: requiredText('Scope summary', 280),
     in: z.array(ScopeItemSchema).min(1, 'An agent needs at least one in-scope item'),
@@ -105,6 +135,8 @@ const CouncilConfigObjectSchema = z.strictObject({
   id: CouncilIdSchema,
   name: requiredText('Council name', 80),
   description: requiredText('Council description', 400),
+  /** Default models for this council's members and sub-agents. */
+  models: CouncilModelsSchema.optional(),
   agents: z
     .array(CouncilAgentSchema)
     .min(MIN_AGENTS, `A council needs at least ${MIN_AGENTS} agents`)

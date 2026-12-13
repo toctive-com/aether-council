@@ -13,7 +13,7 @@ import {
 } from '@aether/shared';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
-import { RequireUser, SignedInUser } from '../auth/current-user.js';
+import { CurrentUser, RequireUser, SignedInUser } from '../auth/current-user.js';
 import { AssistantService } from './assistant.service.js';
 
 /** Conversation and proposal ids are opaque (UUIDs); anything else cannot exist. */
@@ -30,8 +30,8 @@ export class AssistantController {
 
   /** Which brain answers, for the UI badge. Public: guests see it before signing in. */
   @Get('status')
-  status(): AssistantStatus {
-    return this.assistant.status();
+  status(@CurrentUser() user: AuthUser | null): Promise<AssistantStatus> {
+    return this.assistant.status(user?.id ?? null);
   }
 
   @Post('conversations')

@@ -55,13 +55,14 @@ Ids and tags are not trimmed or lowercased for you. `"Launch_Review"` fails with
 
 ### 2.2 Council (root object)
 
-| Field           | Type                           | Required | Rules                                                                                                |
-| --------------- | ------------------------------ | -------- | ---------------------------------------------------------------------------------------------------- |
-| `schemaVersion` | number                         | yes      | Must be exactly `1` (`COUNCIL_SCHEMA_VERSION`).                                                      |
-| `id`            | slug                           | yes      | Unique among saved councils. Cannot change once saved.                                               |
-| `name`          | string                         | yes      | 1 to 80 characters after trimming.                                                                   |
-| `description`   | string                         | yes      | 1 to 400 characters. Sent to every member's LLM system prompt, so describe what the council reviews. |
-| `agents`        | array of [members](#23-member) | yes      | 2 to 64 entries. Array order is the council order (see [§4](#4-how-the-config-drives-a-session)).    |
+| Field           | Type                           | Required | Rules                                                                                                        |
+| --------------- | ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion` | number                         | yes      | Must be exactly `1` (`COUNCIL_SCHEMA_VERSION`).                                                              |
+| `id`            | slug                           | yes      | Unique among saved councils. Cannot change once saved.                                                       |
+| `name`          | string                         | yes      | 1 to 80 characters after trimming.                                                                           |
+| `description`   | string                         | yes      | 1 to 400 characters. Sent to every member's LLM system prompt, so describe what the council reviews.         |
+| `models`        | object                         | optional | `{ member?, subAgent? }`, strict: default [model ids](#29-models) for this council's members and sub-agents. |
+| `agents`        | array of [members](#23-member) | yes      | 2 to 64 entries. Array order is the council order (see [§4](#4-how-the-config-drives-a-session)).            |
 
 ### 2.3 Member
 
@@ -80,6 +81,7 @@ Ids and tags are not trimmed or lowercased for you. `"Launch_Review"` fails with
 | `scope.out`     | array of [out-of-scope rules](#26-out-of-scope-rule) | yes      | May be empty (`[]`).                                                                                                                                       |
 | `watches`       | array of scope tags                                  | yes      | May be empty. Each tag must be owned by another member and listed once.                                                                                    |
 | `subAgents`     | array of [sub-agents](#27-sub-agent)                 | yes      | 2 to 4 entries.                                                                                                                                            |
+| `model`         | model id                                             | optional | This member's model; see [§2.9](#29-models).                                                                                                               |
 
 ### 2.4 Voice profile
 
@@ -115,6 +117,18 @@ Optional, strict. Intended for Web Speech API playback. No runtime code reads it
 | `task`      | string              | yes      | 1 to 240 characters. The sub-agent's whole brief: it sees only this and the user's prompt.                                |
 | `kind`      | enum                | yes      | One of `check`, `simulation`, `draft`, `estimate`. Picks the mock engine's phrasing templates; LLM mode relies on `task`. |
 | `scopeTags` | array of scope tags | yes      | At least 1. Every tag must be one of the parent's `scope.in` tags.                                                        |
+| `model`     | model id            | optional | This sub-agent's model; see [§2.9](#29-models).                                                                           |
+
+### 2.9 Models
+
+A model id names a model the way the provider does, for example OpenRouter's `anthropic/claude-haiku-5.5` or `meta-llama/llama-4-maverick:free`: at most 128 characters of letters, digits and `. _ : ~ / -`. Only the shape is validated; a model the provider does not serve fails when a session calls it. `GET /api/models` lists the OpenRouter models that can run a council.
+
+Every model field is optional, and an unset one inherits. Most specific first:
+
+- **Members:** `agents[].model` → `models.member` → the user's default member model (Settings) → the server default.
+- **Sub-agents:** `agents[].subAgents[].model` → `models.subAgent` → the user's default sub-agent model → the server default. The council-wide hand-raise review uses `models.subAgent` and then the same chain.
+
+The server default is `COUNCIL_MODEL` / `SUBAGENT_MODEL` when the server runs on OpenRouter, else `google/gemini-3.8-flash` / `anthropic/claude-haiku-5.5`. On the demo engine, models are ignored.
 
 ### 2.8 Normalisation on parse
 

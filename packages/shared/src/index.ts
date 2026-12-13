@@ -3,6 +3,7 @@ export { APP_NAME, API_PREFIX } from './constants.js';
 export * from './schema/ids.js';
 export * from './schema/council.js';
 export * from './schema/council-index.js';
+export * from './schema/models.js';
 export * from './schema/synthesis.js';
 
 export * from './events/protocol.js';
@@ -30,3 +31,4 @@ export * from './assistant/demo-commands.js';
 
 export * from './auth/protocol.js';
 export * from './councils/api.js';
+export * from './llm/protocol.js';

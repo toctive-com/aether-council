@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { CachedLlmResponse } from '../../persistence/llm-cache-repository.js';
-import { LlmError, modelFor, type LlmClient, type LlmRequest, type LlmResponse } from './types.js';
+import { LlmError, modelOf, type LlmClient, type LlmRequest, type LlmResponse } from './types.js';
 
 export interface LlmResponseStore {
   get(key: string): Promise<CachedLlmResponse | null>;
@@ -24,7 +24,7 @@ export function cacheKey(
   const material = JSON.stringify({
     v: 1,
     provider: client.provider,
-    model: modelFor(client, request.tier),
+    model: modelOf(client, request),
     system: request.system,
     user: request.user,
     schema: request.schema,
@@ -65,7 +65,7 @@ export class CachingLlmClient implements LlmClient {
     const response = await this.inner.complete(request);
     const { text, model, usage } = response;
     await this.store
-      .put(key, this.inner.provider, modelFor(this.inner, request.tier), { text, model, usage })
+      .put(key, this.inner.provider, modelOf(this.inner, request), { text, model, usage })
       .catch((error: unknown) => this.options.onStoreError?.(error));
     return response;
   }

@@ -181,7 +181,9 @@ LlmCouncilEngine ─▶ BudgetedLlmClient ─▶ CachingLlmClient ─▶ provide
                     per-session cap      llm_cache, LLM_REPLAY   OpenRouter · OpenAI-compatible · Anthropic · Gemini
 ```
 
-Council turns use the `council` tier (`COUNCIL_MODEL`); sub-agent runs and the tier-2 ping review use the `subagent` tier (`SUBAGENT_MODEL`). The cache key is a sha256 over provider, model, prompts, schema, max tokens, seed and temperature. The budget counts only uncached tokens; `SESSION_TOKEN_BUDGET=auto` gives 20,000 per member plus 4,000 per sub-agent. Provider notes are in the README.
+Council turns use the `council` tier; sub-agent runs and the tier-2 ping review use the `subagent` tier. A request may also carry an explicit `model`: the engine sets it from the council's own choices (`memberModelOf` / `subAgentModelOf` in `shared/src/schema/models.ts`), and otherwise the client's model for the tier applies.
+
+**Which engine a session gets** is decided per user by `LlmAccessService` (`src/modules/llm-access/`): guests get the mock engine; a user with a saved OpenRouter key gets an OpenRouter client on that key, whose tier models are the user's default models or else the server defaults; otherwise, with `PLATFORM_KEY_FOR_USERS=true`, the server's `ENGINE_FACTORY`; otherwise the mock engine. The same service picks each user's assistant brain, verifies and seals saved keys (`src/auth/secret-box.ts`: AES-256-GCM, a key derived from `AUTH_SECRET` with HKDF, the user id bound in as associated data), and backs `/me/settings`, `/me/openrouter-key` and `/models` (`src/openrouter/`: the account API and the hour-long model catalogue cache, or `MODELS_FIXTURE` offline). The cache key is a sha256 over provider, model, prompts, schema, max tokens, seed and temperature. The budget counts only uncached tokens; `SESSION_TOKEN_BUDGET=auto` gives 20,000 per member plus 4,000 per sub-agent. Provider notes are in the README.
 
 ### Persistence (`src/persistence/`)
 

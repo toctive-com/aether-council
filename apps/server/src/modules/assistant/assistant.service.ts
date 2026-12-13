@@ -9,7 +9,7 @@ import type {
 } from '@aether/shared';
 import { canSeeCouncil, ownsCouncil } from '../../auth/access.js';
 import { ApiError, type ApiErrorBody } from '../../common/api-error.js';
-import { ASSISTANT_BRAIN } from '../../common/tokens.js';
+import { ASSISTANT_BRAINS } from '../../common/tokens.js';
 import type { AssistantBrain, AssistantTurn } from '../../assistant/brain.js';
 import { KeyedQueue } from '../../assistant/keyed-queue.js';
 import { MODE_LABELS } from '../../assistant/links.js';
@@ -42,6 +42,11 @@ export function titleFrom(text: string): string {
 const BRAIN_FAILURE =
   'Something went wrong on my side while answering. Nothing was changed. Please try again.';
 
+/** The brain that answers a user: their own model access, or a fixed brain in tests. */
+export interface AssistantBrainSource {
+  forUser(userId: string | null): Promise<AssistantBrain>;
+}
+
 /** How applying a confirmed proposal went: the decision to store and the note to append. */
 interface Applied {
   decision: ProposalDecision;
@@ -66,7 +71,7 @@ export class AssistantService {
   private readonly queue = new KeyedQueue();
 
   constructor(
-    @Inject(ASSISTANT_BRAIN) private readonly brain: AssistantBrain,
+    @Inject(ASSISTANT_BRAINS) private readonly brains: AssistantBrainSource,
     private readonly repo: AssistantRepository,
     private readonly councils: CouncilsRepository,
     private readonly sessionRecords: SessionsRepository,
@@ -101,8 +106,10 @@ export class AssistantService {
     };
   }
 
-  status(): AssistantStatus {
-    return { brain: this.brain.kind, provider: this.brain.provider, model: this.brain.model };
+  /** Which brain answers this user (guests: the offline one; the assistant needs an account). */
+  async status(userId: string | null): Promise<AssistantStatus> {
+    const brain = await this.brains.forUser(userId);
+    return { brain: brain.kind, provider: brain.provider, model: brain.model };
   }
 
   /* ---------------------------------------------------------- conversations */
@@ -154,7 +161,8 @@ export class AssistantService {
 
       let turn: AssistantTurn;
       try {
-        turn = await this.brain.run({
+        const brain = await this.brains.forUser(userId);
+        turn = await brain.run({
           history,
           text: body.text,
           context: body.context,

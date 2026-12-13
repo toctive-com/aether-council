@@ -1,5 +1,5 @@
 import { FinishReason, GoogleGenAI } from '@google/genai';
-import { LlmError, modelFor, type LlmClient, type LlmRequest, type LlmResponse } from './types.js';
+import { LlmError, modelOf, type LlmClient, type LlmRequest, type LlmResponse } from './types.js';
 
 /** The slice of the Gemini SDK this client uses; lets tests substitute it. */
 export interface GeminiModels {
@@ -26,7 +26,7 @@ export class GeminiClient implements LlmClient {
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
-    const model = modelFor(this, request.tier);
+    const model = modelOf(this, request);
     const response = await this.sdk.generateContent({
       model,
       contents: request.user,

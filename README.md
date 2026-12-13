@@ -84,22 +84,25 @@ Reloading a session page restores it from the server and resumes the live stream
 
 All settings come from environment variables, read from `.env` at the repo root (copy `.env.example`; every variable is documented there). The server validates them at boot and refuses to start with a list of what is wrong.
 
-| Variable                                       | Default                                      | Purpose                                                                                    |
-| ---------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `DATABASE_URL` / `DATABASE_URL_TEST`           | local Docker Postgres on port 5442           | App database / the database used by integration tests and E2E                              |
-| `AUTO_MIGRATE`                                 | `true`                                       | Apply pending migrations on boot                                                           |
-| `LLM_PROVIDER`                                 | `mock`                                       | `mock`, `openrouter`, `openai`, `anthropic` or `gemini` (see below)                        |
-| `COUNCIL_MODEL` / `SUBAGENT_MODEL`             | provider-specific                            | Models for council members and for sub-agents                                              |
-| `SESSION_TOKEN_BUDGET`                         | `auto`                                       | Fresh-token cap per session                                                                |
-| `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, not sent                                | Cache-only replay; sampling temperature (many current models reject one)                   |
-| `SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`     | `8787`, `127.0.0.1`, `http://localhost:3000` | API address and the browser origin(s) allowed by CORS and the CSRF check (comma-separated) |
-| `SIGNUP_ENABLED`                               | `true`                                       | Whether new accounts can be created                                                        |
-| `TRUST_PROXY`                                  | `false`                                      | Proxy hops trusted for the client IP (`true` = 1, behind the web proxy)                    |
-| `TIMING_SCALE`                                 | `1`                                          | Multiplies every pacing delay; `0` is instant (tests use `0.05`)                           |
-| `SESSION_IDLE_TIMEOUT_MINUTES`                 | `120`                                        | Idle live sessions are closed (still viewable, replayable and exportable)                  |
-| `COUNCIL_CONCURRENCY` / `SUBAGENT_CONCURRENCY` | `4` / `8`                                    | Engine calls in flight per session                                                         |
-| `VITE_API_URL`                                 | `http://localhost:8787`                      | API base URL, baked into the web bundle at build time (empty = same origin)                |
-| `API_INTERNAL_URL`                             | unset                                        | Web server only: API URL for server-side rendering and the `/api` proxy                    |
+| Variable                                       | Default                                      | Purpose                                                                                     |
+| ---------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` / `DATABASE_URL_TEST`           | local Docker Postgres on port 5442           | App database / the database used by integration tests and E2E                               |
+| `AUTO_MIGRATE`                                 | `true`                                       | Apply pending migrations on boot                                                            |
+| `LLM_PROVIDER`                                 | `mock`                                       | `mock`, `openrouter`, `openai`, `anthropic` or `gemini` (see below)                         |
+| `COUNCIL_MODEL` / `SUBAGENT_MODEL`             | provider-specific                            | Models for council members and for sub-agents                                               |
+| `SESSION_TOKEN_BUDGET`                         | `auto`                                       | Fresh-token cap per session                                                                 |
+| `LLM_REPLAY`, `LLM_TEMPERATURE`                | `0`, not sent                                | Cache-only replay; sampling temperature (many current models reject one)                    |
+| `SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`     | `8787`, `127.0.0.1`, `http://localhost:3000` | API address and the browser origin(s) allowed by CORS and the CSRF check (comma-separated)  |
+| `SIGNUP_ENABLED`                               | `true`                                       | Whether new accounts can be created                                                         |
+| `TRUST_PROXY`                                  | `false`                                      | Proxy hops trusted for the client IP (`true` = 1, behind the web proxy)                     |
+| `AUTH_SECRET`                                  | none                                         | At least 32 characters; encrypts users' saved OpenRouter keys. Unset = keys cannot be saved |
+| `PLATFORM_KEY_FOR_USERS`                       | `false`                                      | Let signed-in users without a key use the server's `LLM_PROVIDER` (the operator pays)       |
+| `MODELS_FIXTURE`                               | none                                         | A saved OpenRouter `/models` response to serve offline (tests); also skips key checks       |
+| `TIMING_SCALE`                                 | `1`                                          | Multiplies every pacing delay; `0` is instant (tests use `0.05`)                            |
+| `SESSION_IDLE_TIMEOUT_MINUTES`                 | `120`                                        | Idle live sessions are closed (still viewable, replayable and exportable)                   |
+| `COUNCIL_CONCURRENCY` / `SUBAGENT_CONCURRENCY` | `4` / `8`                                    | Engine calls in flight per session                                                          |
+| `VITE_API_URL`                                 | `http://localhost:8787`                      | API base URL, baked into the web bundle at build time (empty = same origin)                 |
+| `API_INTERNAL_URL`                             | unset                                        | Web server only: API URL for server-side rendering and the `/api` proxy                     |
 
 ## Trying the three workflows
 
@@ -123,9 +126,17 @@ Mock mode is enough: the assistant then runs in demo mode with a fixed set of co
 
 With a live provider you can talk to it freely ("design a council to review vendor contracts"). See [docs/ASSISTANT.md](docs/ASSISTANT.md) for the full command list, limits and API. These flows are covered end to end by `e2e/tests/assistant.spec.ts`.
 
+## Models and keys
+
+Each account brings its own model access:
+
+- **Guests** run the built-in templates on the offline demo engine.
+- **Signed-in users** save their own OpenRouter key under **Settings**. The key is checked with OpenRouter, stored encrypted with `AUTH_SECRET`, and never shown again (only its last four characters). Their sessions and assistant then run on that key, so they pay for their own usage. Without a key they get the demo engine, unless the operator sets `PLATFORM_KEY_FOR_USERS=true` to let them use the server's own provider settings below.
+- **Model choice.** A council can name a model for its members and one for its sub-agents (`models.member`, `models.subAgent`), and any member or sub-agent can name its own (`model`). Anything left unset inherits, most specific first: sub-agent → council → the user's default models (Settings) → the server's `COUNCIL_MODEL` / `SUBAGENT_MODEL` when it runs on OpenRouter → `google/gemini-3.8-flash` / `anthropic/claude-haiku-5.5`. `GET /api/models` lists the OpenRouter models that can run a council (those with structured outputs), with prices, cached for an hour.
+
 ## LLM providers
 
-The app runs on the deterministic **mock** engine by default. To use a live model, set `LLM_PROVIDER` and the provider's variables in `.env` (see `.env.example`). The server checks them at boot and lists anything missing.
+These settings configure the server's own provider: used for every session in a local single-user setup, and for signed-in users without a key when `PLATFORM_KEY_FOR_USERS=true`. The app runs on the deterministic **mock** engine by default. To use a live model, set `LLM_PROVIDER` and the provider's variables in `.env` (see `.env.example`). The server checks them at boot and lists anything missing.
 
 | Provider               | Required                                                                     | Notes                                                                                                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -149,14 +160,20 @@ All routes are under `/api`. Errors always have the shape `{ "error": "<CODE>", 
 | Method & path                                    | Purpose                                                                                   | Success              | Notable errors                                               |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------ |
 | `GET /health`                                    | Service and database status                                                               | 200 / 503            |                                                              |
-| `GET /councils`                                  | Council summaries, presets first                                                          | 200                  |                                                              |
+| `POST /auth/signup`, `POST /auth/login`          | `{ email, password, displayName? }`; sets the session cookie                              | 201 / 200            | 409 `EMAIL_TAKEN`, 401 `INVALID_CREDENTIALS`, 429            |
+| `POST /auth/logout`, `GET /auth/me`              | End the session; who is signed in (`user` is null for guests)                             | 204 / 200            |                                                              |
+| `GET /me/settings`, `PUT /me/settings`           | The user's key status, default models and model access; set `{ defaultModels }`           | 200                  | 401 `AUTH_REQUIRED`, 422                                     |
+| `PUT /me/openrouter-key`, `DELETE …`             | Save `{ key }` (checked with OpenRouter, stored encrypted) or remove it                   | 200                  | 422 rejected key, 502, 503 `KEY_STORAGE_UNAVAILABLE`         |
+| `GET /models`                                    | OpenRouter models that can run a council, with prices                                     | 200                  | 503 `MODELS_UNAVAILABLE`                                     |
+| `GET /councils`                                  | Council summaries: templates, then your own                                               | 200                  |                                                              |
+| `POST /councils/:id/clone`                       | Copy a template (or your council) into a new council you own; `{ id?, name? }`            | 201                  | 404, 409                                                     |
 | `GET /councils/:id`                              | Full council config                                                                       | 200                  | 404 `COUNCIL_NOT_FOUND`                                      |
 | `POST /councils`                                 | Create a user council                                                                     | 201                  | 422 `VALIDATION_FAILED` (field issues), 409 `COUNCIL_EXISTS` |
 | `PUT /councils/:id`                              | Replace a user council                                                                    | 200                  | 403 `PRESET_READ_ONLY`, 422 id change                        |
 | `DELETE /councils/:id`                           | Delete a user council                                                                     | 204                  | 403 `PRESET_READ_ONLY`                                       |
 | `POST /councils/validate`                        | Dry-run validation for the editor                                                         | 200 `{ ok, issues }` |                                                              |
 | `POST /sessions`                                 | Start a session `{ councilId, mode, prompt, seed?, pacing? }`                             | 201                  | 404 `COUNCIL_NOT_FOUND`, 422                                 |
-| `GET /sessions`                                  | Recent sessions                                                                           | 200                  |                                                              |
+| `GET /sessions`                                  | Your recent sessions                                                                      | 200                  |                                                              |
 | `GET /sessions/:id`                              | Metadata, status and the reduced session view                                             | 200                  | 404 `SESSION_NOT_FOUND`                                      |
 | `GET /sessions/:id/stream`                       | Server-Sent Events; resumes after `Last-Event-ID` or `?after=`; ends with `event: end`    | 200                  | 404, 422                                                     |
 | `POST /sessions/:id/spotlight`                   | `{ agentId \| null }`                                                                     | 204                  | 409 `INVALID_STATE`, 422 `UNKNOWN_AGENT`                     |
@@ -166,6 +183,8 @@ All routes are under `/api`. Errors always have the shape `{ "error": "<CODE>", 
 | `POST /sessions/:id/pacing`                      | `{ speed?, paused?, step? }`                                                              | 204                  | 422                                                          |
 | `POST /sessions/:id/close`                       | End the session                                                                           | 204                  |                                                              |
 | `GET /sessions/:id/export?format=json\|md\|html` | Download the session                                                                      | 200                  | 404, 422                                                     |
+
+Creating, changing and deleting councils needs an account (401 `AUTH_REQUIRED`). Other people's councils and sessions answer 404 everywhere. See [ARCHITECTURE.md](docs/ARCHITECTURE.md#accounts-and-access).
 
 Commands on a session that has ended (closed, idle-timed-out, or interrupted by a server restart) return 409 `SESSION_NOT_LIVE`; it can still be streamed and exported.
 

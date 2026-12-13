@@ -31,6 +31,10 @@ services:
       SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
       # The API is reached only through the web proxy, which forwards the edge's X-Forwarded-For.
       TRUST_PROXY: ${TRUST_PROXY:-true}
+      # Encrypts users' saved OpenRouter keys; Coolify generates it once and keeps it.
+      AUTH_SECRET: ${SERVICE_BASE64_64_AUTHSECRET}
+      # Users bring their own OpenRouter key; the server's key is not shared with them.
+      PLATFORM_KEY_FOR_USERS: ${PLATFORM_KEY_FOR_USERS:-false}
       LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       COUNCIL_MODEL: ${COUNCIL_MODEL:-google/gemini-3.8-flash}

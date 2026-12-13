@@ -85,6 +85,32 @@ const EnvSchema = z
     /** Whether new accounts can be created; turn off to close registration. */
     SIGNUP_ENABLED: bool(true),
     /**
+     * Encrypts users' saved OpenRouter keys. Without it, keys cannot be saved. Changing it
+     * makes saved keys unreadable (users re-enter them).
+     */
+    AUTH_SECRET: z
+      .string()
+      .optional()
+      .transform((raw, ctx) => {
+        const value = raw?.trim() ?? '';
+        if (value === '') return null;
+        if (value.length < 32) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'AUTH_SECRET must be at least 32 characters (try `openssl rand -base64 48`)',
+          });
+          return z.NEVER;
+        }
+        return value;
+      }),
+    /**
+     * Let signed-in users without their own key use the server's LLM_PROVIDER settings
+     * (the operator pays). Off by default: on a public site anyone could spend the key.
+     */
+    PLATFORM_KEY_FOR_USERS: bool(false),
+    /** A saved OpenRouter /models response to serve instead of calling OpenRouter (tests). */
+    MODELS_FIXTURE: optionalString,
+    /**
      * Proxy hops in front of the API whose X-Forwarded-For entries are trusted, so login
      * throttling sees client IPs. `true` = 1 (the bundled web proxy, which forwards the
      * header the edge proxy set). Trusting more hops than exist lets clients spoof their IP.
@@ -225,8 +251,17 @@ export interface ServerConfig {
   /** Run pending migrations on boot (local convenience; disable for managed deploys). */
   autoMigrate: boolean;
   llm: LlmConfig;
+  /** How signed-in users reach models (see modules/llm-access). */
+  userLlm: {
+    /** Users without a key of their own may use the server's provider settings. */
+    platformForUsers: boolean;
+    /** Offline stand-in for OpenRouter's model list. */
+    modelsFixture: string | null;
+  };
   auth: {
     signupEnabled: boolean;
+    /** Encrypts saved user keys; null = keys cannot be saved. */
+    secret: string | null;
     /** Trusted proxy hops (0 = use the socket address). */
     trustProxy: number;
     /** Session cookies are `Secure` whenever the web origin is https. */
@@ -274,8 +309,13 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
       anthropic: { apiKey: e.ANTHROPIC_API_KEY },
       gemini: { apiKey: e.GEMINI_API_KEY },
     },
+    userLlm: {
+      platformForUsers: e.PLATFORM_KEY_FOR_USERS,
+      modelsFixture: e.MODELS_FIXTURE,
+    },
     auth: {
       signupEnabled: e.SIGNUP_ENABLED,
+      secret: e.AUTH_SECRET,
       trustProxy: e.TRUST_PROXY,
       secureCookies: e.WEB_ORIGIN.every((o) => o.startsWith('https://')),
     },

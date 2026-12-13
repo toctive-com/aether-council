@@ -27,7 +27,13 @@ describe('loadServerConfig', () => {
   it('defaults auth to open signup, no proxy trust and plain-http cookies locally', () => {
     const cfg = loadServerConfig({});
     expect(cfg.webOrigins).toEqual(['http://localhost:3000']);
-    expect(cfg.auth).toEqual({ signupEnabled: true, trustProxy: 0, secureCookies: false });
+    expect(cfg.auth).toEqual({
+      signupEnabled: true,
+      secret: null,
+      trustProxy: 0,
+      secureCookies: false,
+    });
+    expect(cfg.userLlm).toEqual({ platformForUsers: false, modelsFixture: null });
   });
 
   it('accepts several web origins; the first is canonical and https makes cookies Secure', () => {
@@ -38,9 +44,20 @@ describe('loadServerConfig', () => {
     });
     expect(cfg.webOrigin).toBe('https://a.example.com');
     expect(cfg.webOrigins).toEqual(['https://a.example.com', 'https://b.example.com']);
-    expect(cfg.auth).toEqual({ signupEnabled: false, trustProxy: 1, secureCookies: true });
+    expect(cfg.auth).toMatchObject({ signupEnabled: false, trustProxy: 1, secureCookies: true });
     expect(loadServerConfig({ TRUST_PROXY: '2' }).auth.trustProxy).toBe(2);
     expect(() => loadServerConfig({ TRUST_PROXY: 'yes' })).toThrow(/TRUST_PROXY must be/);
+  });
+
+  it('reads the key-encryption secret and user model access settings', () => {
+    const cfg = loadServerConfig({
+      AUTH_SECRET: 's'.repeat(40),
+      PLATFORM_KEY_FOR_USERS: 'true',
+      MODELS_FIXTURE: '/tmp/models.json',
+    });
+    expect(cfg.auth.secret).toBe('s'.repeat(40));
+    expect(cfg.userLlm).toEqual({ platformForUsers: true, modelsFixture: '/tmp/models.json' });
+    expect(() => loadServerConfig({ AUTH_SECRET: 'short' })).toThrow(/at least 32 characters/);
   });
 
   it('rejects a web origin that is not an origin', () => {

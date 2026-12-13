@@ -35,18 +35,20 @@ bundle (default empty = same origin).
 
 ## Environment
 
-| Variable                    | Service | Notes                                                                                                                                                                                                                                          |
-| --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SERVICE_PASSWORD_POSTGRES` | all     | Database password. Coolify generates it; set it yourself elsewhere.                                                                                                                                                                            |
-| `OPENROUTER_API_KEY`        | server  | Secret. Required when `LLM_PROVIDER=openrouter`.                                                                                                                                                                                               |
-| `LLM_PROVIDER`              | server  | Default `openrouter` in the production stack; `mock` runs the free demo engine.                                                                                                                                                                |
-| `COUNCIL_MODEL`             | server  | Default `google/gemini-3.8-flash` (council members and the assistant).                                                                                                                                                                         |
-| `SUBAGENT_MODEL`            | server  | Default `anthropic/claude-haiku-5.5`.                                                                                                                                                                                                          |
-| `SESSION_TOKEN_BUDGET`      | server  | Default `auto`.                                                                                                                                                                                                                                |
-| `WEB_ORIGIN`                | server  | Public URL(s) of the app, comma-separated (CORS and the CSRF Origin check); default `https://aether.toctive.com`. **Every domain the app is served on must be listed**, or sign-in and every other write from that domain is refused with 403. |
-| `SIGNUP_ENABLED`            | server  | Default `true`; `false` closes registration.                                                                                                                                                                                                   |
-| `TRUST_PROXY`               | server  | Default `true` (one hop: the web proxy), so login throttling sees client IPs.                                                                                                                                                                  |
-| `API_INTERNAL_URL`          | web     | Set by the stack to `http://server:8787`.                                                                                                                                                                                                      |
+| Variable                    | Service | Notes                                                                                                                                                                                                                                             |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SERVICE_PASSWORD_POSTGRES` | all     | Database password. Coolify generates it; set it yourself elsewhere.                                                                                                                                                                               |
+| `OPENROUTER_API_KEY`        | server  | Secret. Required when `LLM_PROVIDER=openrouter`. With `PLATFORM_KEY_FOR_USERS=false` it is never used for signed-in users, who run on their own keys.                                                                                             |
+| `LLM_PROVIDER`              | server  | Default `openrouter` in the production stack; `mock` runs the free demo engine.                                                                                                                                                                   |
+| `COUNCIL_MODEL`             | server  | Default `google/gemini-3.8-flash` (council members and the assistant).                                                                                                                                                                            |
+| `SUBAGENT_MODEL`            | server  | Default `anthropic/claude-haiku-5.5`.                                                                                                                                                                                                             |
+| `SESSION_TOKEN_BUDGET`      | server  | Default `auto`.                                                                                                                                                                                                                                   |
+| `WEB_ORIGIN`                | server  | Public URL(s) of the app, comma-separated (CORS and the CSRF Origin check); default `https://aether.toctive.com`. **Every domain the app is served on must be listed**, or sign-in and every other write from that domain is refused with 403.    |
+| `SIGNUP_ENABLED`            | server  | Default `true`; `false` closes registration.                                                                                                                                                                                                      |
+| `TRUST_PROXY`               | server  | Default `true` (one hop: the web proxy), so login throttling sees client IPs.                                                                                                                                                                     |
+| `AUTH_SECRET`               | server  | Encrypts users' saved OpenRouter keys. The stack takes it from Coolify's generated `SERVICE_BASE64_64_AUTHSECRET`; elsewhere set 32+ random characters. **Keep it stable**: changing it makes saved keys unreadable and users must re-enter them. |
+| `PLATFORM_KEY_FOR_USERS`    | server  | Default `false`: users run on their own OpenRouter key (or the demo). `true` lets keyless users spend the server's `OPENROUTER_API_KEY`.                                                                                                          |
+| `API_INTERNAL_URL`          | web     | Set by the stack to `http://server:8787`.                                                                                                                                                                                                         |
 
 Any other variable from the [configuration table](../README.md#configuration) can be added
 to the `server` service the same way.
@@ -74,7 +76,6 @@ The app is deployed as a **Docker Compose** resource built from this repository:
    needed. `SERVICE_PASSWORD_POSTGRES` is generated by Coolify.
 4. Deploy. Coolify waits for the health checks (postgres → server → web).
 
-There is no login: everyone who can reach the URL can run sessions, use the assistant and
-edit or delete user councils (built-in councils are read-only), and live sessions spend the
-OpenRouter key. Cap the key's spending limit at OpenRouter, or deploy with
-`LLM_PROVIDER=mock`.
+Anyone can sign up (`SIGNUP_ENABLED=false` closes registration). Guests run the built-in
+templates on the demo engine; signed-in users run on the OpenRouter key they save under
+Settings, so the server's own key is not spent on them unless `PLATFORM_KEY_FOR_USERS=true`.

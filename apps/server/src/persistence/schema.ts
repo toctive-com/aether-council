@@ -194,3 +194,19 @@ export const authSessions = pgTable(
     index('auth_sessions_expires_at_idx').on(t.expiresAt),
   ],
 );
+
+/**
+ * Per-account LLM settings. The OpenRouter key is stored sealed (auth/secret-box.ts, bound
+ * to the user id); `openrouter_key_last4` is all that is ever shown back.
+ */
+export const userSettings = pgTable('user_settings', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  openrouterKeySealed: text('openrouter_key_sealed'),
+  openrouterKeyLast4: text('openrouter_key_last4'),
+  openrouterKeySavedAt: timestamp('openrouter_key_saved_at', { withTimezone: true }),
+  defaultMemberModel: text('default_member_model'),
+  defaultSubAgentModel: text('default_sub_agent_model'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

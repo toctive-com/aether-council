@@ -5,6 +5,8 @@ export type ModelTier = 'council' | 'subagent';
 /** One single-turn, schema-constrained completion. Prompts embed any history as text. */
 export interface LlmRequest {
   readonly tier: ModelTier;
+  /** A specific model for this call; unset = the client's model for `tier`. */
+  readonly model?: string;
   readonly system: string;
   readonly user: string;
   /** JSON Schema the reply must match (strict object shapes, no optional properties). */
@@ -53,3 +55,7 @@ export class LlmError extends Error {
 
 export const modelFor = (client: Pick<LlmClient, 'models'>, tier: ModelTier) =>
   tier === 'council' ? client.models.council : client.models.subAgent;
+
+/** The model a request runs on: its own, else the client's model for its tier. */
+export const modelOf = (client: Pick<LlmClient, 'models'>, request: LlmRequest) =>
+  request.model ?? modelFor(client, request.tier);

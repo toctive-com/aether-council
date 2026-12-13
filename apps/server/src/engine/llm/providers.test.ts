@@ -118,6 +118,20 @@ describe('OpenRouter / OpenAI-compatible client', () => {
     expect(calls[0]!.body).not.toHaveProperty('provider');
   });
 
+  it("sends a request's own model instead of the tier default", async () => {
+    const { fn, calls } = fakeFetch(openAiReply('{}'));
+    const client = new OpenAiCompatibleClient({
+      provider: 'openai',
+      apiKey: 'k',
+      baseURL: 'http://local/v1',
+      models,
+      temperature: null,
+      fetch: fn,
+    });
+    await client.complete(request({ tier: 'subagent', model: 'vendor/picked' }));
+    expect(calls[0]!.body.model).toBe('vendor/picked');
+  });
+
   it.each([
     [
       'a refusal',

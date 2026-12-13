@@ -120,9 +120,14 @@ function fakeModel(overrides: ((request: LlmRequest, call: number) => unknown)[]
   return { client, requests };
 }
 
-async function run(mode: SessionMode, llm: LlmClient, warnings: string[] = []) {
+async function run(
+  mode: SessionMode,
+  llm: LlmClient,
+  warnings: string[] = [],
+  config: typeof council = council,
+) {
   const session = new CouncilSession({
-    council,
+    council: config,
     mode,
     prompt: PROMPT,
     engine: new LlmCouncilEngine(llm, { warn: (m) => warnings.push(m) }),
@@ -301,5 +306,39 @@ describe('LlmCouncilEngine', () => {
       true,
     );
     expect(session.status).toBe('awaiting_user');
+  });
+
+  it("sends each member's and sub-agent's chosen model, and inherits when none is chosen", async () => {
+    const config = structuredClone(council);
+    config.models = { member: 'vendor/member-default', subAgent: 'vendor/sub-default' };
+    const [chosen, inherited] = config.agents;
+    chosen!.model = 'vendor/chosen-member';
+    chosen!.subAgents[0]!.model = 'vendor/chosen-sub';
+    const { client, requests } = fakeModel();
+    await run('problem', client, [], config);
+
+    // A member's own calls are the ones whose prompt lists its own scope tags.
+    const modelsOfMember = (agent: typeof chosen) =>
+      new Set(
+        requests
+          .filter(
+            (r) =>
+              r.schema.name === 'council_turn' &&
+              ownTags(r.system).includes(agent!.scope.in[0]!.tag),
+          )
+          .map((r) => r.model),
+      );
+    expect(modelsOfMember(chosen)).toEqual(new Set(['vendor/chosen-member']));
+    expect(modelsOfMember(inherited)).toEqual(new Set(['vendor/member-default']));
+    const subModels = new Set(
+      requests.filter((r) => r.schema.name === 'subagent_finding').map((r) => r.model),
+    );
+    expect(subModels).toEqual(new Set(['vendor/chosen-sub', 'vendor/sub-default']));
+  });
+
+  it('leaves the model unset when the council names none (the client default applies)', async () => {
+    const { client, requests } = fakeModel();
+    await run('problem', client);
+    expect(requests.every((r) => r.model === undefined)).toBe(true);
   });
 });

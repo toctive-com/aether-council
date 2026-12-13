@@ -371,32 +371,50 @@ describe('session ownership', () => {
   });
 });
 
-describe('guest sessions', () => {
-  it('always run on the offline demo engine, never the configured one', async () => {
+describe('which engine a session gets', () => {
+  async function withSpyEngine(env: Record<string, string>) {
     const calls: number[] = [];
-    const paid = await startApp({
+    const spied = await startApp({
+      env,
       engineFactory: (context) => {
         calls.push(context.agentCount);
         return new MockCouncilEngine();
       },
     });
-    try {
-      const payload = { councilId: 'strategy-council', mode: 'problem', prompt: 'Demo?', seed: 3 };
-      const guest = await paid.inject({ method: 'POST', url: '/api/sessions', payload });
-      expect(guest.statusCode).toBe(201);
-      expect(calls).toEqual([]);
-
-      const { cookie } = await signUp(paid, 'paid-user@example.com');
-      const member = await paid.inject({
+    const payload = { councilId: 'strategy-council', mode: 'problem', prompt: 'Which?', seed: 3 };
+    const start = (cookie?: string) =>
+      spied.inject({
         method: 'POST',
         url: '/api/sessions',
         payload,
-        headers: { cookie },
+        ...(cookie ? { headers: { cookie } } : {}),
       });
-      expect(member.statusCode).toBe(201);
+    return { app: spied, calls, start };
+  }
+
+  it('guests always run on the offline demo engine, never the configured one', async () => {
+    const { app: spied, calls, start } = await withSpyEngine({ PLATFORM_KEY_FOR_USERS: 'true' });
+    try {
+      expect((await start()).statusCode).toBe(201);
+      expect(calls).toEqual([]);
+      const { cookie } = await signUp(spied, 'platform-user@example.com');
+      expect((await start(cookie)).statusCode).toBe(201);
       expect(calls).toEqual([6]);
     } finally {
-      await paid.close();
+      await spied.close();
+    }
+  });
+
+  it('signed-in users without a key get the demo unless the operator shares the platform', async () => {
+    const { app: spied, calls, start } = await withSpyEngine({});
+    try {
+      const { cookie } = await signUp(spied, 'keyless-user@example.com');
+      const res = await start(cookie);
+      expect(res.statusCode).toBe(201);
+      expect(res.json<{ session: { providerKind: string } }>().session.providerKind).toBe('mock');
+      expect(calls).toEqual([]);
+    } finally {
+      await spied.close();
     }
   });
 });

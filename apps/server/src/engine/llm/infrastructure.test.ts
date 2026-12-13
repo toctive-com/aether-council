@@ -85,6 +85,13 @@ describe('CachingLlmClient', () => {
     expect(complete).toHaveBeenCalledTimes(3);
     expect(store.size()).toBe(3);
     expect(cacheKey(client, request(), 0)).not.toBe(cacheKey(client, request(), 0.7));
+    // A chosen model is a different request; naming the tier default explicitly is the same.
+    expect(cacheKey(client, request({ model: 'vendor/other' }), 0)).not.toBe(
+      cacheKey(client, request(), 0),
+    );
+    expect(cacheKey(client, request({ model: client.models.council }), 0)).toBe(
+      cacheKey(client, request(), 0),
+    );
   });
 
   it('never calls the provider in replay mode', async () => {

@@ -1,19 +1,17 @@
-import { Logger, Module, type DynamicModule } from '@nestjs/common';
-import { ASSISTANT_BRAIN, DATABASE, SERVER_CONFIG } from '../../common/tokens.js';
-import type { ServerConfig } from '../../config.js';
+import { Module, type DynamicModule } from '@nestjs/common';
 import type { AssistantBrain } from '../../assistant/brain.js';
-import { selectAssistantBrain } from '../../assistant/select-brain.js';
+import { ASSISTANT_BRAINS, DATABASE } from '../../common/tokens.js';
 import { AssistantRepository } from '../../persistence/assistant-repository.js';
 import type { DatabaseHandle } from '../../persistence/db.js';
-import { LlmCacheRepository } from '../../persistence/llm-cache-repository.js';
+import { LlmAccessService } from '../llm-access/llm-access.service.js';
 import { SessionsModule } from '../sessions/sessions.module.js';
 import { AssistantController } from './assistant.controller.js';
-import { AssistantService } from './assistant.service.js';
+import { AssistantService, type AssistantBrainSource } from './assistant.service.js';
 
 /** The platform assistant: `/api/assistant`. */
 @Module({})
 export class AssistantModule {
-  /** `brain` replaces the configured one (tests). */
+  /** `brain` answers every user instead of their own model access (tests). */
   static register(brain?: AssistantBrain): DynamicModule {
     return {
       module: AssistantModule,
@@ -26,29 +24,14 @@ export class AssistantModule {
           inject: [DATABASE],
           useFactory: (handle: DatabaseHandle) => new AssistantRepository(handle.db),
         },
-        brain
-          ? { provide: ASSISTANT_BRAIN, useValue: brain }
-          : {
-              provide: ASSISTANT_BRAIN,
-              inject: [SERVER_CONFIG, DATABASE],
-              useFactory: (config: ServerConfig, handle: DatabaseHandle): AssistantBrain => {
-                const logger = new Logger('Assistant');
-                const selected = selectAssistantBrain(
-                  config.llm,
-                  new LlmCacheRepository(handle.db),
-                  (error) =>
-                    logger.warn(
-                      `Could not store an LLM response: ${error instanceof Error ? error.message : 'unknown error'}`,
-                    ),
-                );
-                logger.log(
-                  selected.kind === 'rules'
-                    ? 'Assistant uses the deterministic command interpreter (mock mode)'
-                    : `Assistant uses ${selected.provider}: ${selected.model}`,
-                );
-                return selected;
-              },
-            },
+        {
+          provide: ASSISTANT_BRAINS,
+          inject: [LlmAccessService],
+          useFactory: (access: LlmAccessService): AssistantBrainSource => ({
+            forUser: (userId) =>
+              brain ? Promise.resolve(brain) : access.assistantBrainFor(userId),
+          }),
+        },
       ],
     };
   }

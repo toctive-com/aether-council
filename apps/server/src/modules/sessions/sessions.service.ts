@@ -10,10 +10,8 @@ import {
 import { reduceEvents, type CouncilEvent, type SessionView } from '@aether/shared';
 import { canSeeCouncil, canSeeSession } from '../../auth/access.js';
 import { ApiError } from '../../common/api-error.js';
-import { CLOCK, ENGINE_FACTORY, SERVER_CONFIG } from '../../common/tokens.js';
+import { CLOCK, SERVER_CONFIG } from '../../common/tokens.js';
 import type { ServerConfig } from '../../config.js';
-import type { EngineFactory } from '../../engine/engine-factory.js';
-import { MockCouncilEngine } from '../../mock/mock-engine.js';
 import type { Clock } from '../../orchestrator/clock.js';
 import {
   CouncilSession,
@@ -24,6 +22,7 @@ import { CouncilsRepository } from '../../persistence/councils-repository.js';
 import { EventPersister } from '../../persistence/event-persister.js';
 import type { StoredSessionStatus } from '../../persistence/schema.js';
 import { SessionsRepository, type SessionRecord } from '../../persistence/sessions-repository.js';
+import { LlmAccessService } from '../llm-access/llm-access.service.js';
 import type { CreateSessionBody, PacingBody } from './sessions.dto.js';
 
 /** Status as the API reports it: live statuses, or the stored one for sessions no longer in memory. */
@@ -69,7 +68,7 @@ export class SessionsService
 
   constructor(
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
-    @Inject(ENGINE_FACTORY) private readonly createEngine: EngineFactory,
+    private readonly llmAccess: LlmAccessService,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly councils: CouncilsRepository,
     private readonly sessions: SessionsRepository,
@@ -110,20 +109,18 @@ export class SessionsService
 
   /**
    * Starts a session for `userId` (null = a guest). Guests may run templates only, and
-   * always on the offline demo engine: live models cost money and need an account.
+   * always on the offline demo engine; signed-in users get the engine their model access
+   * allows (their own OpenRouter key, the platform's, or the demo). See LlmAccessService.
    */
   async create(body: CreateSessionBody, userId: string | null): Promise<SessionDetail> {
     const council = await this.councils.get(body.councilId);
     if (!council || !canSeeCouncil(council, userId))
       throw ApiError.notFound('COUNCIL_NOT_FOUND', `No council "${body.councilId}"`);
 
-    const engine =
-      userId === null
-        ? new MockCouncilEngine()
-        : this.createEngine({
-            agentCount: council.config.agents.length,
-            subAgentCount: council.config.agents.reduce((n, a) => n + a.subAgents.length, 0),
-          });
+    const engine = await this.llmAccess.engineFor(userId, {
+      agentCount: council.config.agents.length,
+      subAgentCount: council.config.agents.reduce((n, a) => n + a.subAgents.length, 0),
+    });
     const scale = this.config.timingScale;
     const session = new CouncilSession({
       council: council.config,

@@ -1,4 +1,11 @@
-import type { AgentId, CouncilAgent, EventPayload, SubAgentId } from '@aether/shared';
+import {
+  memberModelOf,
+  subAgentModelOf,
+  type AgentId,
+  type CouncilAgent,
+  type EventPayload,
+  type SubAgentId,
+} from '@aether/shared';
 import { Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import type { AgentDraft } from '../agents/scope-guardrail.js';
@@ -65,7 +72,14 @@ export class LlmCouncilEngine implements CouncilEngine {
     const sub = agent.subAgents.find((s) => s.id === request.subAgentId);
     if (!sub) throw new Error(`"${request.subAgentId}" is not a sub-agent of "${agent.id}"`);
     const prompt = prompts.subAgent(session.index, agent, sub, session.mode, session.prompt);
-    const out = await this.ask('subagent', prompt, OUTPUTS.finding, session, options);
+    const out = await this.ask(
+      'subagent',
+      prompt,
+      OUTPUTS.finding,
+      session,
+      options,
+      subAgentModelOf(session.index.council, sub),
+    );
     return {
       findingSummary: clip(out.findingSummary, LIMITS.finding) || 'No finding reported.',
       severity: out.severity,
@@ -94,7 +108,16 @@ export class LlmCouncilEngine implements CouncilEngine {
             request.findings,
             request.repairFeedback,
           );
-    return toDraft(await this.ask('council', prompt, OUTPUTS.draft, session, options));
+    return toDraft(
+      await this.ask(
+        'council',
+        prompt,
+        OUTPUTS.draft,
+        session,
+        options,
+        memberModelOf(session.index.council, agent),
+      ),
+    );
   }
 
   async draftChallenge(
@@ -110,7 +133,16 @@ export class LlmCouncilEngine implements CouncilEngine {
       request.target,
       request.repairFeedback,
     );
-    return toDraft(await this.ask('council', prompt, OUTPUTS.draft, session, options));
+    return toDraft(
+      await this.ask(
+        'council',
+        prompt,
+        OUTPUTS.draft,
+        session,
+        options,
+        memberModelOf(session.index.council, agent),
+      ),
+    );
   }
 
   async draftDefense(
@@ -127,7 +159,16 @@ export class LlmCouncilEngine implements CouncilEngine {
       request.challenge,
       request.repairFeedback,
     );
-    return toDraft(await this.ask('council', prompt, OUTPUTS.draft, session, options));
+    return toDraft(
+      await this.ask(
+        'council',
+        prompt,
+        OUTPUTS.draft,
+        session,
+        options,
+        memberModelOf(session.index.council, agent),
+      ),
+    );
   }
 
   async draftReply(
@@ -158,7 +199,16 @@ export class LlmCouncilEngine implements CouncilEngine {
             trigger.triggeringClaim,
             request.repairFeedback,
           );
-    return toDraft(await this.ask('council', prompt, OUTPUTS.draft, session, options));
+    return toDraft(
+      await this.ask(
+        'council',
+        prompt,
+        OUTPUTS.draft,
+        session,
+        options,
+        memberModelOf(session.index.council, agent),
+      ),
+    );
   }
 
   async draftPlanSteps(
@@ -172,7 +222,14 @@ export class LlmCouncilEngine implements CouncilEngine {
       request.findings,
       request.repairFeedback,
     );
-    const out = await this.ask('council', prompt, OUTPUTS.planSteps, session, options);
+    const out = await this.ask(
+      'council',
+      prompt,
+      OUTPUTS.planSteps,
+      session,
+      options,
+      memberModelOf(session.index.council, agent),
+    );
     return out.steps.map((s) => ({
       title: clip(s.title, LIMITS.title),
       scopeTag: s.scopeTag,
@@ -194,7 +251,14 @@ export class LlmCouncilEngine implements CouncilEngine {
       request.ownSteps,
       request.otherSteps,
     );
-    const out = await this.ask('council', prompt, OUTPUTS.links, session, options);
+    const out = await this.ask(
+      'council',
+      prompt,
+      OUTPUTS.links,
+      session,
+      options,
+      memberModelOf(session.index.council, agent),
+    );
     const known = new Set([...request.ownSteps, ...request.otherSteps].map((s) => s.id));
     // Unknown ids are dropped here; the plan builder still reports anything left dangling.
     return out.links.map((l) => ({
@@ -215,7 +279,15 @@ export class LlmCouncilEngine implements CouncilEngine {
     if (request.candidates.length === 0) return [];
     const speaker = this.agent(session, request.speakerId);
     const prompt = prompts.pingReview(session.index, speaker, request.claims, request.candidates);
-    const out = await this.ask('subagent', prompt, OUTPUTS.pingReview, session, options);
+    const out = await this.ask(
+      'subagent',
+      prompt,
+      OUTPUTS.pingReview,
+      session,
+      options,
+      // A council-level check, not one sub-agent's: the council's sub-agent default applies.
+      session.index.council.models?.subAgent,
+    );
     const decisions = new Map(out.decisions.map((d) => [d.councilAgentId, d]));
     return request.candidates.flatMap((c) => {
       const decision = decisions.get(c.councilAgentId);
@@ -227,17 +299,19 @@ export class LlmCouncilEngine implements CouncilEngine {
 
   /* ------------------------------------------------------------------ */
 
+  /** One structured call. `model` is the council's choice; unset = the client's tier default. */
   private async ask<S extends z.ZodType>(
     tier: ModelTier,
     prompt: { system: string; user: string },
     output: OutputSpec<S>,
     session: EngineSession,
-    options?: CallOptions,
+    options: CallOptions | undefined,
+    model: string | undefined,
   ): Promise<z.infer<S>> {
     try {
-      return await this.askOnce(tier, prompt, output, session, options);
+      return await this.askOnce(tier, prompt, output, session, options, model);
     } catch (error) {
-      throw this.reportFailure(error, tier, output.name, options);
+      throw this.reportFailure(error, tier, model, output.name, options);
     }
   }
 
@@ -249,12 +323,14 @@ export class LlmCouncilEngine implements CouncilEngine {
   private reportFailure(
     error: unknown,
     tier: ModelTier,
+    chosenModel: string | undefined,
     output: string,
     options: CallOptions | undefined,
   ): unknown {
     if (options?.signal?.aborted) return error;
     if (error instanceof LlmError && error.code === 'BUDGET_EXCEEDED') return error;
-    const model = tier === 'council' ? this.models.councilModel : this.models.subAgentModel;
+    const model =
+      chosenModel ?? (tier === 'council' ? this.models.councilModel : this.models.subAgentModel);
     this.logger.warn(
       describeLlmFailure(`Council ${output} call`, { provider: this.kind, model }, error),
     );
@@ -270,11 +346,13 @@ export class LlmCouncilEngine implements CouncilEngine {
     prompt: { system: string; user: string },
     output: OutputSpec<S>,
     session: EngineSession,
-    options?: CallOptions,
+    options: CallOptions | undefined,
+    model: string | undefined,
   ): Promise<z.infer<S>> {
     const send = (user: string) =>
       this.llm.complete({
         tier,
+        ...(model !== undefined ? { model } : {}),
         system: prompt.system,
         user,
         schema: { name: output.name, json: output.json },

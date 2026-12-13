@@ -5,7 +5,9 @@ import { CLOCK, ENGINE_FACTORY, SERVER_CONFIG } from './common/tokens.js';
 import type { AssistantBrain } from './assistant/brain.js';
 import type { ServerConfig } from './config.js';
 import type { EngineFactory } from './engine/engine-factory.js';
+import type { OpenRouterApi } from './openrouter/openrouter-api.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { LlmAccessModule } from './modules/llm-access/llm-access.module.js';
 import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { CouncilsModule } from './modules/councils/councils.module.js';
 import { EngineModule } from './modules/engine/engine.module.js';
@@ -19,8 +21,10 @@ export interface AppOverrides {
   clock?: Clock;
   /** Replaces the configured reasoning backend (tests). */
   engineFactory?: EngineFactory;
-  /** Replaces the assistant brain chosen from LLM_PROVIDER (tests). */
+  /** Answers every user instead of their own model access (tests). */
   assistantBrain?: AssistantBrain;
+  /** Replaces OpenRouter's account API: key checks and the model list (tests). */
+  openRouterApi?: OpenRouterApi;
 }
 
 /** Process-wide configuration and infrastructure, available to every module. */
@@ -64,6 +68,9 @@ export class AppModule {
           ? EngineOverrideModule.register(overrides.engineFactory)
           : EngineModule,
         AuthModule,
+        LlmAccessModule.register(
+          overrides.openRouterApi ? { openRouterApi: overrides.openRouterApi } : {},
+        ),
         HealthModule,
         CouncilsModule,
         SessionsModule,

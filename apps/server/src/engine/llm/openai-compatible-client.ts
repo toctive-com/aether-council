@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { LlmError, modelFor, type LlmClient, type LlmRequest, type LlmResponse } from './types.js';
+import { LlmError, modelOf, type LlmClient, type LlmRequest, type LlmResponse } from './types.js';
 
 export interface OpenAiCompatibleOptions {
   provider: 'openai' | 'openrouter';
@@ -38,7 +38,7 @@ export class OpenAiCompatibleClient implements LlmClient {
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
-    const model = modelFor(this, request.tier);
+    const model = modelOf(this, request);
     const body = {
       model,
       messages: [

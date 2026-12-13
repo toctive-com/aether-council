@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import {
   LlmError,
-  modelFor,
+  modelOf,
   type LlmClient,
   type LlmRequest,
   type LlmResponse,
@@ -44,7 +44,7 @@ export class AnthropicClient implements LlmClient {
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
-    const model = modelFor(this, request.tier);
+    const model = modelOf(this, request);
     const withFallbacks = FALLBACK_MODELS.test(model);
     const response = await this.client.beta.messages.create(
       {
