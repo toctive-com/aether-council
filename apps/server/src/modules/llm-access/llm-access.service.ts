@@ -96,13 +96,17 @@ export class LlmAccessService {
         return new MockCouncilEngine();
       case 'platform':
         return this.platformEngines(context);
-      case 'own-key':
+      case 'own-key': {
+        const client = this.cached(access.client);
         return new LlmCouncilEngine(
           new BudgetedLlmClient(
-            this.cached(access.client),
+            client,
             resolveSessionBudget(this.config.llm.sessionTokenBudget, context),
           ),
+          undefined,
+          new BudgetedLlmClient(client, this.config.llm.headTokenBudget),
         );
+      }
     }
   }
 

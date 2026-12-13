@@ -37,6 +37,9 @@ const FIELD_LABEL: Record<string, string> = {
   model: 'Model',
   membersModel: "Members' model",
   subAgentsModel: "Sub-agents' model",
+  headName: 'Head of Council name',
+  headInstructions: 'Head of Council instructions',
+  headModel: 'Head of Council model',
 };
 
 /** Display name of a diff field (`roleTitle` → "Role"). */

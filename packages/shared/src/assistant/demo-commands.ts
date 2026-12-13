@@ -35,6 +35,7 @@ export const DEMO_COMMANDS = [
       'use model M for X',
       'use model M for sub-agents in X',
       'use model M for Y in X',
+      'use model M for the head of X',
       'use model default for X',
     ],
   },

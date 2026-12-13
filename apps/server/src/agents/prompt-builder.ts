@@ -210,6 +210,8 @@ export const prompts = {
     history: readonly AwarenessLine[],
     text: string,
     repairFeedback?: string,
+    /** The Head of Council's name when it, not the user, is asking. */
+    from?: string,
   ) {
     return {
       system: agentSystemPrompt(index, agent),
@@ -221,7 +223,9 @@ export const prompts = {
           '',
           historyBlock(history),
           '',
-          `The user now says to you: ${quote(text)}`,
+          from
+            ? `${from}, who chairs this session for the user, now asks you: ${quote(text)}`
+            : `The user now says to you: ${quote(text)}`,
           '',
           'Task: answer from your lane only. If the question is entirely outside your lane, reply with deferrals and no claims.',
         ].join('\n'),

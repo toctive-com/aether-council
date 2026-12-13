@@ -3,6 +3,7 @@ import {
   AVATAR_SHAPES,
   HexColorSchema,
   MAX_AGENTS,
+  MAX_HEAD_INSTRUCTIONS,
   MAX_SUB_AGENTS,
   MIN_AGENTS,
   MIN_SUB_AGENTS,
@@ -81,6 +82,15 @@ const CouncilModelChangesSchema = z
   })
   .refine(atLeastOneChange, NO_CHANGES);
 
+/** The Head of Council's settings; null clears one (default name, no instructions, inherit). */
+const HeadChangesSchema = z
+  .strictObject({
+    name: requiredText('Head name', 60).nullable().optional(),
+    instructions: requiredText('Head instructions', MAX_HEAD_INSTRUCTIONS).nullable().optional(),
+    model: ModelChoiceSchema.optional(),
+  })
+  .refine(atLeastOneChange, NO_CHANGES);
+
 const op = <T extends string, S extends z.ZodRawShape>(name: T, shape: S) =>
   z.strictObject({ op: z.literal(name), ...shape });
 
@@ -89,6 +99,8 @@ export const CouncilEditSchema = z.discriminatedUnion('op', [
   op('set_description', { description: requiredText('Council description', 400) }),
   /** The council-wide models for members and for sub-agents; null clears one (inherit). */
   op('set_council_models', { models: CouncilModelChangesSchema }),
+  /** The Head of Council's name, instructions and model; null resets one to its default. */
+  op('set_head', { head: HeadChangesSchema }),
   op('add_member', { member: NewMemberInputSchema }),
   op('update_member', { memberId: ReferenceSchema, changes: MemberChangesSchema }),
   /** Also drops other members' deferrals to it and watches of its lanes (reported in notes). */
@@ -194,6 +206,18 @@ const handlers: { [K in CouncilEditOp]: Handler<K> } = {
     }
     if (Object.keys(models).length > 0) ctx.council.models = models;
     else delete ctx.council.models;
+    return ok;
+  },
+
+  set_head(ctx, edit) {
+    const head = { ...ctx.council.head };
+    for (const field of ['name', 'instructions', 'model'] as const) {
+      const value = edit.head[field];
+      if (value === null) delete head[field];
+      else if (value !== undefined) head[field] = value.trim();
+    }
+    if (Object.keys(head).length > 0) ctx.council.head = head;
+    else delete ctx.council.head;
     return ok;
   },
 

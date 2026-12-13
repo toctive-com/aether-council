@@ -46,6 +46,8 @@ export interface RulePhrase {
 }
 
 const SUB = 'sub-?agents?';
+/** "the head", "head of council", "the head of the council". */
+const HEAD = '(?:the )?head(?: of (?:the )?council)?';
 
 /**
  * Every command the rule brain understands, in matching order. The examples come from the
@@ -127,10 +129,15 @@ const RULE_PATTERNS: readonly { intent: RuleIntent; patterns: readonly RegExp[] 
   },
   {
     intent: 'set_model',
-    // Sub-agents first: "for sub-agents in X" must not read as a member called "sub-agents".
+    // Sub-agents and the Head first: "for sub-agents in X" / "for the head of X" must not
+    // read as a member called "sub-agents" or "head".
     patterns: [
       new RegExp(
         `^(?:use|set|switch to)(?: the)? model (\\S+) for (?:the |all )?${SUB} (?:in|of|on) (.+)$`,
+        'i',
+      ),
+      new RegExp(
+        `^(?:use|set|switch to)(?: the)? model (\\S+) for ${HEAD} (?:in|of|on) (.+)$`,
         'i',
       ),
       /^(?:use|set|switch to)(?: the)? model (\S+) for (?:member )?(.+?) in (.+)$/i,
@@ -479,6 +486,14 @@ const handlers: Record<RuleIntent, IntentHandler> = {
     }
     const label = choice ?? 'the default model';
     return withCouncil(target.councilRef, turn, (council) => {
+      if (target.kind === 'head') {
+        return proposeEdit(
+          turn,
+          council,
+          `Use ${label} for the Head of Council of “${council.name}”`,
+          [{ op: 'set_head', head: { model: choice } }],
+        );
+      }
       if (target.kind === 'member') {
         return proposeEdit(
           turn,
@@ -523,13 +538,15 @@ const handlers: Record<RuleIntent, IntentHandler> = {
 };
 
 type ModelTarget =
-  | { kind: 'members' | 'subAgents'; councilRef: string }
+  | { kind: 'members' | 'subAgents' | 'head'; councilRef: string }
   | { kind: 'member'; memberRef: string; councilRef: string };
 
-/** Which of the three `set_model` shapes matched, from its captures. */
+/** Which of the four `set_model` shapes matched, from its captures. */
 function modelTarget(input: string, second: string, third: string | undefined): ModelTarget {
   if (new RegExp(`\\bfor (?:the |all )?${SUB} (?:in|of|on) `, 'i').test(input))
     return { kind: 'subAgents', councilRef: second };
+  if (new RegExp(`\\bfor ${HEAD} (?:in|of|on) `, 'i').test(input))
+    return { kind: 'head', councilRef: second };
   if (third !== undefined) return { kind: 'member', memberRef: unquote(second), councilRef: third };
   return { kind: 'members', councilRef: second };
 }

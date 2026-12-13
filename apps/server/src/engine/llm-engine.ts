@@ -10,6 +10,8 @@ import { Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import type { AgentDraft } from '../agents/scope-guardrail.js';
 import { prompts } from '../agents/prompt-builder.js';
+import { LlmHeadBrain } from '../head/llm-head.js';
+import type { HeadBrain } from '../head/types.js';
 import { LlmError, type LlmClient, type ModelTier } from './llm/types.js';
 import {
   UNSUPPORTED_PARAMETERS_HINT,
@@ -54,11 +56,18 @@ export class LlmCouncilEngine implements CouncilEngine {
   readonly kind: LlmClient['provider'];
   readonly repairAttempts = 1;
   readonly models: { councilModel: string; subAgentModel: string };
+  readonly head: HeadBrain;
 
+  /**
+   * `headClient`, when given, runs the Head of Council on its own token budget; without it
+   * the Head shares `llm` (and its budget) with the members.
+   */
   constructor(
     private readonly llm: LlmClient,
     private readonly logger: { warn(message: string): void } = new Logger('LlmEngine'),
+    headClient?: LlmClient,
   ) {
+    this.head = new LlmHeadBrain(headClient ?? llm);
     this.kind = llm.provider;
     this.models = { councilModel: llm.models.council, subAgentModel: llm.models.subAgent };
   }
@@ -187,6 +196,7 @@ export class LlmCouncilEngine implements CouncilEngine {
             request.history,
             trigger.text,
             request.repairFeedback,
+            trigger.from,
           )
         : prompts.replyToPing(
             session.index,

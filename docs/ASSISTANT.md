@@ -73,7 +73,7 @@ The assistant works through a fixed set of tools. The live model picks tools its
 | `propose_council_delete` | proposal | Delete a user council                                                                                                                                         |
 | `propose_session`        | proposal | Start a session: council, mode (`problem`, `debate`, `goal`) and prompt                                                                                       |
 
-The edit operations are pure functions in `packages/shared/src/assistant/edits.ts`: `rename_council`, `set_description`, `set_council_models`, `add_member`, `update_member`, `remove_member`, `add_lane`, `remove_lane`, `add_sub_agent`, `update_sub_agent`, `remove_sub_agent`, `add_deferral`, `remove_deferral` and `set_watches`. Members, lanes and sub-agents can be named by id or by name. `set_council_models` sets the council's `models.member` / `models.subAgent`, and `update_member` / `update_sub_agent` accept `model`; a `null` model removes the choice so it inherits again (see [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md)). Diffs show an unset model as "(inherited)". Removing a member or a lane also removes other members' deferrals to it and watches of it, and each of these cascades is listed as a note. New members, lanes and sub-agents get generated ids, colours, silhouettes, scope tags and signal keywords (`packages/shared/src/assistant/defaults.ts`).
+The edit operations are pure functions in `packages/shared/src/assistant/edits.ts`: `rename_council`, `set_description`, `set_council_models`, `set_head`, `add_member`, `update_member`, `remove_member`, `add_lane`, `remove_lane`, `add_sub_agent`, `update_sub_agent`, `remove_sub_agent`, `add_deferral`, `remove_deferral` and `set_watches`. Members, lanes and sub-agents can be named by id or by name. `set_council_models` sets the council's `models.member` / `models.subAgent`, and `update_member` / `update_sub_agent` accept `model`; a `null` model removes the choice so it inherits again (see [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md)). `set_head` sets the Head of Council's `name`, `instructions` and `model`; `null` resets one to its default. Diffs show an unset model as "(inherited)". Removing a member or a lane also removes other members' deferrals to it and watches of it, and each of these cascades is listed as a note. New members, lanes and sub-agents get generated ids, colours, silhouettes, scope tags and signal keywords (`packages/shared/src/assistant/defaults.ts`).
 
 ## Demo mode
 
@@ -81,23 +81,23 @@ With `LLM_PROVIDER=mock` (the default, no API key needed), a deterministic comma
 
 The canonical command list is `DEMO_COMMANDS` in [`packages/shared/src/assistant/demo-commands.ts`](../packages/shared/src/assistant/demo-commands.ts). The server's patterns (`apps/server/src/assistant/rule-brain.ts`), its `help` reply and the web's command list all use it, and the tests check that every example matches its own command. In the list below, X is a council, Y a member, Z a new name, S a sub-agent, A/B/C are names, P is a prompt and M is an OpenRouter model id (or `default` to inherit again).
 
-| Command          | Examples                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| help             | `help`                                                                                                         |
-| list councils    | `list councils` · `show councils`                                                                              |
-| list sessions    | `list sessions` · `recent sessions`                                                                            |
-| show a council   | `show council X` · `what's in X`                                                                               |
-| create a council | `create a council called X with members A, B and C`                                                            |
-| add a sub-agent  | `add sub-agent S to Y in X`                                                                                    |
-| add a member     | `add a member Y to X with sub-agents A and B` · `add member Y to X`                                            |
-| remove sub-agent | `remove sub-agent S from Y in X`                                                                               |
-| remove a member  | `remove Y from X`                                                                                              |
-| rename a council | `rename X to Z`                                                                                                |
-| list models      | `list models` · `list models matching haiku`                                                                   |
-| set a model      | `use model M for X` · `use model M for sub-agents in X` · `use model M for Y in X` · `use model default for X` |
-| delete a council | `delete council X`                                                                                             |
-| start a session  | `start a debate with X about P` · `start a problem session with X about P` · `debate P with X`                 |
-| explain          | `what is spotlight?` · `how do exports work?` · `explain deferrals`                                            |
+| Command          | Examples                                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| help             | `help`                                                                                                                                           |
+| list councils    | `list councils` · `show councils`                                                                                                                |
+| list sessions    | `list sessions` · `recent sessions`                                                                                                              |
+| show a council   | `show council X` · `what's in X`                                                                                                                 |
+| create a council | `create a council called X with members A, B and C`                                                                                              |
+| add a sub-agent  | `add sub-agent S to Y in X`                                                                                                                      |
+| add a member     | `add a member Y to X with sub-agents A and B` · `add member Y to X`                                                                              |
+| remove sub-agent | `remove sub-agent S from Y in X`                                                                                                                 |
+| remove a member  | `remove Y from X`                                                                                                                                |
+| rename a council | `rename X to Z`                                                                                                                                  |
+| list models      | `list models` · `list models matching haiku`                                                                                                     |
+| set a model      | `use model M for X` · `use model M for sub-agents in X` · `use model M for Y in X` · `use model M for the head of X` · `use model default for X` |
+| delete a council | `delete council X`                                                                                                                               |
+| start a session  | `start a debate with X about P` · `start a problem session with X about P` · `debate P with X`                                                   |
+| explain          | `what is spotlight?` · `how do exports work?` · `explain deferrals`                                                                              |
 
 In demo mode a new member gets one lane named after it and, unless you name sub-agents, a "Researcher" and a "Reviewer" sub-agent. A model id must be in the OpenRouter catalogue; an unknown one gets a reply pointing to `list models` instead of a proposal (unless the catalogue cannot be reached). Every E2E test runs against demo mode.
 

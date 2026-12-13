@@ -128,6 +128,13 @@ export const EDIT_DOCS: Record<CouncilEditOp, EditDoc> = {
       models: { member: 'anthropic/claude-haiku-5.5', subAgent: 'google/gemini-3.8-flash' },
     },
   },
+  set_head: {
+    args: '{ head: { name?, instructions?, model? } } (the Head of Council: display name, extra guidance for how it runs this council, OpenRouter model id; null resets one to its default)',
+    example: {
+      op: 'set_head',
+      head: { name: 'Chief of Staff', instructions: 'Push the council towards a decision.' },
+    },
+  },
   add_member: {
     args: '{ member: Member }',
     example: { op: 'add_member', member: exampleMember('Security', 'Access control') },

@@ -85,5 +85,7 @@ export function createEngineFactory(
   return (context) =>
     new LlmCouncilEngine(
       new BudgetedLlmClient(cached, resolveSessionBudget(llm.sessionTokenBudget, context)),
+      undefined,
+      new BudgetedLlmClient(cached, llm.headTokenBudget),
     );
 }

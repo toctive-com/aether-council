@@ -140,6 +140,8 @@ const EnvSchema = z
     COUNCIL_MODEL: optionalString,
     SUBAGENT_MODEL: optionalString,
     LLM_REPLAY: bool(false),
+    /** Fresh tokens the Head of Council may spend per session, apart from the members' budget. */
+    HEAD_TOKEN_BUDGET: positiveNumber('HEAD_TOKEN_BUDGET', 60_000),
     /** "auto" (default) scales with council size; a number is a fixed cap per session. */
     SESSION_TOKEN_BUDGET: z
       .string()
@@ -231,6 +233,8 @@ export interface LlmConfig {
   /** Fresh (uncached) input + output tokens one session may spend. */
   /** Fresh tokens per session: a fixed number, or `auto` to scale with council size. */
   sessionTokenBudget: number | 'auto';
+  /** Fresh tokens the Head of Council may spend per session (its own budget). */
+  headTokenBudget: number;
   /** Sampling temperature; null = not sent (the provider's default). */
   temperature: number | null;
   openrouter: { apiKey: string | null; baseUrl: string; appName: string };
@@ -299,6 +303,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
         (e.LLM_PROVIDER === 'anthropic' ? ANTHROPIC_DEFAULT_MODELS.subAgent : null),
       replay: e.LLM_REPLAY,
       sessionTokenBudget: e.SESSION_TOKEN_BUDGET,
+      headTokenBudget: e.HEAD_TOKEN_BUDGET,
       temperature: e.LLM_TEMPERATURE,
       openrouter: {
         apiKey: e.OPENROUTER_API_KEY,

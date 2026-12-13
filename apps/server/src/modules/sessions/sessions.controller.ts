@@ -88,6 +88,21 @@ export class SessionsController {
     this.sessions.runInBackground(id, session.sendUserMessage(body.text));
   }
 
+  /**
+   * Asks the Head of Council in the private chat. Accepted: its reply (and anything it does
+   * on the floor) arrives on the stream. 409 HEAD_BUSY while it is still answering.
+   */
+  @Post(':id/head')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async askHead(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(MessageBody)) body: { text: string },
+    @CurrentUser() user: AuthUser | null,
+  ): Promise<void> {
+    const session = await this.sessions.command(id, user?.id ?? null);
+    this.sessions.runInBackground(id, session.askHead(body.text));
+  }
+
   @Post(':id/invite')
   @HttpCode(HttpStatus.ACCEPTED)
   async invite(

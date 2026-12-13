@@ -1,4 +1,4 @@
-import { SEVERITIES } from '@aether/shared';
+import { HEAD_ACTIONS, HEAD_REPLY_KINDS, SEVERITIES } from '@aether/shared';
 import { z } from 'zod';
 import { jsonSchemaFor } from './json.js';
 
@@ -46,6 +46,19 @@ export const PingReviewOutput = z.strictObject({
   ),
 });
 
+/** One step of the Head of Council's turn: reply, or use one tool (see head/llm-head.ts). */
+export const HEAD_STEP_ACTIONS = ['reply', 'read_messages', 'ask_members', 'floor'] as const;
+export const HeadStepOutput = z.strictObject({
+  action: z.enum(HEAD_STEP_ACTIONS),
+  text: z.string().nullable(),
+  kind: z.enum(HEAD_REPLY_KINDS).nullable(),
+  citations: z.array(z.string()),
+  agentIds: z.array(z.string()),
+  messageIds: z.array(z.string()),
+  floorAction: z.enum(HEAD_ACTIONS).nullable(),
+});
+export type HeadStep = z.infer<typeof HeadStepOutput>;
+
 export interface OutputSpec<S extends z.ZodType> {
   readonly name: string;
   readonly schema: S;
@@ -64,4 +77,5 @@ export const OUTPUTS = {
   planSteps: spec('plan_steps', PlanStepsOutput),
   links: spec('plan_links', LinksOutput),
   pingReview: spec('ping_review', PingReviewOutput),
+  headStep: spec('head_step', HeadStepOutput),
 } as const;

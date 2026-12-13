@@ -8,6 +8,7 @@ import {
   applyCouncilEdits,
   buildCouncil,
   diffCouncils,
+  headNameOf,
   isEmptyDiff,
   listForHumans,
   slugId,
@@ -169,6 +170,9 @@ export function describeCouncil(record: Pick<CouncilRecord, 'isPreset' | 'config
           `Models: members ${config.models.member ?? '(inherited)'} · sub-agents ${config.models.subAgent ?? '(inherited)'}`,
         ]
       : []),
+    `Head of Council: ${headNameOf(config)} · model ${config.head?.model ?? '(inherited from members)'}${
+      config.head?.instructions ? ` · instructions: ${config.head.instructions}` : ''
+    }`,
     `Open: ${appLinks.council(config.id)}${record.isPreset ? '' : ` · Edit: ${appLinks.councilEditor(config.id)}`}`,
   ];
   config.agents.forEach((agent, i) => {

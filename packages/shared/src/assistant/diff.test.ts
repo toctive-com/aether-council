@@ -66,6 +66,16 @@ describe('diffCouncils', () => {
     expect(isEmptyDiff(diffCouncils(null, strategy))).toBe(false);
   });
 
+  it("reports the Head of Council's settings as council fields", () => {
+    const after = edited([
+      { op: 'set_head', head: { name: 'Chief of Staff', model: 'vendor/head' } },
+    ]);
+    expect(diffCouncils(strategy, after).fields).toEqual([
+      { field: 'headName', before: null, after: 'Chief of Staff' },
+      { field: 'headModel', before: null, after: 'vendor/head' },
+    ]);
+  });
+
   it('reports council fields, added members and the cascade of a removal', () => {
     const after = edited([
       { op: 'rename_council', name: 'Board' },

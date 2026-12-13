@@ -155,6 +155,14 @@ A command in the wrong status throws `SessionCommandError('INVALID_STATE')`. Mes
 
 **Pacing** lives on the server. `BeatGate` (`beat-gate.ts`) is called with `beat()` before every observable unit (a sub-agent report, a turn), `delay()` inside a unit (token drip), and `whenRunnable()` before engine work. Pausing therefore stops LLM spend. `step()` grants exactly one beat while paused. Base timings are in `DEFAULT_TIMING` (45 ms per word, 300 ms per sub-agent report, 500 ms between turns) and are multiplied by `TIMING_SCALE`; speed comes from the client (`MIN_SPEED`..`MAX_SPEED` in `shared`).
 
+### Head of Council (`src/head/`)
+
+Every session has a Head of Council: a session-level agent that is not a member. The user talks to it in a private chat (`POST /sessions/:id/head` → `CouncilSession.askHead`), accepted whenever the session is open, one question at a time (409 `HEAD_BUSY`). Its turn runs beside the round in its own task, so it can answer mid-round; `settled()` and `close()` wait for it.
+
+- **Brains** (`HeadBrain` in `types.ts`): `RuleHeadBrain` (`rule-head.ts`) is the demo Head, a deterministic interpreter for fixed requests ("summarise", "ask X about P", "1-on-1 with X", "pause"…), used by the mock engine and whenever an engine brings no Head. `LlmHeadBrain` (`llm-head.ts`) is an action loop of up to 6 schema-constrained steps (`OUTPUTS.headStep`: reply, `read_messages`, `ask_members`, `floor`), with the session digest rebuilt each step. `LlmCouncilEngine` gets it with a separately budgeted client (`HEAD_TOKEN_BUDGET`), and it runs on `headModelOf(council)` (the Head's model, else the members').
+- **Tools** (`HeadTools`, lent by the session): `digest()`, `readMessages()` and `summary()` are pure functions of the session view (`digest.ts`); `askMembers()` emits `head:directed` and runs the members' replies exactly like a user message (trigger `{ kind: 'user', from: <Head name> }`, `session:exchange` bracket, guardrail, pacing gate, hand-raises after a spotlighted reply); `act()` checks `COMMAND_RULES`, emits `head:acted`, then calls `spotlight`, `invite`, `dismissPing` or `setPacing`. Closing is never available to it. Both refuse with an explanation, not an error, when the floor is not open.
+- **Output:** `head:replied` keeps only citations that name messages in the transcript. Members hear directives in their awareness; the chat never reaches them.
+
 ### Governance
 
 Governance is mechanical: the model is told the rules, but the code enforces them after it answers.
@@ -212,7 +220,7 @@ Stored statuses are `running`, `awaiting_user`, `closed` and `interrupted`. `bus
 
 ### Configuration
 
-All env vars are parsed once at boot by the zod schema in `src/config.ts`; invalid or missing values fail fast with every problem listed. `.env.example` documents each one. The groups are: database (`DATABASE_URL`, `AUTO_MIGRATE`; `DATABASE_URL_TEST` is read by tests), LLM (`LLM_PROVIDER`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`, provider keys and base URLs, `LLM_TEMPERATURE`, `LLM_REPLAY`, `SESSION_TOKEN_BUDGET`), accounts (`SIGNUP_ENABLED`, `TRUST_PROXY`), server (`SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`, `TIMING_SCALE`, `SESSION_IDLE_TIMEOUT_MINUTES`, `COUNCIL_CONCURRENCY`, `SUBAGENT_CONCURRENCY`), and web (`VITE_API_URL`, baked in at build time; `VITE_E2E=1` exposes `window.__aether`).
+All env vars are parsed once at boot by the zod schema in `src/config.ts`; invalid or missing values fail fast with every problem listed. `.env.example` documents each one. The groups are: database (`DATABASE_URL`, `AUTO_MIGRATE`; `DATABASE_URL_TEST` is read by tests), LLM (`LLM_PROVIDER`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`, provider keys and base URLs, `LLM_TEMPERATURE`, `LLM_REPLAY`, `SESSION_TOKEN_BUDGET`, `HEAD_TOKEN_BUDGET`), accounts (`SIGNUP_ENABLED`, `TRUST_PROXY`), server (`SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`, `TIMING_SCALE`, `SESSION_IDLE_TIMEOUT_MINUTES`, `COUNCIL_CONCURRENCY`, `SUBAGENT_CONCURRENCY`), and web (`VITE_API_URL`, baked in at build time; `VITE_E2E=1` exposes `window.__aether`).
 
 ## 4. Web (`apps/web`)
 

@@ -18,6 +18,8 @@ describe('knowledge', () => {
     ['what do @mentions do', 'floor'],
     ['why did a member raise a hand?', 'floor'],
     ['what are sub-agents', 'sub-agents'],
+    ['what does the head of council do', 'head'],
+    ['can the chief summarise the session for me', 'head'],
     ['explain deferrals', 'scopes'],
     ['what are watches and lanes', 'scopes'],
     ['how many members can a council have', 'editor'],

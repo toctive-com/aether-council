@@ -36,6 +36,8 @@ import {
   STEP_VERBS,
   fill,
 } from './phrase-banks.js';
+import { RuleHeadBrain } from '../head/rule-head.js';
+import type { HeadBrain } from '../head/types.js';
 import { createRng, type Rng } from './seeded-rng.js';
 import { extractFocus } from './topic.js';
 
@@ -64,6 +66,8 @@ export function lowerLabel(label: string): string {
 export class MockCouncilEngine implements CouncilEngine {
   readonly kind = 'mock' as const;
   readonly repairAttempts = 0;
+  /** The fixed-command demo Head of Council. */
+  readonly head: HeadBrain = new RuleHeadBrain();
   private readonly options: Required<MockEngineOptions>;
 
   constructor(options: MockEngineOptions = {}) {

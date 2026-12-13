@@ -4,6 +4,8 @@ import {
   buildAgentMessagePayload,
   challengeCandidates,
   formatDeferralLine,
+  headModelOf,
+  headNameOf,
   indexCouncil,
   parseMentions,
   type AgentEntry,
@@ -11,6 +13,7 @@ import {
   type CouncilConfig,
   type CouncilEvent,
   type CouncilIndex,
+  type HeadAction,
   type PlanStep,
   type SessionMode,
   type SessionPhase,
@@ -25,6 +28,15 @@ import {
   type GuardrailResult,
 } from '../agents/scope-guardrail.js';
 import type { CouncilEngine, EngineSession, PriorClaim, StepRef } from '../engine/types.js';
+import { describeEntry, headSummary, readMessages, sessionDigest } from '../head/digest.js';
+import { RuleHeadBrain } from '../head/rule-head.js';
+import type {
+  HeadAudience,
+  HeadBrain,
+  HeadReplyDraft,
+  HeadToolResult,
+  HeadTools,
+} from '../head/types.js';
 import { BeatGate, type Pacing } from './beat-gate.js';
 import { systemClock, type Clock } from './clock.js';
 import { createLimiter, mapWithConcurrency } from './concurrency.js';
@@ -45,7 +57,7 @@ import { buildSummary } from './summary-builder.js';
 export type SessionStatus = 'idle' | 'running' | 'awaiting_user' | 'busy' | 'closed';
 
 export type SessionCommand =
-  'start' | 'spotlight' | 'message' | 'invite' | 'dismissPing' | 'pacing' | 'close';
+  'start' | 'spotlight' | 'message' | 'invite' | 'dismissPing' | 'pacing' | 'askHead' | 'close';
 
 /** Which commands each status accepts. The single source of truth for 409 responses. */
 export const COMMAND_RULES: Readonly<Record<SessionCommand, readonly SessionStatus[]>> = {
@@ -55,11 +67,13 @@ export const COMMAND_RULES: Readonly<Record<SessionCommand, readonly SessionStat
   invite: ['awaiting_user'],
   dismissPing: ['awaiting_user', 'busy'],
   pacing: ['idle', 'running', 'awaiting_user', 'busy'],
+  // The Head of Council answers from whatever has happened so far, even mid-round.
+  askHead: ['running', 'awaiting_user', 'busy'],
   close: ['idle', 'running', 'awaiting_user', 'busy'],
 };
 
 export type SessionCommandErrorCode =
-  'INVALID_STATE' | 'UNKNOWN_AGENT' | 'NO_PENDING_PING' | 'EMPTY_MESSAGE';
+  'INVALID_STATE' | 'UNKNOWN_AGENT' | 'NO_PENDING_PING' | 'EMPTY_MESSAGE' | 'HEAD_BUSY';
 
 export class SessionCommandError extends Error {
   override readonly name = 'SessionCommandError';
@@ -114,6 +128,11 @@ export const DEFAULT_LIMITS: SessionLimits = {
   maxClaimsPerTurn: 8,
 };
 
+/** The demo Head, for engines that bring none of their own. */
+const DEMO_HEAD: HeadBrain = new RuleHeadBrain();
+const MAX_HEAD_REPLY = 8000;
+const MAX_HEAD_CITATIONS = 40;
+
 interface TurnSpec {
   agentId: AgentId;
   turnKind: TurnKind;
@@ -162,6 +181,8 @@ export class CouncilSession {
   private readonly failedSubAgents = new Set<string>();
   private statusValue: SessionStatus = 'idle';
   private task: Promise<void> | null = null;
+  /** The Head of Council's current turn; runs alongside the round and member replies. */
+  private headTask: Promise<void> | null = null;
   private messageCounter = 0;
   private started = false;
 
@@ -207,9 +228,17 @@ export class CouncilSession {
     return this.log.subscribe(listener);
   }
 
-  /** Resolves when the current round or reply finishes (never rejects). */
+  /** Resolves when the current round or reply, and any Head turn, finish (never rejects). */
   async settled(): Promise<void> {
     await this.task?.catch(() => undefined);
+    await this.headTask;
+    // The Head may have started member replies (a new task) while it was working.
+    await this.task?.catch(() => undefined);
+  }
+
+  /** The name the Head of Council goes by in this session. */
+  get headName(): string {
+    return headNameOf(this.council);
   }
 
   /* ------------------------------------------------------------ commands */
@@ -366,6 +395,240 @@ export class CouncilSession {
     this.log.append('agent:ping_resolved', { councilAgentId: agentId, resolution: 'dismissed' });
   }
 
+  /* ----------------------------------------------------- Head of Council */
+
+  /**
+   * Asks the Head of Council a question in the private chat. Accepted whenever the session is
+   * open (also mid-round); one question at a time. Resolves when the Head has replied; the
+   * reply, and anything the Head did on the floor meanwhile, are events.
+   */
+  askHead(text: string): Promise<void> {
+    this.guard('askHead');
+    const question = text.trim();
+    if (question.length === 0)
+      throw new SessionCommandError('EMPTY_MESSAGE', 'The message is empty');
+    if (this.view.head.working) {
+      throw new SessionCommandError(
+        'HEAD_BUSY',
+        `${this.headName} is still working on your last question`,
+      );
+    }
+    const chat = this.view.head.chat;
+    const questionId = this.nextMessageId();
+    this.log.append('head:asked', { messageId: questionId, text: question });
+    this.log.append('head:working', { working: true });
+    const view = this.view;
+    const brain = this.engine.head ?? DEMO_HEAD;
+
+    const run = async () => {
+      let draft: HeadReplyDraft;
+      try {
+        draft = await brain.turn(
+          {
+            index: this.index,
+            view,
+            headName: this.headName,
+            ...(this.council.head?.instructions
+              ? { instructions: this.council.head.instructions }
+              : {}),
+            ...(headModelOf(this.council) ? { model: headModelOf(this.council)! } : {}),
+            question,
+            chat,
+            signal: this.abort.signal,
+          },
+          this.headTools(),
+        );
+      } catch (error) {
+        if (this.abort.signal.aborted) return;
+        draft = {
+          text: `Sorry, I couldn't finish that: ${errorMessage(error)}`,
+          citations: [],
+          kind: 'answer',
+        };
+      }
+      if (this.view.closed !== null) return;
+      const known = this.view.messageIndex;
+      const citations = [...new Set(draft.citations)]
+        .filter((id) => id in known)
+        .slice(0, MAX_HEAD_CITATIONS);
+      const reply = draft.text.trim() || 'I have nothing to add.';
+      this.log.append('head:replied', {
+        messageId: this.nextMessageId(),
+        replyTo: questionId,
+        text: reply.length > MAX_HEAD_REPLY ? `${reply.slice(0, MAX_HEAD_REPLY - 1)}…` : reply,
+        citations,
+        kind: draft.kind,
+      });
+      this.log.append('head:working', { working: false });
+    };
+    // Never rejects: a failure of the Head is a reply, and closing the session ends it.
+    const task = run().catch(() => undefined);
+    this.headTask = task;
+    return task;
+  }
+
+  private headTools(): HeadTools {
+    return {
+      digest: () => sessionDigest(this.index, this.view, this.headName),
+      readMessages: (request) => readMessages(this.index, this.view, this.headName, request),
+      summary: () => headSummary(this.index, this.view),
+      askMembers: (audience, question) => this.headAsks(audience, question),
+      act: (action, agentId) => this.headActs(action, agentId),
+    };
+  }
+
+  /** Why the floor is not open to the Head, or null when it is. */
+  private floorClosedReason(): string | null {
+    switch (this.statusValue) {
+      case 'awaiting_user':
+        return null;
+      case 'idle':
+      case 'running':
+        return 'The opening round is still running; members can be addressed once it ends.';
+      case 'busy':
+        return 'Members are still answering; try again when they have finished.';
+      case 'closed':
+        return 'The session has ended.';
+    }
+  }
+
+  /** The Head puts a question to members in the transcript and collects their answers. */
+  private async headAsks(audience: HeadAudience, question: string): Promise<HeadToolResult> {
+    const closed = this.floorClosedReason();
+    if (closed) return { ok: false, observation: closed };
+    const text = question.trim().slice(0, 4000);
+    if (text.length === 0) return { ok: false, observation: 'The question is empty.' };
+    const ids = audience === 'all' ? [...this.index.agentIds] : [...new Set(audience)];
+    const unknown = ids.filter((id) => !this.index.agent(id));
+    if (unknown.length > 0 || ids.length === 0) {
+      return {
+        ok: false,
+        observation: `Unknown member(s): ${unknown.join(', ') || 'none named'}.`,
+      };
+    }
+
+    const directiveId = this.nextMessageId();
+    this.log.append('head:directed', { messageId: directiveId, text, targetAgentIds: ids });
+    this.statusValue = 'busy';
+    this.log.append('session:exchange', { state: 'started' });
+    const target = this.view.spotlightAgentId;
+    const answered: string[] = [];
+    const lines: string[] = [];
+    // Like a user message: the members' answers run as the session's task (close() awaits it).
+    await this.track(async () => {
+      for (const agentId of ids) {
+        const turn = await this.speakTurn({
+          agentId,
+          turnKind: agentId === target ? 'spotlight_reply' : 'invited',
+          isSpotlightDiscussion: target !== null,
+          inReplyToMessageId: directiveId,
+          produce: (repairFeedback) =>
+            this.engine.draftReply(
+              this.engineSession(),
+              {
+                agentId,
+                findings: this.findings(agentId),
+                trigger: { kind: 'user', text, from: this.headName },
+                history: awarenessLines(this.index, this.view),
+                ...(repairFeedback ? { repairFeedback } : {}),
+              },
+              { signal: this.abort.signal },
+            ),
+        });
+        if (turn) {
+          answered.push(turn.messageId);
+          if (agentId === target) await this.raiseHands(target, turn, new Set(ids));
+        } else {
+          lines.push(`${this.agentName(agentId)} could not answer.`);
+        }
+      }
+      this.settleExchange();
+    });
+    this.rethrowIfAborted();
+    for (const id of answered) {
+      const i = this.view.messageIndex[id];
+      const entry = i === undefined ? undefined : this.view.transcript[i];
+      const line = entry ? describeEntry(this.index, entry, this.headName, 2000) : null;
+      if (line) lines.unshift(line);
+    }
+    return {
+      ok: true,
+      observation: lines.length > 0 ? lines.join('\n') : 'Nobody answered.',
+      citations: answered,
+    };
+  }
+
+  /** A floor action the Head takes for the user: recorded as `head:acted`, then performed. */
+  private async headActs(action: HeadAction, agentId: AgentId | null): Promise<HeadToolResult> {
+    const fail = (observation: string): HeadToolResult => ({ ok: false, observation });
+    const done = (observation: string, citations: string[] = []): HeadToolResult => ({
+      ok: true,
+      observation,
+      citations,
+    });
+    const allowed = (command: SessionCommand) => COMMAND_RULES[command].includes(this.statusValue);
+    const acted = (note: string) =>
+      this.log.append('head:acted', { action, councilAgentId: agentId, note });
+    const name = agentId ? this.agentName(agentId) : '';
+    if (agentId !== null && !this.index.agent(agentId)) return fail(`Unknown member "${agentId}".`);
+
+    switch (action) {
+      case 'spotlight': {
+        if (agentId === null) return fail('Name the member for the 1-on-1.');
+        if (!allowed('spotlight')) return fail(this.floorClosedReason() ?? 'Not possible now.');
+        if (this.view.spotlightAgentId === agentId)
+          return done(`Already in a 1-on-1 with ${name}.`);
+        acted(`Started a 1-on-1 with ${name}`);
+        this.spotlight(agentId);
+        return done(`Started a 1-on-1 with ${name}. The user's messages now go to ${name} first.`);
+      }
+      case 'end_spotlight': {
+        if (!allowed('spotlight')) return fail(this.floorClosedReason() ?? 'Not possible now.');
+        const current = this.view.spotlightAgentId;
+        if (current === null) return done('There is no 1-on-1 to end.');
+        acted(`Ended the 1-on-1 with ${this.agentName(current)}`);
+        this.spotlight(null);
+        return done('Ended the 1-on-1; the whole council has the floor again.');
+      }
+      case 'invite': {
+        if (agentId === null) return fail('Name the member to invite.');
+        if (!allowed('invite')) return fail(this.floorClosedReason() ?? 'Not possible now.');
+        if (!this.view.agents[agentId]?.pendingPing) return fail(`${name} has not raised a hand.`);
+        const before = this.view.transcript.length;
+        acted(`Invited ${name} to speak`);
+        await this.invite(agentId);
+        this.rethrowIfAborted();
+        const said = this.view.transcript
+          .slice(before)
+          .filter((e) => e.kind === 'agent' && e.agentId === agentId);
+        const lines = said.flatMap((e) => describeEntry(this.index, e, this.headName, 2000) ?? []);
+        return done(
+          lines.length > 0 ? lines.join('\n') : `${name} had nothing to add.`,
+          said.flatMap((e) => (e.kind === 'agent' ? [e.messageId] : [])),
+        );
+      }
+      case 'dismiss': {
+        if (agentId === null) return fail('Name the member whose hand to lower.');
+        if (!allowed('dismissPing')) return fail(this.floorClosedReason() ?? 'Not possible now.');
+        if (!this.view.agents[agentId]?.pendingPing) return fail(`${name} has not raised a hand.`);
+        acted(`Lowered ${name}'s raised hand`);
+        this.dismissPing(agentId);
+        return done(`Lowered ${name}'s hand.`);
+      }
+      case 'pause':
+      case 'resume': {
+        if (!allowed('pacing')) return fail('The session has ended.');
+        const pause = action === 'pause';
+        if (this.gate.pacing.paused === pause) {
+          return done(pause ? 'The session is already paused.' : 'The session is not paused.');
+        }
+        acted(pause ? 'Paused the session' : 'Resumed the session');
+        this.setPacing({ paused: pause });
+        return done(pause ? 'Paused: nothing more is said until it resumes.' : 'Resumed.');
+      }
+    }
+  }
+
   /** Cancels in-flight work and completes the session. Idempotent. */
   async close(): Promise<void> {
     if (this.statusValue === 'closed') return;
@@ -381,12 +644,20 @@ export class CouncilSession {
 
   private async runRound(): Promise<void> {
     this.started = true;
+    const headModel =
+      this.engine.head?.kind === 'llm'
+        ? (headModelOf(this.council) ?? this.models.councilModel)
+        : undefined;
     this.log.append('session:started', {
       mode: this.mode,
       prompt: this.prompt,
       council: this.council,
       seed: this.seed,
-      provider: { kind: this.engine.kind, ...this.models },
+      provider: {
+        kind: this.engine.kind,
+        ...this.models,
+        ...(headModel && headModel !== this.models.councilModel ? { headModel } : {}),
+      },
     });
     const pacing = this.gate.pacing;
     if (pacing.speed !== 1 || pacing.paused) this.log.append('session:pacing', pacing);

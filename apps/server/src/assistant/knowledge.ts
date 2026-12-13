@@ -126,6 +126,18 @@ export const KNOWLEDGE: readonly KnowledgeSection[] = [
     ].join('\n'),
   },
   {
+    id: 'head',
+    title: 'The Head of Council',
+    // prettier-ignore
+    keywords: ['head', 'chief', 'chair', 'chairman', 'manager', 'moderator', 'admin', 'lead', 'leader', 'manage', 'run', 'running', 'direct', 'summary', 'summarise', 'summarize', 'recap', 'private', 'side', 'ask'],
+    text: [
+      'Every council has a Head of Council: a session-level agent that is not a member (no lane, no seat). On a session page, open the Head of Council panel to chat with it privately; members never see that chat.',
+      'It answers questions about the session, summarises it so far with links to the messages it rests on, tells you who disagrees, and, when you ask, puts questions to members (they answer in the transcript, in their lanes) and runs the floor: starting or ending a 1-on-1, inviting or dismissing raised hands, pausing and resuming. Every action it takes appears in the transcript. Only you can close a session.',
+      'You can talk to it at any time, also during the opening round; members can only be addressed once the round is over. In demo mode it understands fixed requests ("summarise so far", "who disagrees?", "ask Security about P", "1-on-1 with X", "pause"; say "help" in its panel).',
+      'In the council editor you can rename it, give it instructions (for example "push for a decision") and pick its model; by default it uses the members\' model. It has its own token budget, so chatting with it never uses up the members\' budget.',
+    ].join('\n'),
+  },
+  {
     id: 'accounts',
     title: 'Accounts, privacy and templates',
     // prettier-ignore
@@ -143,7 +155,7 @@ export const KNOWLEDGE: readonly KnowledgeSection[] = [
     // prettier-ignore
     keywords: ['assistant', 'you', 'chat', 'confirm', 'reject', 'proposal', 'proposals', 'card', 'stale', 'undo', 'safe', 'safety', 'help', 'can', 'do'],
     text: [
-      'I can list and explain councils and sessions, list the models a council can use, design new councils, add, change or remove members, lanes and sub-agents, change which model a council, member or sub-agent uses, delete your councils, and start sessions.',
+      'I can list and explain councils and sessions, list the models a council can use, design new councils, add, change or remove members, lanes and sub-agents, change which model a council, member, sub-agent or the Head of Council uses, delete your councils, and start sessions.',
       'Reading happens immediately. Every change (create, edit, delete, start a session) is a proposal first: a validated preview or diff in a card. Nothing changes until you press Confirm; Reject discards it. If the council changed after I proposed an edit, confirming marks the proposal stale and I can redo it against the current version. Built-in councils are read-only, so I propose a copy instead. There is no undo after confirming, but councils can be edited again.',
       'In demo mode I understand a fixed set of plain commands (say "help" for the list); with a live model I understand free-form requests.',
     ].join('\n'),

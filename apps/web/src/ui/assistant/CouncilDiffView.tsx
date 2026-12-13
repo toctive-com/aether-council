@@ -1,4 +1,10 @@
-import type { CouncilConfig, CouncilDiff, FieldChange, MemberChange } from '@aether/shared';
+import {
+  DEFAULT_HEAD_NAME,
+  type CouncilConfig,
+  type CouncilDiff,
+  type FieldChange,
+  type MemberChange,
+} from '@aether/shared';
 import type { ReactNode } from 'react';
 import { fieldLabel } from './proposal-text';
 
@@ -35,11 +41,19 @@ function Line({ kind, children }: { kind: ChangeKind; children: ReactNode }) {
   );
 }
 
-const MODEL_FIELDS: ReadonlySet<string> = new Set(['model', 'membersModel', 'subAgentsModel']);
+const MODEL_FIELDS: ReadonlySet<string> = new Set([
+  'model',
+  'membersModel',
+  'subAgentsModel',
+  'headModel',
+]);
 
-/** A missing value: an unset model is inherited, anything else is just empty. */
-const shown = (field: string, value: string | null) =>
-  value === null || value === '' ? (MODEL_FIELDS.has(field) ? '(inherited)' : '(none)') : value;
+/** A missing value: an unset model is inherited, the Head's name is the default one. */
+const shown = (field: string, value: string | null) => {
+  if (value !== null && value !== '') return value;
+  if (MODEL_FIELDS.has(field)) return '(inherited)';
+  return field === 'headName' ? `(${DEFAULT_HEAD_NAME})` : '(none)';
+};
 
 function FieldLine({ change, prefix }: { change: FieldChange; prefix?: string }) {
   return (

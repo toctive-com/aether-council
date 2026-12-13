@@ -84,8 +84,9 @@ export const CouncilDiffSchema = z.strictObject({
   /** `create`: before is null; `delete`: after is null; `edit`: both exist. */
   kind: z.enum(['create', 'delete', 'edit']),
   councilId: z.string(),
-  /** Council-level fields: `name`, `description`, `membersModel`, `subAgentsModel`. A null
-   * model is an inherited one. */
+  /** Council-level fields: `name`, `description`, `membersModel`, `subAgentsModel`,
+   * `headName`, `headInstructions`, `headModel`. A null model is an inherited one; a null
+   * head name is the default name. */
   fields: z.array(FieldChangeSchema),
   membersAdded: z.array(MemberRefSchema),
   membersRemoved: z.array(MemberRefSchema),
@@ -258,6 +259,9 @@ export function diffCouncils(
       ['description', before?.description ?? null, after?.description ?? null],
       ['membersModel', before?.models?.member ?? null, after?.models?.member ?? null],
       ['subAgentsModel', before?.models?.subAgent ?? null, after?.models?.subAgent ?? null],
+      ['headName', before?.head?.name ?? null, after?.head?.name ?? null],
+      ['headInstructions', before?.head?.instructions ?? null, after?.head?.instructions ?? null],
+      ['headModel', before?.head?.model ?? null, after?.head?.model ?? null],
     ]),
     membersAdded: missingFrom(afterAgents, beforeAgents, (a) => a.id).map(memberRef),
     membersRemoved: missingFrom(beforeAgents, afterAgents, (a) => a.id).map(memberRef),

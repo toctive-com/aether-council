@@ -80,6 +80,8 @@ describe('phrase set', () => {
     ['list models with claude', 'list_models'],
     ['which models can I use', 'list_models'],
     ['use model a/b for the sub-agents of X', 'set_model'],
+    ['use model a/b for the head of X', 'set_model'],
+    ['set the model a/b for head of council in X', 'set_model'],
     ['set the model a/b for Legal in X', 'set_model'],
     ['switch to model a/b for this council', 'set_model'],
     ['delete the council Launch Review', 'delete_council'],
@@ -259,6 +261,17 @@ describe('RuleAssistantBrain', () => {
     );
     expect(one.proposal?.diff?.membersChanged[0]?.fields).toEqual([
       { field: 'model', before: null, after: 'google/gemini-3.8-flash' },
+    ]);
+  });
+
+  it('use model M for the head of a council', async () => {
+    const head = await say('use model anthropic/claude-haiku-5.5 for the head of my council');
+    expect(head.proposal?.summary).toBe(
+      'Use anthropic/claude-haiku-5.5 for the Head of Council of “My Council”',
+    );
+    expect(head.proposal?.after?.head).toEqual({ model: 'anthropic/claude-haiku-5.5' });
+    expect(head.proposal?.diff?.fields).toEqual([
+      { field: 'headModel', before: null, after: 'anthropic/claude-haiku-5.5' },
     ]);
   });
 

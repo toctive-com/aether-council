@@ -12,6 +12,7 @@ import type {
   SubAgentId,
 } from '@aether/shared';
 import type { AgentDraft } from '../agents/scope-guardrail.js';
+import type { HeadBrain } from '../head/types.js';
 
 /** Session facts every engine call receives. */
 export interface EngineSession {
@@ -53,7 +54,12 @@ export interface AwarenessLine {
 }
 
 export type ReplyTrigger =
-  | { readonly kind: 'user'; readonly text: string }
+  | {
+      readonly kind: 'user';
+      readonly text: string;
+      /** Who is speaking when it is not the user: the Head of Council's name. */
+      readonly from?: string;
+    }
   | {
       readonly kind: 'ping';
       readonly reasonInScope: string;
@@ -93,6 +99,11 @@ export interface CouncilEngine {
    * Deterministic engines use 0: a retry would reproduce the same draft.
    */
   readonly repairAttempts: number;
+  /**
+   * The Head of Council's brain for this session. The mock engine has the fixed-command demo
+   * Head; a live engine has one on its own token budget. Absent = the demo Head.
+   */
+  readonly head?: HeadBrain;
   /** Models behind each tier, recorded on `session:started`. Absent for the mock engine. */
   readonly models?: { readonly councilModel: string; readonly subAgentModel: string };
 

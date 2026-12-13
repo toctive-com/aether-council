@@ -68,6 +68,7 @@ describe('CouncilEditSchema', () => {
       'rename_council',
       'set_description',
       'set_council_models',
+      'set_head',
       'add_member',
       'update_member',
       'remove_member',
@@ -604,6 +605,40 @@ describe('models', () => {
         .success,
     ).toBe(false);
     expect(CouncilEditSchema.safeParse({ op: 'set_council_models', models: {} }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('Head of Council', () => {
+  it('sets and resets its name, instructions and model', () => {
+    const council = smallCouncil();
+    const set = applied(council, [
+      {
+        op: 'set_head',
+        head: {
+          name: ' Chief of Staff ',
+          instructions: 'Push for a decision.',
+          model: 'vendor/head',
+        },
+      },
+    ]).council;
+    expect(set.head).toEqual({
+      name: 'Chief of Staff',
+      instructions: 'Push for a decision.',
+      model: 'vendor/head',
+    });
+    const renamedOnly = applied(set, [
+      { op: 'set_head', head: { name: null, model: null } },
+    ]).council;
+    expect(renamedOnly.head).toEqual({ instructions: 'Push for a decision.' });
+    const reset = applied(renamedOnly, [{ op: 'set_head', head: { instructions: null } }]).council;
+    expect('head' in reset).toBe(false);
+  });
+
+  it('rejects an empty change or an empty name', () => {
+    expect(CouncilEditSchema.safeParse({ op: 'set_head', head: {} }).success).toBe(false);
+    expect(CouncilEditSchema.safeParse({ op: 'set_head', head: { name: ' ' } }).success).toBe(
       false,
     );
   });

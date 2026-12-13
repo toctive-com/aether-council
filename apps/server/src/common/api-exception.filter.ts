@@ -9,6 +9,7 @@ import type { ApiErrorBody } from './api-error.js';
 const COMMAND_STATUS: Record<SessionCommandErrorCode, HttpStatus> = {
   INVALID_STATE: HttpStatus.CONFLICT,
   NO_PENDING_PING: HttpStatus.CONFLICT,
+  HEAD_BUSY: HttpStatus.CONFLICT,
   UNKNOWN_AGENT: HttpStatus.UNPROCESSABLE_ENTITY,
   EMPTY_MESSAGE: HttpStatus.UNPROCESSABLE_ENTITY,
 };

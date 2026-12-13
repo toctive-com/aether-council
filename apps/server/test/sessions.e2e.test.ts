@@ -115,6 +115,50 @@ describe('session lifecycle', () => {
     });
   });
 
+  it('lets the user ask the Head of Council, who can address members', async () => {
+    const id = await createSession();
+    await awaitingUser(id);
+    const replied = (count: number) =>
+      waitFor(async () => {
+        const d = await detail(id);
+        const replies = d.view!.head.chat.filter((m) => m.role === 'head');
+        return replies.length >= count && !d.view!.head.working ? d : undefined;
+      });
+
+    expect((await post(`/api/sessions/${id}/head`, { text: 'Summarise so far' })).statusCode).toBe(
+      202,
+    );
+    const summarised = await replied(1);
+    expect(summarised.view!.head.latestSummary?.citations.length).toBeGreaterThan(0);
+
+    expect(
+      (await post(`/api/sessions/${id}/head`, { text: 'ask security about the launch date' }))
+        .statusCode,
+    ).toBe(202);
+    const asked = await replied(2);
+    await awaitingUser(id);
+    expect(asked.view!.transcript.some((e) => e.kind === 'head_directive')).toBe(true);
+    expect((await post(`/api/sessions/${id}/head`, { text: ' ' })).statusCode).toBe(422);
+
+    // The persister writes in batches; wait until the Head's events are all stored.
+    const types = await waitFor(async () => {
+      const head = (await storedEvents(id)).map((e) => e.type).filter((t) => t.startsWith('head:'));
+      return head.length >= 9 ? head : undefined;
+    });
+    expect(types).toEqual([
+      'head:asked',
+      'head:working',
+      'head:replied',
+      'head:working',
+      'head:asked',
+      'head:working',
+      'head:directed',
+      'head:replied',
+      'head:working',
+    ]);
+    await post(`/api/sessions/${id}/close`);
+  });
+
   it('pauses, steps and resumes through the pacing endpoint', async () => {
     const id = await createSession({ pacing: { paused: true } });
     const started = await detail(id);
@@ -336,6 +380,13 @@ describe('session ownership', () => {
         payload: { text: 'hijack' },
       });
       expect(res.statusCode).toBe(404);
+      const head = await app.inject({
+        method: 'POST',
+        url: `/api/sessions/${id}/head`,
+        headers,
+        payload: { text: 'summarise' },
+      });
+      expect(head.statusCode).toBe(404);
       const stream = await app.inject({
         method: 'GET',
         url: `/api/sessions/${id}/stream`,

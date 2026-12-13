@@ -68,6 +68,17 @@ describe('CouncilDiffView', () => {
     expect(spoken(diff)).toContain('Model: (inherited) becomes google/gemini-3.8-flash');
   });
 
+  it("shows the Head of Council's settings, with the default name when unset", () => {
+    const named = { ...strategy, head: { name: 'Chief of Staff', model: 'vendor/head' } };
+    const diff = renderDiff(named, { ...strategy, head: { instructions: 'Decide.' } });
+    const council = spoken(section(diff, 'Council'));
+    expect(council).toContain(
+      'Changed: Head of Council name: Chief of Staff becomes (Head of Council)',
+    );
+    expect(council).toContain('Changed: Head of Council instructions: (none) becomes Decide.');
+    expect(council).toContain('Changed: Head of Council model: vendor/head becomes (inherited)');
+  });
+
   it('says so when nothing changes', () => {
     expect(renderDiff(strategy, strategy).textContent).toBe('No changes.');
   });
