@@ -42,6 +42,13 @@ export const LoginBodySchema = z.strictObject({
 });
 export type LoginBody = z.infer<typeof LoginBodySchema>;
 
+/** `POST /api/auth/password`: the new password must meet the rules; the current one need not. */
+export const ChangePasswordBodySchema = z.strictObject({
+  currentPassword: z.string().min(1, 'Enter your current password').max(PASSWORD_MAX_LENGTH),
+  newPassword: PasswordSchema,
+});
+export type ChangePasswordBody = z.infer<typeof ChangePasswordBodySchema>;
+
 export interface AuthUser {
   id: string;
   email: string;

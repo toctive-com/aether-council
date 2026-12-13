@@ -18,6 +18,7 @@ import {
   type ConfigIssue,
   type CouncilConfig,
   type CouncilEdit,
+  type ModelInfo,
   type SessionMode,
 } from '@aether/shared';
 import { z } from 'zod';
@@ -55,6 +56,8 @@ export interface AssistantDataSource {
   getCouncil(id: string): Promise<CouncilRecord | null>;
   listSessions(limit: number): Promise<AssistantSessionInfo[]>;
   getSession(id: string): Promise<AssistantSessionInfo | null>;
+  /** OpenRouter models that can run a council; rejects when the catalogue is unreachable. */
+  listModels(): Promise<ModelInfo[]>;
 }
 
 /** Where proposal tools store what they propose (bound to the current conversation). */
@@ -161,15 +164,22 @@ export function describeCouncil(record: Pick<CouncilRecord, 'isPreset' | 'config
   const lines = [
     `${config.name} (${config.id})${record.isPreset ? ' · built-in, read-only' : ''} · ${plural(config.agents.length, 'member')}`,
     config.description,
+    ...(config.models?.member || config.models?.subAgent
+      ? [
+          `Models: members ${config.models.member ?? '(inherited)'} · sub-agents ${config.models.subAgent ?? '(inherited)'}`,
+        ]
+      : []),
     `Open: ${appLinks.council(config.id)}${record.isPreset ? '' : ` · Edit: ${appLinks.councilEditor(config.id)}`}`,
   ];
   config.agents.forEach((agent, i) => {
-    lines.push(`${i + 1}. ${agent.name} (${agent.id}) — ${agent.roleTitle}`);
+    lines.push(
+      `${i + 1}. ${agent.name} (${agent.id}) — ${agent.roleTitle}${agent.model ? ` · model ${agent.model}` : ''}`,
+    );
     lines.push(
       `   Lanes: ${agent.scope.in.map((item) => `${item.label} [${item.tag}]`).join(', ')}`,
     );
     lines.push(
-      `   Sub-agents: ${agent.subAgents.map((s) => `${s.name} (${s.id}, ${s.kind})`).join(', ')}`,
+      `   Sub-agents: ${agent.subAgents.map((s) => `${s.name} (${s.id}, ${s.kind}${s.model ? `, model ${s.model}` : ''})`).join(', ')}`,
     );
     if (agent.scope.out.length > 0) {
       lines.push(
@@ -179,6 +189,19 @@ export function describeCouncil(record: Pick<CouncilRecord, 'isPreset' | 'config
     if (agent.watches.length > 0) lines.push(`   Watches: ${agent.watches.join(', ')}`);
   });
   return lines.join('\n');
+}
+
+/** Longest model list one `list_models` call returns. */
+const MAX_LISTED_MODELS = 40;
+
+const price = (perMillion: number | null) =>
+  perMillion === null ? '?' : perMillion === 0 ? 'free' : `$${+perMillion.toFixed(4)}`;
+
+function modelLine(model: ModelInfo): string {
+  const context = model.contextLength
+    ? ` · ${Math.round(model.contextLength / 1000)}K context`
+    : '';
+  return `- ${model.id} · ${model.name} · ${price(model.promptPricePerMillion)} / ${price(model.completionPricePerMillion)}${context}`;
 }
 
 function sessionLines(session: AssistantSessionInfo): string[] {
@@ -398,6 +421,39 @@ const handlers: { [T in AssistantTool]: Handler<T> } = {
         ...sessionLines(session).map((line) => line.replace(/^- /, '')),
         `  Full prompt: ${excerpt(session.prompt, 1000)}`,
         `  Downloads: ${exports}`,
+      ].join('\n'),
+    );
+  },
+
+  async list_models(args, ctx) {
+    let models: ModelInfo[];
+    try {
+      models = await ctx.data.listModels();
+    } catch {
+      return toolFailure(
+        'list_models',
+        'The model list cannot be loaded right now (OpenRouter is unreachable). A full model id such as "anthropic/claude-haiku-5.5" can still be used.',
+      );
+    }
+    const words = (args.query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = models.filter((m) => {
+      const text = `${m.id} ${m.name}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+    const query = args.query ? ` matching "${args.query}"` : '';
+    if (matches.length === 0)
+      return read('list_models', `Listed 0 models${query}`, `No model${query}.`);
+    const more =
+      matches.length > MAX_LISTED_MODELS
+        ? [`…and ${matches.length - MAX_LISTED_MODELS} more; narrow the query.`]
+        : [];
+    return read(
+      'list_models',
+      `Listed ${plural(matches.length, 'model')}${query}`,
+      [
+        `${plural(matches.length, 'model')}${query} (US dollars per million tokens, in / out):`,
+        ...matches.slice(0, MAX_LISTED_MODELS).map(modelLine),
+        ...more,
       ].join('\n'),
     );
   },

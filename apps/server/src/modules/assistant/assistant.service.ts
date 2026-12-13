@@ -25,6 +25,7 @@ import {
 } from '../../persistence/assistant-repository.js';
 import { CouncilsRepository, type CouncilRecord } from '../../persistence/councils-repository.js';
 import { SessionsRepository, type SessionRecord } from '../../persistence/sessions-repository.js';
+import { ModelCatalogService } from '../../openrouter/model-catalog.js';
 import { SessionsService } from '../sessions/sessions.service.js';
 
 /** Longest automatic title, taken from the first user message. */
@@ -76,6 +77,7 @@ export class AssistantService {
     private readonly councils: CouncilsRepository,
     private readonly sessionRecords: SessionsRepository,
     private readonly sessions: SessionsService,
+    private readonly models: ModelCatalogService,
   ) {}
 
   /** What the tools may read on behalf of `userId`: exactly what the regular API shows them. */
@@ -103,6 +105,7 @@ export class AssistantService {
         // Only the user's own sessions: guest sessions are link-only, not browsable.
         return record?.ownerId === userId ? info(record) : null;
       },
+      listModels: async () => (await this.models.catalog()).models,
     };
   }
 

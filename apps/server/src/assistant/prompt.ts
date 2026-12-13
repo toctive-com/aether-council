@@ -93,6 +93,12 @@ export const TOOL_DOCS: Record<AssistantTool, ToolDoc> = {
     args: '{ councilId }',
     example: { councilId: 'launch-review' },
   },
+  list_models: {
+    purpose:
+      'List the OpenRouter models a council can run on (id, name, price per million tokens, context size). Use it before proposing a model change, and only propose ids it returned.',
+    args: '{ query? } (words to match in the id or name, e.g. "haiku" or "google flash")',
+    example: { query: 'claude' },
+  },
   propose_session: {
     purpose: `Propose starting a session. Modes: ${SESSION_MODES.join(', ')} (problem analysis, open debate, goal & execution plan). Prompt: 1–4000 characters.`,
     args: `{ councilId, mode: ${SESSION_MODES.join('|')}, prompt }`,
@@ -115,12 +121,19 @@ export const EDIT_DOCS: Record<CouncilEditOp, EditDoc> = {
     args: '{ description }',
     example: { op: 'set_description', description: 'Reviews launches end to end.' },
   },
+  set_council_models: {
+    args: '{ models: { member?, subAgent? } } (OpenRouter model ids; null clears one so it is inherited)',
+    example: {
+      op: 'set_council_models',
+      models: { member: 'anthropic/claude-haiku-5.5', subAgent: 'google/gemini-3.8-flash' },
+    },
+  },
   add_member: {
     args: '{ member: Member }',
     example: { op: 'add_member', member: exampleMember('Security', 'Access control') },
   },
   update_member: {
-    args: '{ memberId, changes: { name?, roleTitle?, scopeSummary?, color?, shape? } }',
+    args: '{ memberId, changes: { name?, roleTitle?, scopeSummary?, color?, shape?, model? } } (model: an OpenRouter id, or null to inherit)',
     example: { op: 'update_member', memberId: 'Legal', changes: { roleTitle: 'General Counsel' } },
   },
   remove_member: {
@@ -144,7 +157,7 @@ export const EDIT_DOCS: Record<CouncilEditOp, EditDoc> = {
     },
   },
   update_sub_agent: {
-    args: '{ memberId, subAgentId, changes: { name?, task?, kind?, lanes? } }',
+    args: '{ memberId, subAgentId, changes: { name?, task?, kind?, lanes?, model? } } (model: an OpenRouter id, or null to inherit)',
     example: {
       op: 'update_sub_agent',
       memberId: 'Legal',

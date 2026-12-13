@@ -106,10 +106,12 @@ export const KNOWLEDGE: readonly KnowledgeSection[] = [
     id: 'providers',
     title: 'Demo mode and live model providers',
     // prettier-ignore
-    keywords: ['demo', 'mock', 'model', 'models', 'llm', 'provider', 'providers', 'openrouter', 'openai', 'anthropic', 'claude', 'gemini', 'ollama', 'key', 'api', 'budget', 'token', 'tokens', 'cost', 'cache', 'replay', 'real', 'live', 'seed'],
+    keywords: ['demo', 'mock', 'model', 'models', 'llm', 'provider', 'providers', 'openrouter', 'openai', 'anthropic', 'claude', 'gemini', 'ollama', 'key', 'keys', 'api', 'budget', 'token', 'tokens', 'cost', 'price', 'pricing', 'pay', 'bill', 'cache', 'replay', 'real', 'live', 'seed', 'default', 'inherit'],
     text: [
-      'Out of the box the app runs in demo mode: a deterministic engine with no model calls and no cost; the same prompt and seed always produce the same session.',
-      'For a real model set LLM_PROVIDER in .env (openrouter, openai — also Ollama/LM Studio via OPENAI_BASE_URL —, anthropic or gemini) with its key and COUNCIL_MODEL / SUBAGENT_MODEL, then restart; the server lists anything missing. Members use COUNCIL_MODEL, sub-agents the cheaper SUBAGENT_MODEL. Keys stay on the server.',
+      'Without a model the app runs in demo mode: a deterministic engine with no model calls and no cost; the same prompt and seed always produce the same session. Guests always get demo mode.',
+      "Signed-in users get real models by saving their own OpenRouter key under Settings (account menu, top right). The key is checked with OpenRouter, stored encrypted and never shown again, only its last four characters; their sessions and this assistant then run on it and OpenRouter bills them. Without a key they get demo mode, unless the operator lets accounts use the server's own provider (PLATFORM_KEY_FOR_USERS=true).",
+      'Which model runs where: a council can pick one model for its members and one for its sub-agents, and any member or sub-agent can pick its own. Unset choices inherit, most specific first: sub-agent or member, then the council, then the user\'s default models (Settings), then the server default. The editor\'s model dropdowns list OpenRouter models that support structured output, with prices per million tokens and context size; I can change models too ("use model anthropic/claude-haiku-5.5 for this council").',
+      "Operators: LLM_PROVIDER in .env (openrouter, openai — also Ollama/LM Studio via OPENAI_BASE_URL —, anthropic or gemini) with its key and COUNCIL_MODEL / SUBAGENT_MODEL sets the server's own provider; keys stay on the server.",
       'SESSION_TOKEN_BUDGET=auto caps fresh tokens per session (20,000 per member plus 4,000 per sub-agent); when spent, further turns are skipped with a visible message. Every response is cached; LLM_REPLAY=1 re-runs sessions from the cache only. Replies are checked against the lanes before they are shown.',
     ].join('\n'),
   },
@@ -124,12 +126,24 @@ export const KNOWLEDGE: readonly KnowledgeSection[] = [
     ].join('\n'),
   },
   {
+    id: 'accounts',
+    title: 'Accounts, privacy and templates',
+    // prettier-ignore
+    keywords: ['account', 'accounts', 'sign', 'signin', 'login', 'log', 'logout', 'signup', 'register', 'password', 'email', 'private', 'privacy', 'share', 'shared', 'guest', 'template', 'templates', 'clone', 'settings', 'profile', 'people', 'others', 'other', 'visible', 'see', 'mine'],
+    text: [
+      'Sign in (or create an account with an email and a password of at least 10 characters) from the top right. Your councils, sessions and assistant conversations are private to your account; nobody else can see or open them.',
+      'The built-in councils are shared templates: everyone can view and convene them, nobody can change them. Clone one on the Councils page to get your own copy, opened in the editor.',
+      'Guests can convene the templates in demo mode; making councils, keeping sessions and using me need an account. Forgot your password? Ask the operator of this server to reset it.',
+      'Settings (account menu) holds your OpenRouter key and your default models.',
+    ].join('\n'),
+  },
+  {
     id: 'assistant',
     title: 'The assistant and how confirming works',
     // prettier-ignore
     keywords: ['assistant', 'you', 'chat', 'confirm', 'reject', 'proposal', 'proposals', 'card', 'stale', 'undo', 'safe', 'safety', 'help', 'can', 'do'],
     text: [
-      'I can list and explain councils and sessions, design new councils, add, change or remove members, lanes and sub-agents, delete your councils, and start sessions.',
+      'I can list and explain councils and sessions, list the models a council can use, design new councils, add, change or remove members, lanes and sub-agents, change which model a council, member or sub-agent uses, delete your councils, and start sessions.',
       'Reading happens immediately. Every change (create, edit, delete, start a session) is a proposal first: a validated preview or diff in a card. Nothing changes until you press Confirm; Reject discards it. If the council changed after I proposed an edit, confirming marks the proposal stale and I can redo it against the current version. Built-in councils are read-only, so I propose a copy instead. There is no undo after confirming, but councils can be edited again.',
       'In demo mode I understand a fixed set of plain commands (say "help" for the list); with a live model I understand free-form requests.',
     ].join('\n'),

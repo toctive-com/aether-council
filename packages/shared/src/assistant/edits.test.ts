@@ -67,6 +67,7 @@ describe('CouncilEditSchema', () => {
     expect(COUNCIL_EDIT_OPS).toEqual([
       'rename_council',
       'set_description',
+      'set_council_models',
       'add_member',
       'update_member',
       'remove_member',
@@ -557,6 +558,54 @@ describe('sub-agent ops', () => {
           'Economics & Unit Cost needs at least 2 sub-agents; add another before removing "Cost Driver Estimator".',
       },
     ]);
+  });
+});
+
+describe('models', () => {
+  it('sets and clears council, member and sub-agent models', () => {
+    const council = smallCouncil();
+    const alpha = council.agents[0]!;
+    const set = applied(council, [
+      { op: 'set_council_models', models: { member: 'anthropic/claude-haiku-5.5' } },
+      { op: 'set_council_models', models: { subAgent: 'google/gemini-3.8-flash' } },
+      { op: 'update_member', memberId: 'Alpha', changes: { model: ' openai/gpt-5.5-mini ' } },
+      {
+        op: 'update_sub_agent',
+        memberId: 'Alpha',
+        subAgentId: 'Alpha checker',
+        changes: { model: 'vendor/tiny' },
+      },
+    ]).council;
+    expect(set.models).toEqual({
+      member: 'anthropic/claude-haiku-5.5',
+      subAgent: 'google/gemini-3.8-flash',
+    });
+    expect(agent(set, alpha.id).model).toBe('openai/gpt-5.5-mini');
+    expect(agent(set, alpha.id).subAgents[0]!.model).toBe('vendor/tiny');
+
+    const cleared = applied(set, [
+      { op: 'set_council_models', models: { member: null, subAgent: null } },
+      { op: 'update_member', memberId: 'Alpha', changes: { model: null } },
+      {
+        op: 'update_sub_agent',
+        memberId: 'Alpha',
+        subAgentId: 'Alpha checker',
+        changes: { model: null },
+      },
+    ]).council;
+    expect('models' in cleared).toBe(false);
+    expect('model' in agent(cleared, alpha.id)).toBe(false);
+    expect('model' in agent(cleared, alpha.id).subAgents[0]!).toBe(false);
+  });
+
+  it('rejects malformed model ids and an empty model change', () => {
+    expect(
+      CouncilEditSchema.safeParse({ op: 'set_council_models', models: { member: 'bad id!' } })
+        .success,
+    ).toBe(false);
+    expect(CouncilEditSchema.safeParse({ op: 'set_council_models', models: {} }).success).toBe(
+      false,
+    );
   });
 });
 

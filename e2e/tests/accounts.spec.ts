@@ -257,3 +257,55 @@ test.describe('settings', () => {
     await expect(subAgents).toHaveValue('Anthropic: Claude Haiku 5.5');
   });
 });
+
+test.describe('password', () => {
+  test('changing it needs the current one and signs out the other devices', async ({
+    page,
+    browser,
+  }) => {
+    const { email } = await signUp(page);
+    // A second device, signed in with the old password.
+    const other = await browser.newContext();
+    const login = await other.request.post(`${API}/auth/login`, {
+      data: { email, password: PASSWORD },
+    });
+    expect(login.status()).toBe(200);
+
+    await page.goto('/settings');
+    const section = page.getByRole('region', { name: 'Password' });
+    const current = section.getByLabel('Current password');
+    const next = section.getByLabel('New password');
+    const submit = section.getByRole('button', { name: 'Change password' });
+    await expect(submit).toBeDisabled();
+
+    await current.fill('not-my-password');
+    await next.fill('a-brand-new-password');
+    await submit.click();
+    await expect(section.getByText('This is not your current password')).toBeVisible();
+    await expect(current).toHaveAttribute('aria-invalid', 'true');
+
+    await current.fill(PASSWORD);
+    await submit.click();
+    await expect(section.getByRole('status')).toHaveText(
+      'Password changed. Your other devices are signed out.',
+    );
+    await expect(current).toHaveValue('');
+
+    // This device stays signed in; the other one is out.
+    const mine = await page.request.get(`${API}/auth/me`);
+    expect(((await mine.json()) as { user: unknown }).user).not.toBeNull();
+    const theirs = await other.request.get(`${API}/auth/me`);
+    expect(((await theirs.json()) as { user: unknown }).user).toBeNull();
+
+    // Only the new password signs in now.
+    const old = await other.request.post(`${API}/auth/login`, {
+      data: { email, password: PASSWORD },
+    });
+    expect(old.status()).toBe(401);
+    const fresh = await other.request.post(`${API}/auth/login`, {
+      data: { email, password: 'a-brand-new-password' },
+    });
+    expect(fresh.status()).toBe(200);
+    await other.close();
+  });
+});

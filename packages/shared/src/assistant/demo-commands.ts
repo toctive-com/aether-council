@@ -18,6 +18,7 @@ export const DEMO_COMMANDS = [
   { intent: 'help', examples: ['help'] },
   { intent: 'list_councils', examples: ['list councils', 'show councils'] },
   { intent: 'list_sessions', examples: ['list sessions', 'recent sessions'] },
+  { intent: 'list_models', examples: ['list models', 'list models matching haiku'] },
   { intent: 'show_council', examples: ['show council X', "what's in X"] },
   { intent: 'create_council', examples: ['create a council called X with members A, B and C'] },
   { intent: 'add_sub_agent', examples: ['add sub-agent S to Y in X'] },
@@ -28,6 +29,15 @@ export const DEMO_COMMANDS = [
   { intent: 'remove_sub_agent', examples: ['remove sub-agent S from Y in X'] },
   { intent: 'remove_member', examples: ['remove Y from X'] },
   { intent: 'rename_council', examples: ['rename X to Z'] },
+  {
+    intent: 'set_model',
+    examples: [
+      'use model M for X',
+      'use model M for sub-agents in X',
+      'use model M for Y in X',
+      'use model default for X',
+    ],
+  },
   { intent: 'delete_council', examples: ['delete council X'] },
   {
     intent: 'start_session',
@@ -47,7 +57,7 @@ export type DemoIntent = (typeof DEMO_COMMANDS)[number]['intent'];
 
 /** What the capital letters in the examples stand for. */
 export const DEMO_COMMAND_PLACEHOLDERS =
-  'X is a council, Y a member, Z a new name, S a sub-agent, A/B/C names, P a prompt';
+  'X is a council, Y a member, Z a new name, S a sub-agent, A/B/C names, P a prompt, M a model id such as anthropic/claude-haiku-5.5 ("default" inherits)';
 
 /** The examples for one intent. */
 export function demoExamples(intent: DemoIntent): readonly string[] {

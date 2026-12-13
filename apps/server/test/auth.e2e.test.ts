@@ -2,8 +2,11 @@ import type { AuthMeResponse, AuthSessionResponse } from '@aether/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { resetPassword } from '../src/auth/reset-password.js';
 import { hashSessionToken } from '../src/auth/session-cookie.js';
 import { LOGIN_THROTTLE } from '../src/modules/auth/auth.service.js';
+import { createDatabase } from '../src/persistence/db.js';
+import { UsersRepository } from '../src/persistence/users-repository.js';
 import {
   TEST_DATABASE_URL,
   WEB_ORIGIN,
@@ -164,6 +167,67 @@ describe('/api/auth', () => {
     expect(blocked.statusCode).toBe(429);
     expect(blocked.json()).toMatchObject({ error: 'TOO_MANY_ATTEMPTS' });
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+  });
+});
+
+describe('changing and resetting a password', () => {
+  const changePassword = (cookie: string | undefined, payload: unknown) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/auth/password',
+      payload: payload as Record<string, string>,
+      ...(cookie ? { headers: { cookie } } : {}),
+    });
+
+  it('needs the current password, keeps this session and signs out the others', async () => {
+    const { cookie } = await signUp(app, 'ann@example.com', 'a long enough password');
+    const other = cookieFrom(await login('ann@example.com', 'a long enough password'));
+
+    expect((await changePassword(undefined, {})).statusCode).toBe(401);
+    const wrong = await changePassword(cookie, {
+      currentPassword: 'not it at all',
+      newPassword: 'a brand new password',
+    });
+    expect(wrong.statusCode).toBe(422);
+    expect(wrong.json<{ issues: unknown[] }>().issues).toEqual([
+      { path: 'currentPassword', message: 'This is not your current password' },
+    ]);
+    const weak = await changePassword(cookie, {
+      currentPassword: 'a long enough password',
+      newPassword: 'short',
+    });
+    expect(weak.statusCode).toBe(422);
+
+    const res = await changePassword(cookie, {
+      currentPassword: 'a long enough password',
+      newPassword: 'a brand new password',
+    });
+    expect(res.statusCode).toBe(204);
+    expect((await me(cookie)).user?.email).toBe('ann@example.com');
+    expect((await me(other)).user).toBeNull();
+    expect((await login('ann@example.com', 'a long enough password')).statusCode).toBe(401);
+    expect((await login('ann@example.com', 'a brand new password')).statusCode).toBe(200);
+  });
+
+  it('the operator reset sets a password and signs the account out everywhere', async () => {
+    const { cookie } = await signUp(app, 'ann@example.com', 'a long enough password');
+    const database = createDatabase(TEST_DATABASE_URL, { max: 1 });
+    try {
+      const users = new UsersRepository(database.db);
+      expect(await resetPassword(users, 'nobody@example.com', 'whatever long one')).toEqual({
+        ok: false,
+        message: 'There is no account for nobody@example.com.',
+      });
+      expect(await resetPassword(users, 'ann@example.com', 'short')).toMatchObject({
+        ok: false,
+      });
+      const done = await resetPassword(users, ' ANN@example.com ', 'the operator chose this');
+      expect(done).toMatchObject({ ok: true, signedOut: 1, user: { email: 'ann@example.com' } });
+    } finally {
+      await database.close();
+    }
+    expect((await me(cookie)).user).toBeNull();
+    expect((await login('ann@example.com', 'the operator chose this')).statusCode).toBe(200);
   });
 });
 

@@ -35,17 +35,23 @@ function Line({ kind, children }: { kind: ChangeKind; children: ReactNode }) {
   );
 }
 
-const shown = (value: string | null) => (value === null || value === '' ? '(none)' : value);
+const MODEL_FIELDS: ReadonlySet<string> = new Set(['model', 'membersModel', 'subAgentsModel']);
+
+/** A missing value: an unset model is inherited, anything else is just empty. */
+const shown = (field: string, value: string | null) =>
+  value === null || value === '' ? (MODEL_FIELDS.has(field) ? '(inherited)' : '(none)') : value;
 
 function FieldLine({ change, prefix }: { change: FieldChange; prefix?: string }) {
   return (
     <Line kind="changed">
       {prefix && <span className="text-muted">{prefix} · </span>}
       <span className="text-muted">{fieldLabel(change.field)}:</span>{' '}
-      <span className="text-faint line-through decoration-faint/60">{shown(change.before)}</span>
+      <span className="text-faint line-through decoration-faint/60">
+        {shown(change.field, change.before)}
+      </span>
       <span aria-hidden> → </span>
       <span className="sr-only"> becomes </span>
-      <span className="text-ink">{shown(change.after)}</span>
+      <span className="text-ink">{shown(change.field, change.after)}</span>
     </Line>
   );
 }

@@ -27,6 +27,11 @@ describe('knowledge', () => {
     ['what are summary citations', 'transcript'],
     ['how do I use OpenRouter instead of demo mode', 'providers'],
     ['token budget', 'providers'],
+    ['how do I pick a model for a sub-agent', 'providers'],
+    ['who pays for the tokens', 'providers'],
+    ['how do I sign in', 'accounts'],
+    ['can other people see my councils', 'accounts'],
+    ['how do I clone a template', 'accounts'],
     ['switch to 2d view', 'hall'],
     ['what happens when I confirm a proposal', 'assistant'],
   ])('"%s" → %s first', (topic, id) => {

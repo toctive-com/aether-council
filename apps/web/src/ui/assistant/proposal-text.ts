@@ -34,6 +34,9 @@ const FIELD_LABEL: Record<string, string> = {
   task: 'Task',
   kind: 'Kind',
   scopeTags: 'Lanes',
+  model: 'Model',
+  membersModel: "Members' model",
+  subAgentsModel: "Sub-agents' model",
 };
 
 /** Display name of a diff field (`roleTitle` → "Role"). */

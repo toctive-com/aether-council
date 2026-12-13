@@ -142,6 +142,37 @@ test.describe('assistant side panel', () => {
     }
   });
 
+  test("lists models and sets a council's model by command", async ({ page }) => {
+    const name = councilName('Model Council');
+    await page.goto('/');
+    const panel = await openPanel(page);
+    const { id } = await createCouncilByChat(panel, name);
+    try {
+      const list = await send(panel, 'list models matching haiku');
+      await expect(list).toContainText('anthropic/claude-haiku-5.5');
+      await expect(list).not.toContainText('google/gemini-3.8-flash');
+
+      const unknown = await send(panel, `use model vendor/nonexistent-9 for ${name}`);
+      await expect(unknown.getByTestId('proposal-card')).toHaveCount(0);
+
+      const card = await sendForProposal(
+        panel,
+        `use model anthropic/claude-haiku-5.5 for ${name}`,
+        'edit_council',
+      );
+      await expect(card.getByTestId('council-diff')).toContainText('anthropic/claude-haiku-5.5');
+      await confirm(card);
+
+      const res = await page.request.get(`${API}/councils/${id}`);
+      const record = (await res.json()) as { config: { models?: { member?: string } } };
+      expect(record.config.models?.member).toBe('anthropic/claude-haiku-5.5');
+      await page.goto(`/councils/${id}`);
+      await expect(page.getByTestId('council-models')).toContainText('anthropic/claude-haiku-5.5');
+    } finally {
+      await deleteCouncil(page.request, id);
+    }
+  });
+
   test('a proposal goes out of date when the council changes first', async ({ page }) => {
     const name = councilName('Stale Council');
     await page.goto('/');

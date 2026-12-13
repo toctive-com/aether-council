@@ -90,6 +90,37 @@ describe('read tools', () => {
     );
   });
 
+  it('list_models lists or filters the catalogue with prices, and survives an outage', async () => {
+    const world = new FakeWorld();
+    const all = ok(await run(world, 'list_models', {}));
+    expect(all.summary).toBe('Listed 2 models');
+    expect(all.observation).toContain(
+      '- anthropic/claude-haiku-5.5 · Anthropic: Claude Haiku 5.5 · $1 / $5 · 200K context',
+    );
+    const some = ok(await run(world, 'list_models', { query: 'google flash' }));
+    expect(some.summary).toBe('Listed 1 model matching "google flash"');
+    expect(some.observation).not.toContain('haiku');
+    expect(ok(await run(world, 'list_models', { query: 'zebra' })).observation).toBe(
+      'No model matching "zebra".',
+    );
+    world.models = null;
+    expect(failed(await run(world, 'list_models', {})).message).toContain(
+      'The model list cannot be loaded right now',
+    );
+  });
+
+  it('get_council reports the models a council names', async () => {
+    const council = userCouncil();
+    council.models = { member: 'anthropic/claude-haiku-5.5' };
+    council.agents[0]!.model = 'google/gemini-3.8-flash';
+    const world = new FakeWorld({ councils: [record(council)] });
+    const out = ok(await run(world, 'get_council', { councilId: council.id }));
+    expect(out.observation).toContain(
+      'Models: members anthropic/claude-haiku-5.5 · sub-agents (inherited)',
+    );
+    expect(out.observation).toContain('· model google/gemini-3.8-flash');
+  });
+
   it('explain answers from the knowledge module, or lists the topics', async () => {
     const world = new FakeWorld();
     const out = ok(await run(world, 'explain', { topic: 'how do raised hands work?' }));

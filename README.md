@@ -38,17 +38,18 @@ pnpm dev                  # web on http://localhost:3000, API on http://localhos
 
 ## Scripts
 
-| Command           | Does                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `pnpm dev`        | Builds `shared`, then runs every package in watch mode                                     |
-| `pnpm build`      | Production builds of all packages                                                          |
-| `pnpm check`      | Typecheck, lint and format check                                                           |
-| `pnpm test`       | Unit and integration tests (Vitest)                                                        |
-| `pnpm e2e`        | Builds and runs the apps on ports 3100/8797, then Playwright                               |
-| `pnpm test:live`  | Opt-in: one real council round against OpenRouter (spends tokens)                          |
-| `pnpm db:up`      | Starts Postgres and waits until it is healthy                                              |
-| `pnpm db:down`    | Stops Postgres (data persists in the `aether-pgdata` volume)                               |
-| `pnpm db:migrate` | Applies pending migrations (the server also does this on boot unless `AUTO_MIGRATE=false`) |
+| Command                                                    | Does                                                                                                                             |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                 | Builds `shared`, then runs every package in watch mode                                                                           |
+| `pnpm build`                                               | Production builds of all packages                                                                                                |
+| `pnpm check`                                               | Typecheck, lint and format check                                                                                                 |
+| `pnpm test`                                                | Unit and integration tests (Vitest)                                                                                              |
+| `pnpm e2e`                                                 | Builds and runs the apps on ports 3100/8797, then Playwright                                                                     |
+| `pnpm test:live`                                           | Opt-in: one real council round against OpenRouter (spends tokens)                                                                |
+| `pnpm db:up`                                               | Starts Postgres and waits until it is healthy                                                                                    |
+| `pnpm db:down`                                             | Stops Postgres (data persists in the `aether-pgdata` volume)                                                                     |
+| `pnpm db:migrate`                                          | Applies pending migrations (the server also does this on boot unless `AUTO_MIGRATE=false`)                                       |
+| `pnpm --filter @aether/server user:reset-password <email>` | Sets a new password for an account and signs it out everywhere (pipe one in, or a random one is printed); run `pnpm build` first |
 
 Run `pnpm --filter @aether/e2e exec playwright install chromium` once before the first `pnpm e2e`.
 Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_TEST`), so `pnpm db:up` must be running.
@@ -64,7 +65,7 @@ Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_T
    - **1-on-1.** Pick a member from **Spotlight**, or press **Discuss 1-on-1** on its card. It answers first while the others listen. When you touch another member's lane, that member raises a hand: **Invite** it to speak or **Dismiss** it. **End 1-on-1** returns to the whole council.
    - **Goal plan.** In goal mode, the **Execution plan** shows each member's lane, dependencies across lanes and the critical path. Select a step for its acceptance criteria.
 6. **Councils page.** **Your councils** (signed in) and the shared **Templates**, each with its members' lanes, out-of-scope rules and who may cross-examine whom.
-   - **Accounts.** **Sign in** (top right) or create an account to make councils of your own; your councils, sessions and assistant chats are private to you. Guests can convene the templates in demo mode. The account menu has **Settings** (your OpenRouter key and default models) and **Sign out**.
+   - **Accounts.** **Sign in** (top right) or create an account to make councils of your own; your councils, sessions and assistant chats are private to you. Guests can convene the templates in demo mode. The account menu has **Settings** (your OpenRouter key, default models and password) and **Sign out**. Changing your password signs out your other devices; a forgotten password is reset by the server's operator (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#accounts)).
    - **Make your own.** **New council** opens the editor; **Clone** copies a template (or one of your councils) into a new council and opens it for editing; templates are read-only. Your councils get **Edit**, and appear in the start page's council picker.
    - **Models.** The editor's **Models** section picks the council's model for members and for sub-agents, and each member and sub-agent can pick its own. Each picker searches OpenRouter's models by name or id and shows their price per million tokens and context size; **inherit** falls back as described under [Models and keys](#models-and-keys).
    - **Form or JSON.** The editor shows one council two ways: a form (members, in-scope items with signal keywords, out-of-scope rules and who they defer to, watched tags, 2–4 sub-agents each) and the raw JSON. Every governance rule is checked as you type; problems show next to the field and in a list that jumps to them. Renaming a member or a tag updates every reference to it.
@@ -78,7 +79,7 @@ Server integration tests and E2E use the `aether_test` database (`DATABASE_URL_T
 
 8. **3D hall and camera.** Where WebGL works, the hall is a 3D chamber. Orbit with drag, pan with right-drag or two fingers, and zoom with the wheel or a pinch. **Overview**, **Focus** (the selected member, else the speaker), **Table** and **Reset view** animate the camera; your own moves are never overridden in between. The **3D / 2D** switch in the hall's corner is remembered per browser.
 
-9. **Assistant.** Press **Assistant** in the top bar (or Ctrl/⌘ + K) to open a side panel on any page, or **Open full page** for `/assistant`, which adds your conversation list and a live preview of the council being proposed. Ask it to create, edit or delete councils, add members and sub-agents, start a session, find past sessions, or explain how something works. Every change arrives as a proposal card (a preview or a diff) that you **Confirm** or **Reject**; nothing changes before that, and a proposal goes **Out of date** if the council changed meanwhile. Without an LLM provider it runs in demo mode and understands a fixed list of commands. See [docs/ASSISTANT.md](docs/ASSISTANT.md).
+9. **Assistant.** Press **Assistant** in the top bar (or Ctrl/⌘ + K) to open a side panel on any page, or **Open full page** for `/assistant`, which adds your conversation list and a live preview of the council being proposed. Ask it to create, edit or delete councils, add members and sub-agents, list OpenRouter models and pick the model for a council, member or sub-agent, start a session, find past sessions, or explain how something works. Every change arrives as a proposal card (a preview or a diff) that you **Confirm** or **Reject**; nothing changes before that, and a proposal goes **Out of date** if the council changed meanwhile. Without an LLM provider it runs in demo mode and understands a fixed list of commands. See [docs/ASSISTANT.md](docs/ASSISTANT.md).
 
 Reloading a session page restores it from the server and resumes the live stream where it left off. Without WebGL, or if the 3D scene fails, the hall falls back to the 2D view automatically (`?view=2d` forces it). Keyboard and screen-reader users get every seat as a button in both views.
 
@@ -123,8 +124,9 @@ Mock mode is enough: the assistant then runs in demo mode with a fixed set of co
 1. Press **Assistant** in the top bar (or Ctrl/⌘ + K) and send `create a council called Launch Review with members Legal, Security and Marketing`. A **New council** card lists the three members with their lanes and sub-agents. Press **Confirm**, then **Open council**.
 2. On the council's page, send `add a member Compliance to this council with sub-agents Regulation Scanner and Audit Checker`. The **Council change** card shows the diff and notes that the generated description is updated. Confirm it; the page refreshes with four members.
 3. Send `remove Marketing from this council`, then press **Reject**: nothing changes. Send it again, change the council in the editor (**Edit council** → **Save changes**), then press **Confirm** on the card: it turns **Out of date** instead of overwriting your edit.
-4. Send `start a debate with this council about whether to launch in Q3`, **Confirm**, then **Open session**.
-5. Press **Open full page**: the same conversation, with your conversation list and a live preview of the latest pending proposal. Finish with `delete council Launch Review` and **Delete council**.
+4. Send `list models matching haiku`, then `use model anthropic/claude-haiku-5.5 for sub-agents in this council`, and confirm the card. `use model default for this council` puts members back on the inherited model.
+5. Send `start a debate with this council about whether to launch in Q3`, **Confirm**, then **Open session**.
+6. Press **Open full page**: the same conversation, with your conversation list and a live preview of the latest pending proposal. Finish with `delete council Launch Review` and **Delete council**.
 
 With a live provider you can talk to it freely ("design a council to review vendor contracts"). See [docs/ASSISTANT.md](docs/ASSISTANT.md) for the full command list, limits and API. These flows are covered end to end by `e2e/tests/assistant.spec.ts`.
 
@@ -164,6 +166,7 @@ All routes are under `/api`. Errors always have the shape `{ "error": "<CODE>", 
 | `GET /health`                                    | Service and database status                                                               | 200 / 503            |                                                              |
 | `POST /auth/signup`, `POST /auth/login`          | `{ email, password, displayName? }`; sets the session cookie                              | 201 / 200            | 409 `EMAIL_TAKEN`, 401 `INVALID_CREDENTIALS`, 429            |
 | `POST /auth/logout`, `GET /auth/me`              | End the session; who is signed in (`user` is null for guests)                             | 204 / 200            |                                                              |
+| `POST /auth/password`                            | `{ currentPassword, newPassword }`; keeps this session, ends the account's others         | 204                  | 401 `AUTH_REQUIRED`, 422 wrong current password, 429         |
 | `GET /me/settings`, `PUT /me/settings`           | The user's key status, default models and model access; set `{ defaultModels }`           | 200                  | 401 `AUTH_REQUIRED`, 422                                     |
 | `PUT /me/openrouter-key`, `DELETE …`             | Save `{ key }` (checked with OpenRouter, stored encrypted) or remove it                   | 200                  | 422 rejected key, 502, 503 `KEY_STORAGE_UNAVAILABLE`         |
 | `GET /models`                                    | OpenRouter models that can run a council, with prices                                     | 200                  | 503 `MODELS_UNAVAILABLE`                                     |

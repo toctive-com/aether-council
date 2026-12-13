@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const DEFAULT_DATABASE_URL = 'postgres://aether:aether@localhost:5442/aether';
+export const DEFAULT_DATABASE_URL = 'postgres://aether:aether@localhost:5442/aether';
 
 const port = (name: string, fallback: number) =>
   z

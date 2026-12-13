@@ -11,6 +11,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "user:reset-password": "node dist/cli/reset-password.js",
     "test:live": "LIVE_LLM=1 vitest run test/live"
   },
   "dependencies": {

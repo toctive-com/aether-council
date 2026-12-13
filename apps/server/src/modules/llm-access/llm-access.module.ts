@@ -71,7 +71,7 @@ export class LlmAccessModule {
           },
         },
       ],
-      exports: [LlmAccessService],
+      exports: [LlmAccessService, ModelCatalogService],
     };
   }
 }

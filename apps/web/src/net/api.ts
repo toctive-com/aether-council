@@ -13,6 +13,7 @@ import {
   type AssistantStatus,
   type AuthMeResponse,
   type AuthSessionResponse,
+  type ChangePasswordBody,
   type CloneCouncilBody,
   type LoginBody,
   type ModelCatalog,
@@ -154,6 +155,8 @@ export const authApi = {
   /** 401 `INVALID_CREDENTIALS`, 429 `TOO_MANY_ATTEMPTS`. */
   login: (body: LoginBody) => post<AuthSessionResponse>('/auth/login', body),
   logout: () => post<void>('/auth/logout'),
+  /** 422 with a `currentPassword` issue when it is wrong; other sessions are signed out. */
+  changePassword: (body: ChangePasswordBody) => post<void>('/auth/password', body),
 };
 
 /* -------------------------------------------------- settings and models */

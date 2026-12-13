@@ -54,6 +54,20 @@ describe('CouncilDiffView', () => {
     expect(within(diff).queryByRole('heading', { name: /members/ })).toBeNull();
   });
 
+  it('shows model changes, with an unset model as inherited', () => {
+    const [first, ...rest] = strategy.agents;
+    const after: CouncilConfig = {
+      ...strategy,
+      models: { member: 'anthropic/claude-haiku-5.5' },
+      agents: [{ ...first!, model: 'google/gemini-3.8-flash' }, ...rest],
+    };
+    const diff = renderDiff(strategy, after);
+    expect(spoken(section(diff, 'Council'))).toContain(
+      "Changed: Members' model: (inherited) becomes anthropic/claude-haiku-5.5",
+    );
+    expect(spoken(diff)).toContain('Model: (inherited) becomes google/gemini-3.8-flash');
+  });
+
   it('says so when nothing changes', () => {
     expect(renderDiff(strategy, strategy).textContent).toBe('No changes.');
   });

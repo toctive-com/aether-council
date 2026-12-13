@@ -84,7 +84,8 @@ export const CouncilDiffSchema = z.strictObject({
   /** `create`: before is null; `delete`: after is null; `edit`: both exist. */
   kind: z.enum(['create', 'delete', 'edit']),
   councilId: z.string(),
-  /** Council-level fields: `name`, `description`. */
+  /** Council-level fields: `name`, `description`, `membersModel`, `subAgentsModel`. A null
+   * model is an inherited one. */
   fields: z.array(FieldChangeSchema),
   membersAdded: z.array(MemberRefSchema),
   membersRemoved: z.array(MemberRefSchema),
@@ -194,6 +195,7 @@ function diffMember(before: CouncilAgent, after: CouncilAgent, lookup: Lookup): 
       ['task', old.task, sub.task],
       ['kind', old.kind, sub.kind],
       ['scopeTags', old.scopeTags.join(', '), sub.scopeTags.join(', ')],
+      ['model', old.model ?? null, sub.model ?? null],
     ]);
     return fields.length > 0 ? [{ id: sub.id, name: sub.name, fields }] : [];
   });
@@ -208,6 +210,7 @@ function diffMember(before: CouncilAgent, after: CouncilAgent, lookup: Lookup): 
       ['color', before.color.toLowerCase(), after.color.toLowerCase()],
       ['shape', before.avatar.shape, after.avatar.shape],
       ['voice', formatVoice(before.voice), formatVoice(after.voice)],
+      ['model', before.model ?? null, after.model ?? null],
     ]),
     lanesAdded: missingFrom(after.scope.in, before.scope.in, (i) => i.tag).map(laneRef),
     lanesRemoved: missingFrom(before.scope.in, after.scope.in, (i) => i.tag).map(laneRef),
@@ -253,6 +256,8 @@ export function diffCouncils(
     fields: fieldChanges([
       ['name', before?.name ?? null, after?.name ?? null],
       ['description', before?.description ?? null, after?.description ?? null],
+      ['membersModel', before?.models?.member ?? null, after?.models?.member ?? null],
+      ['subAgentsModel', before?.models?.subAgent ?? null, after?.models?.subAgent ?? null],
     ]),
     membersAdded: missingFrom(afterAgents, beforeAgents, (a) => a.id).map(memberRef),
     membersRemoved: missingFrom(beforeAgents, afterAgents, (a) => a.id).map(memberRef),

@@ -42,7 +42,8 @@ export async function createApp(
     AppModule.register(config, overrides),
     // Behind the web proxy, X-Forwarded-For carries the client IP (login throttling).
     new FastifyAdapter({ trustProxy: (_address, hop) => hop < config.auth.trustProxy }),
-    { logger: logger ?? ['error', 'warn', 'log'] },
+    // Throw boot errors (with their message) instead of aborting the process silently.
+    { logger: logger ?? ['error', 'warn', 'log'], abortOnError: false },
   );
   app.setGlobalPrefix(API_PREFIX.replace(/^\//, ''));
   // @fastify/cors only allows GET/HEAD/POST by default; the council editor also PUTs and DELETEs.

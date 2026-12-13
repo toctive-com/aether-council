@@ -79,3 +79,22 @@ The app is deployed as a **Docker Compose** resource built from this repository:
 Anyone can sign up (`SIGNUP_ENABLED=false` closes registration). Guests run the built-in
 templates on the demo engine; signed-in users run on the OpenRouter key they save under
 Settings, so the server's own key is not spent on them unless `PLATFORM_KEY_FOR_USERS=true`.
+
+Set `WEB_ORIGIN` to every public origin of the `web` service, comma-separated (for example
+`https://aether.toctive.com,https://aether.example.org`): requests that change data are refused
+when their `Origin` is not in that list.
+
+## Accounts
+
+Users change their own password under **Settings** (this signs out their other devices). There
+is no email reset; the operator resets a forgotten password from the server container:
+
+```bash
+# Prints a random new password:
+docker compose -f docker-compose.prod.yml exec server node apps/server/dist/cli/reset-password.js user@example.com
+# Or sets the one piped in:
+printf '%s' 'the-new-password' | docker compose -f docker-compose.prod.yml exec -T server node apps/server/dist/cli/reset-password.js user@example.com
+```
+
+The account is signed out everywhere. Exit code 1 means the reset was refused (no such account,
+a password that is too short) or failed; 2 is a usage error.

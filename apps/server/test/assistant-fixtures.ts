@@ -3,6 +3,7 @@ import {
   type AssistantPageContext,
   type AssistantProposal,
   type CouncilConfig,
+  type ModelInfo,
 } from '@aether/shared';
 import type { AssistantBrainInput, CouncilBrief } from '../src/assistant/brain.js';
 import {
@@ -51,6 +52,25 @@ export const SAMPLE_SESSION: AssistantSessionInfo = {
   createdAt: T0,
 };
 
+export const FAKE_MODELS: ModelInfo[] = [
+  {
+    id: 'anthropic/claude-haiku-5.5',
+    name: 'Anthropic: Claude Haiku 5.5',
+    vendor: 'anthropic',
+    contextLength: 200_000,
+    promptPricePerMillion: 1,
+    completionPricePerMillion: 5,
+  },
+  {
+    id: 'google/gemini-3.8-flash',
+    name: 'Google: Gemini 3.8 Flash',
+    vendor: 'google',
+    contextLength: 1_048_576,
+    promptPricePerMillion: 0.3,
+    completionPricePerMillion: 2.5,
+  },
+];
+
 export class FakeWorld implements AssistantDataSource {
   readonly councils: CouncilRecord[];
   readonly sessions: AssistantSessionInfo[];
@@ -68,6 +88,10 @@ export class FakeWorld implements AssistantDataSource {
   getCouncil = (id: string) => Promise.resolve(this.councils.find((c) => c.id === id) ?? null);
   listSessions = (limit: number) => Promise.resolve(this.sessions.slice(0, limit));
   getSession = (id: string) => Promise.resolve(this.sessions.find((s) => s.id === id) ?? null);
+  /** Set to null to simulate an unreachable catalogue. */
+  models: ModelInfo[] | null = FAKE_MODELS;
+  listModels = () =>
+    this.models ? Promise.resolve([...this.models]) : Promise.reject(new Error('unreachable'));
 
   createProposal = (draft: ProposalDraft): Promise<AssistantProposal> => {
     const { kind, baseUpdatedAt, ...payload } = draft;

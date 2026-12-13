@@ -1,8 +1,8 @@
-import type { LlmAccessMode, UserSettings } from '@aether/shared';
+import { PASSWORD_MIN_LENGTH, type LlmAccessMode, type UserSettings } from '@aether/shared';
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { requireSignedIn } from '../auth/auth';
-import { settingsApi } from '../net/api';
+import { authApi, settingsApi } from '../net/api';
 import { FormField } from '../ui/account/forms';
 import { GHOST_BUTTON, PRIMARY_BUTTON, formErrors } from '../ui/account/form-utils';
 import { useAssistantStore } from '../ui/assistant/assistant-store';
@@ -66,6 +66,8 @@ function SettingsPage() {
         </section>
 
         <DefaultModels settings={settings} onSaved={setSettings} />
+
+        <ChangePassword />
       </main>
     </>
   );
@@ -257,6 +259,87 @@ function DefaultModels({
           </p>
         )}
       </div>
+    </section>
+  );
+}
+
+function ChangePassword() {
+  const [currentPassword, setCurrent] = useState('');
+  const [newPassword, setNew] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setStatus(null);
+    setFields({});
+    try {
+      await authApi.changePassword({ currentPassword, newPassword });
+      setCurrent('');
+      setNew('');
+      setStatus({ ok: true, text: 'Password changed. Your other devices are signed out.' });
+    } catch (error) {
+      const failure = formErrors(error, 'The password could not be changed.');
+      setFields(failure.fields);
+      setStatus({ ok: false, text: failure.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel flex flex-col gap-3 p-4" aria-labelledby="password-heading">
+      <div>
+        <h2 id="password-heading" className="font-display text-lg font-semibold text-ink">
+          Password
+        </h2>
+        <p className="text-sm text-muted">
+          Changing it keeps you signed in here and signs out every other device.
+        </p>
+      </div>
+      <form onSubmit={(e) => void save(e)} className="grid gap-3 sm:grid-cols-2">
+        <FormField
+          label="Current password"
+          type="password"
+          name="current-password"
+          autoComplete="current-password"
+          required
+          value={currentPassword}
+          onChange={(e) => setCurrent(e.target.value)}
+          error={fields.currentPassword}
+        />
+        <FormField
+          label="New password"
+          type="password"
+          name="new-password"
+          autoComplete="new-password"
+          required
+          minLength={PASSWORD_MIN_LENGTH}
+          value={newPassword}
+          onChange={(e) => setNew(e.target.value)}
+          error={fields.newPassword}
+          hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+        />
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button
+            type="submit"
+            disabled={busy || !currentPassword || !newPassword}
+            className={PRIMARY_BUTTON}
+          >
+            {busy ? 'Changing…' : 'Change password'}
+          </button>
+          {status && (
+            <p
+              role={status.ok ? 'status' : 'alert'}
+              className={`text-sm ${status.ok ? 'text-success' : 'text-danger'}`}
+            >
+              {status.text}
+            </p>
+          )}
+        </div>
+      </form>
     </section>
   );
 }

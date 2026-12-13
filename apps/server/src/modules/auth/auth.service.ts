@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
-import type { AuthUser, LoginBody, SignupBody } from '@aether/shared';
+import type { AuthUser, ChangePasswordBody, LoginBody, SignupBody } from '@aether/shared';
 import { LoginThrottle } from '../../auth/login-throttle.js';
 import {
   hashPassword,
@@ -107,6 +107,37 @@ export class AuthService implements OnApplicationBootstrap {
       await this.users.setPasswordHash(credentials.user.id, await hashPassword(body.password));
     }
     return this.issue(credentials.user);
+  }
+
+  /**
+   * Changes the signed-in user's password after checking the current one, and signs out
+   * every other session (a stolen session does not survive a password change). Wrong
+   * guesses count toward the same throttle as sign-in, keyed by account.
+   */
+  async changePassword(
+    userId: string,
+    currentSessionId: string,
+    body: ChangePasswordBody,
+  ): Promise<{ signedOut: number }> {
+    const key = `password:${userId}`;
+    if (this.throttle.retryAfterMs(key) > 0) {
+      throw ApiError.tooManyRequests(
+        'TOO_MANY_ATTEMPTS',
+        'Too many wrong passwords. Try again in a few minutes.',
+      );
+    }
+    const credentials = await this.users.findCredentialsById(userId);
+    if (!credentials || !(await verifyPassword(body.currentPassword, credentials.passwordHash))) {
+      this.throttle.recordFailure(key);
+      throw ApiError.invalid('Your current password is not right.', [
+        { path: 'currentPassword', message: 'This is not your current password' },
+      ]);
+    }
+    this.throttle.reset(key);
+    await this.users.setPasswordHash(userId, await hashPassword(body.newPassword));
+    const signedOut = await this.users.deleteSessionsOfUser(userId, currentSessionId);
+    this.logger.log(`Password changed: ${userId} (${signedOut} other session(s) signed out)`);
+    return { signedOut };
   }
 
   async logout(sessionId: string): Promise<void> {

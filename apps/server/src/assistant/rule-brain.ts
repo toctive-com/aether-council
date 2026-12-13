@@ -72,6 +72,13 @@ const RULE_PATTERNS: readonly { intent: RuleIntent; patterns: readonly RegExp[] 
     ],
   },
   {
+    intent: 'list_models',
+    patterns: [
+      /^(?:please )?(?:list|show)(?: me)?(?: all| the| available)? models(?: (?:matching|with|like|for) (.+))?$/i,
+      /^(?:what|which) models (?:can i use|are there|are available)$/i,
+    ],
+  },
+  {
     intent: 'show_council',
     patterns: [
       /^what(?:'s| is) in (.+)$/i,
@@ -117,6 +124,18 @@ const RULE_PATTERNS: readonly { intent: RuleIntent; patterns: readonly RegExp[] 
   {
     intent: 'rename_council',
     patterns: [/^rename (?:the )?(?:council )?(.+?) to (.+)$/i],
+  },
+  {
+    intent: 'set_model',
+    // Sub-agents first: "for sub-agents in X" must not read as a member called "sub-agents".
+    patterns: [
+      new RegExp(
+        `^(?:use|set|switch to)(?: the)? model (\\S+) for (?:the |all )?${SUB} (?:in|of|on) (.+)$`,
+        'i',
+      ),
+      /^(?:use|set|switch to)(?: the)? model (\S+) for (?:member )?(.+?) in (.+)$/i,
+      /^(?:use|set|switch to)(?: the)? model (\S+) for (?:the )?(?:members (?:of|in) )?(.+)$/i,
+    ],
   },
   {
     intent: 'delete_council',
@@ -362,6 +381,16 @@ const handlers: Record<RuleIntent, IntentHandler> = {
     return turn.reply(outcome.observation);
   },
 
+  list_models: async (match, turn) => {
+    const query = match[1] ? unquote(match[1]) : undefined;
+    const outcome = await turn.call('list_models', query ? { query } : {});
+    return turn.reply(
+      outcome.ok
+        ? `${outcome.observation}\nSay “use model M for X” to give a council a model.`
+        : outcome.message,
+    );
+  },
+
   show_council: (match, turn) =>
     withCouncil(match[1], turn, async (council) => {
       const outcome = await turn.call('get_council', { councilId: council.id });
@@ -439,6 +468,35 @@ const handlers: Record<RuleIntent, IntentHandler> = {
     );
   },
 
+  set_model: async (match, turn) => {
+    const [, rawModel = '', second = '', third] = match;
+    const target = modelTarget(match.input, second, third);
+    const model = unquote(rawModel);
+    const choice = normalizeName(model) === 'default' ? null : model;
+    if (choice !== null) {
+      const unknown = await unknownModel(turn, choice);
+      if (unknown) return turn.reply(unknown);
+    }
+    const label = choice ?? 'the default model';
+    return withCouncil(target.councilRef, turn, (council) => {
+      if (target.kind === 'member') {
+        return proposeEdit(
+          turn,
+          council,
+          `Use ${label} for ${target.memberRef} in “${council.name}”`,
+          [{ op: 'update_member', memberId: target.memberRef, changes: { model: choice } }],
+        );
+      }
+      const role = target.kind === 'subAgents' ? 'subAgent' : 'member';
+      return proposeEdit(
+        turn,
+        council,
+        `Use ${label} for the ${target.kind === 'subAgents' ? 'sub-agents' : 'members'} of “${council.name}”`,
+        [{ op: 'set_council_models', models: { [role]: choice } }],
+      );
+    });
+  },
+
   delete_council: (match, turn) =>
     withCouncil(match[1], turn, async (council) => {
       const outcome = await turn.call('propose_council_delete', { councilId: council.id });
@@ -463,6 +521,28 @@ const handlers: Record<RuleIntent, IntentHandler> = {
     return turn.reply(outcome.observation.replace(/^## /gm, ''));
   },
 };
+
+type ModelTarget =
+  | { kind: 'members' | 'subAgents'; councilRef: string }
+  | { kind: 'member'; memberRef: string; councilRef: string };
+
+/** Which of the three `set_model` shapes matched, from its captures. */
+function modelTarget(input: string, second: string, third: string | undefined): ModelTarget {
+  if (new RegExp(`\\bfor (?:the |all )?${SUB} (?:in|of|on) `, 'i').test(input))
+    return { kind: 'subAgents', councilRef: second };
+  if (third !== undefined) return { kind: 'member', memberRef: unquote(second), councilRef: third };
+  return { kind: 'members', councilRef: second };
+}
+
+/**
+ * Why `model` cannot be used, or null. A model missing from the catalogue is refused; when
+ * the catalogue is unreachable the id is let through (the council's schema still checks it).
+ */
+async function unknownModel(turn: Turn, model: string): Promise<string | null> {
+  const outcome = await turn.call('list_models', { query: model });
+  if (!outcome.ok || outcome.observation.includes(`- ${model} ·`)) return null;
+  return `I don't know the model “${model}”. Say “list models” (or “list models matching haiku”) to see the ones a council can use, and use the full id, like anthropic/claude-haiku-5.5.`;
+}
 
 /** The first phrase that matches `text`, with its captures. */
 export function matchRule(text: string): { intent: RuleIntent; match: RegExpExecArray } | null {

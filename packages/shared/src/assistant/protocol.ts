@@ -28,6 +28,7 @@ export const ASSISTANT_TOOLS = [
   'get_council',
   'list_sessions',
   'get_session',
+  'list_models',
   'explain',
   'propose_council',
   'propose_council_edit',
@@ -42,6 +43,7 @@ export const ASSISTANT_READ_TOOLS = [
   'get_council',
   'list_sessions',
   'get_session',
+  'list_models',
   'explain',
 ] as const satisfies readonly AssistantTool[];
 
@@ -58,6 +60,8 @@ export const AssistantToolArgsSchemas = {
     limit: z.int().min(1).max(MAX_SESSION_LIST_LIMIT).optional(),
   }),
   get_session: z.strictObject({ sessionId: SessionIdSchema }),
+  /** Models that can run a council; `query` filters by words in the id or name. */
+  list_models: z.strictObject({ query: z.string().trim().max(100).optional() }),
   explain: z.strictObject({ topic: z.string().trim().min(1).max(200) }),
   propose_council: z.strictObject({
     council: NewCouncilInputSchema,

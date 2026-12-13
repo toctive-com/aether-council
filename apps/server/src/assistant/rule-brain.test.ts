@@ -7,7 +7,7 @@ import {
   type AssistantPageContext,
 } from '@aether/shared';
 import { describe, expect, it } from 'vitest';
-import { FakeWorld } from '../../test/assistant-fixtures.js';
+import { FakeWorld, record, userCouncil } from '../../test/assistant-fixtures.js';
 import { REVIEW_HINT } from './brain.js';
 import {
   HELP_TEXT,
@@ -76,6 +76,12 @@ describe('phrase set', () => {
     ['delete sub-agent Checker from Legal in X', 'remove_sub_agent'],
     ['remove member Legal', 'remove_member'],
     ['rename the council X to Y', 'rename_council'],
+    ['show models', 'list_models'],
+    ['list models with claude', 'list_models'],
+    ['which models can I use', 'list_models'],
+    ['use model a/b for the sub-agents of X', 'set_model'],
+    ['set the model a/b for Legal in X', 'set_model'],
+    ['switch to model a/b for this council', 'set_model'],
     ['delete the council Launch Review', 'delete_council'],
     ['run a goal plan with strategy about launching in March', 'start_session'],
     ['convene a problem analysis session using strategy on churn', 'start_session'],
@@ -225,6 +231,55 @@ describe('RuleAssistantBrain', () => {
     const legal = proposal?.after?.agents.find((a) => a.name === 'Legal');
     expect(legal?.subAgents.map((s) => s.name)).toEqual(['Contract Reviewer', 'Privacy Checker']);
     expect(turn.text).toContain(REVIEW_HINT);
+  });
+
+  it('list models (optionally matching words)', async () => {
+    const { turn } = await say('list models matching haiku');
+    expect(turn.text).toContain('anthropic/claude-haiku-5.5');
+    expect(turn.text).not.toContain('gemini');
+    expect(turn.text).toContain('use model M for X');
+  });
+
+  it('use model M for the members, the sub-agents or one member of a council', async () => {
+    const members = await say('use model anthropic/claude-haiku-5.5 for my council');
+    expect(members.proposal?.summary).toBe(
+      'Use anthropic/claude-haiku-5.5 for the members of “My Council”',
+    );
+    expect(members.proposal?.after?.models).toEqual({ member: 'anthropic/claude-haiku-5.5' });
+
+    const subs = await say(
+      'use model google/gemini-3.8-flash for sub-agents in this council',
+      ON_MY_COUNCIL,
+    );
+    expect(subs.proposal?.after?.models).toEqual({ subAgent: 'google/gemini-3.8-flash' });
+
+    const one = await say('use model google/gemini-3.8-flash for economics in my council');
+    expect(one.proposal?.after?.agents.find((a) => a.id === 'economics')?.model).toBe(
+      'google/gemini-3.8-flash',
+    );
+    expect(one.proposal?.diff?.membersChanged[0]?.fields).toEqual([
+      { field: 'model', before: null, after: 'google/gemini-3.8-flash' },
+    ]);
+  });
+
+  it('"default" clears a model; unknown models are refused before proposing', async () => {
+    const council = userCouncil();
+    council.models = { member: 'anthropic/claude-haiku-5.5' };
+    const world = new FakeWorld({ councils: [record(council)] });
+    await brain.run(world.input('use model default for my council', { route: '/' }));
+    expect(world.proposals[0]?.summary).toBe(
+      'Use the default model for the members of “My Council”',
+    );
+    expect(world.proposals[0]?.after?.models).toBeUndefined();
+
+    // Nothing to clear: no proposal, and the reply says why.
+    const unchanged = await say('use model default for my council');
+    expect(unchanged.proposal).toBeNull();
+    expect(unchanged.turn.text).toContain("I couldn't prepare that.");
+
+    const unknown = await say('use model vendor/nonexistent for my council');
+    expect(unknown.proposal).toBeNull();
+    expect(unknown.turn.text).toContain("I don't know the model “vendor/nonexistent”");
   });
 
   it('add member Y without a council uses the page context', async () => {

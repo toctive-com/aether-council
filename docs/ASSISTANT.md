@@ -60,43 +60,46 @@ A proposal has one of these statuses:
 
 The assistant works through a fixed set of tools. The live model picks tools itself. In demo mode, each command maps to one tool.
 
-| Tool                     | Kind     | Effect                                                                                                                                                    |
-| ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_councils`          | read     | The templates and your own councils with their member counts; templates are marked read-only                                                              |
-| `get_council`            | read     | One council in full: members, lanes, sub-agents, deferrals, watches, with links                                                                           |
-| `list_sessions`          | read     | Recent sessions with status and links to open, replay and export (up to 50)                                                                               |
-| `get_session`            | read     | One session's status, council, mode and prompt                                                                                                            |
-| `explain`                | read     | Answers from the bundled platform knowledge (`apps/server/src/assistant/knowledge.ts`): modes, floor, sub-agents, scopes, editor rules, exports, and more |
-| `propose_council`        | proposal | A whole new council from a brief, or a copy of an existing council (`basedOn`) with changes                                                               |
-| `propose_council_edit`   | proposal | A list of edit operations on one council, applied to a copy and validated                                                                                 |
-| `propose_council_delete` | proposal | Delete a user council                                                                                                                                     |
-| `propose_session`        | proposal | Start a session: council, mode (`problem`, `debate`, `goal`) and prompt                                                                                   |
+| Tool                     | Kind     | Effect                                                                                                                                                        |
+| ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_councils`          | read     | The templates and your own councils with their member counts; templates are marked read-only                                                                  |
+| `get_council`            | read     | One council in full: members, lanes, sub-agents, deferrals, watches, with links                                                                               |
+| `list_sessions`          | read     | Recent sessions with status and links to open, replay and export (up to 50)                                                                                   |
+| `get_session`            | read     | One session's status, council, mode and prompt                                                                                                                |
+| `list_models`            | read     | OpenRouter models that can run a council (those with structured outputs), with prices and context size; `query` filters by words in the id or name (up to 40) |
+| `explain`                | read     | Answers from the bundled platform knowledge (`apps/server/src/assistant/knowledge.ts`): modes, floor, sub-agents, scopes, editor rules, exports, and more     |
+| `propose_council`        | proposal | A whole new council from a brief, or a copy of an existing council (`basedOn`) with changes                                                                   |
+| `propose_council_edit`   | proposal | A list of edit operations on one council, applied to a copy and validated                                                                                     |
+| `propose_council_delete` | proposal | Delete a user council                                                                                                                                         |
+| `propose_session`        | proposal | Start a session: council, mode (`problem`, `debate`, `goal`) and prompt                                                                                       |
 
-The edit operations are pure functions in `packages/shared/src/assistant/edits.ts`: `rename_council`, `set_description`, `add_member`, `update_member`, `remove_member`, `add_lane`, `remove_lane`, `add_sub_agent`, `update_sub_agent`, `remove_sub_agent`, `add_deferral`, `remove_deferral` and `set_watches`. Members, lanes and sub-agents can be named by id or by name. Removing a member or a lane also removes other members' deferrals to it and watches of it, and each of these cascades is listed as a note. New members, lanes and sub-agents get generated ids, colours, silhouettes, scope tags and signal keywords (`packages/shared/src/assistant/defaults.ts`).
+The edit operations are pure functions in `packages/shared/src/assistant/edits.ts`: `rename_council`, `set_description`, `set_council_models`, `add_member`, `update_member`, `remove_member`, `add_lane`, `remove_lane`, `add_sub_agent`, `update_sub_agent`, `remove_sub_agent`, `add_deferral`, `remove_deferral` and `set_watches`. Members, lanes and sub-agents can be named by id or by name. `set_council_models` sets the council's `models.member` / `models.subAgent`, and `update_member` / `update_sub_agent` accept `model`; a `null` model removes the choice so it inherits again (see [COUNCIL_CONFIG.md](COUNCIL_CONFIG.md)). Diffs show an unset model as "(inherited)". Removing a member or a lane also removes other members' deferrals to it and watches of it, and each of these cascades is listed as a note. New members, lanes and sub-agents get generated ids, colours, silhouettes, scope tags and signal keywords (`packages/shared/src/assistant/defaults.ts`).
 
 ## Demo mode
 
 With `LLM_PROVIDER=mock` (the default, no API key needed), a deterministic command interpreter answers instead of a model. The header shows **Demo mode · fixed commands**. Click it to see the command list. Matching ignores letter case, quotes around names and trailing punctuation. A council can be named by id, by name, or by name without the word "council" (so "strategy" means "Strategy Council"). On a council's page, "this council", "this" and "it" mean that council. Anything the interpreter doesn't understand gets an honest reply that lists what it can do.
 
-The canonical command list is `DEMO_COMMANDS` in [`packages/shared/src/assistant/demo-commands.ts`](../packages/shared/src/assistant/demo-commands.ts). The server's patterns (`apps/server/src/assistant/rule-brain.ts`), its `help` reply and the web's command list all use it, and the tests check that every example matches its own command. In the list below, X is a council, Y a member, Z a new name, S a sub-agent, A/B/C are names and P is a prompt.
+The canonical command list is `DEMO_COMMANDS` in [`packages/shared/src/assistant/demo-commands.ts`](../packages/shared/src/assistant/demo-commands.ts). The server's patterns (`apps/server/src/assistant/rule-brain.ts`), its `help` reply and the web's command list all use it, and the tests check that every example matches its own command. In the list below, X is a council, Y a member, Z a new name, S a sub-agent, A/B/C are names, P is a prompt and M is an OpenRouter model id (or `default` to inherit again).
 
-| Command          | Examples                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------- |
-| help             | `help`                                                                                         |
-| list councils    | `list councils` · `show councils`                                                              |
-| list sessions    | `list sessions` · `recent sessions`                                                            |
-| show a council   | `show council X` · `what's in X`                                                               |
-| create a council | `create a council called X with members A, B and C`                                            |
-| add a sub-agent  | `add sub-agent S to Y in X`                                                                    |
-| add a member     | `add a member Y to X with sub-agents A and B` · `add member Y to X`                            |
-| remove sub-agent | `remove sub-agent S from Y in X`                                                               |
-| remove a member  | `remove Y from X`                                                                              |
-| rename a council | `rename X to Z`                                                                                |
-| delete a council | `delete council X`                                                                             |
-| start a session  | `start a debate with X about P` · `start a problem session with X about P` · `debate P with X` |
-| explain          | `what is spotlight?` · `how do exports work?` · `explain deferrals`                            |
+| Command          | Examples                                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| help             | `help`                                                                                                         |
+| list councils    | `list councils` · `show councils`                                                                              |
+| list sessions    | `list sessions` · `recent sessions`                                                                            |
+| show a council   | `show council X` · `what's in X`                                                                               |
+| create a council | `create a council called X with members A, B and C`                                                            |
+| add a sub-agent  | `add sub-agent S to Y in X`                                                                                    |
+| add a member     | `add a member Y to X with sub-agents A and B` · `add member Y to X`                                            |
+| remove sub-agent | `remove sub-agent S from Y in X`                                                                               |
+| remove a member  | `remove Y from X`                                                                                              |
+| rename a council | `rename X to Z`                                                                                                |
+| list models      | `list models` · `list models matching haiku`                                                                   |
+| set a model      | `use model M for X` · `use model M for sub-agents in X` · `use model M for Y in X` · `use model default for X` |
+| delete a council | `delete council X`                                                                                             |
+| start a session  | `start a debate with X about P` · `start a problem session with X about P` · `debate P with X`                 |
+| explain          | `what is spotlight?` · `how do exports work?` · `explain deferrals`                                            |
 
-In demo mode a new member gets one lane named after it and, unless you name sub-agents, a "Researcher" and a "Reviewer" sub-agent. Every E2E test runs against demo mode.
+In demo mode a new member gets one lane named after it and, unless you name sub-agents, a "Researcher" and a "Reviewer" sub-agent. A model id must be in the OpenRouter catalogue; an unknown one gets a reply pointing to `list models` instead of a proposal (unless the catalogue cannot be reached). Every E2E test runs against demo mode.
 
 ## Live mode
 

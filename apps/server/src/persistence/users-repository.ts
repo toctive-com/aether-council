@@ -1,5 +1,5 @@
 import type { AuthUser } from '@aether/shared';
-import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, ne, sql } from 'drizzle-orm';
 import type { Database } from './db.js';
 import { assistantConversations, authSessions, councils, sessions, users } from './schema.js';
 
@@ -35,6 +35,11 @@ export class UsersRepository {
 
   async findCredentialsByEmail(email: string): Promise<UserCredentials | null> {
     const [row] = await this.db.select().from(users).where(eq(users.email, email)).limit(1);
+    return row ? { user: toAuthUser(row), passwordHash: row.passwordHash } : null;
+  }
+
+  async findCredentialsById(id: string): Promise<UserCredentials | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.id, id)).limit(1);
     return row ? { user: toAuthUser(row), passwordHash: row.passwordHash } : null;
   }
 
@@ -93,6 +98,19 @@ export class UsersRepository {
 
   async deleteSession(id: string): Promise<void> {
     await this.db.delete(authSessions).where(eq(authSessions.id, id));
+  }
+
+  /** Signs a user out everywhere, except the session `keep`; returns how many ended. */
+  async deleteSessionsOfUser(userId: string, keep?: string): Promise<number> {
+    const removed = await this.db
+      .delete(authSessions)
+      .where(
+        keep === undefined
+          ? eq(authSessions.userId, userId)
+          : and(eq(authSessions.userId, userId), ne(authSessions.id, keep)),
+      )
+      .returning({ id: authSessions.id });
+    return removed.length;
   }
 
   /** Housekeeping: drops expired sessions; returns how many. */

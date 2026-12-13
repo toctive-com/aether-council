@@ -6,6 +6,7 @@ import {
   MAX_SUB_AGENTS,
   MIN_AGENTS,
   MIN_SUB_AGENTS,
+  ModelIdSchema,
   SUB_AGENT_KINDS,
   parseCouncilConfig,
   requiredText,
@@ -49,6 +50,9 @@ const atLeastOneChange = <T extends Record<string, unknown>>(changes: T) =>
   Object.values(changes).some((value) => value !== undefined);
 const NO_CHANGES = 'List at least one change';
 
+/** A model id, or null to clear it so the choice is inherited again. */
+const ModelChoiceSchema = ModelIdSchema.nullable();
+
 const MemberChangesSchema = z
   .strictObject({
     name: requiredText('Agent name', 60).optional(),
@@ -56,6 +60,7 @@ const MemberChangesSchema = z
     scopeSummary: requiredText('Scope summary', 280).optional(),
     color: HexColorSchema.optional(),
     shape: z.enum(AVATAR_SHAPES).optional(),
+    model: ModelChoiceSchema.optional(),
   })
   .refine(atLeastOneChange, NO_CHANGES);
 
@@ -65,6 +70,14 @@ const SubAgentChangesSchema = z
     task: requiredText('Sub-agent task', 240).optional(),
     kind: z.enum(SUB_AGENT_KINDS).optional(),
     lanes: z.array(ReferenceSchema).min(1, 'A sub-agent needs at least one lane').optional(),
+    model: ModelChoiceSchema.optional(),
+  })
+  .refine(atLeastOneChange, NO_CHANGES);
+
+const CouncilModelChangesSchema = z
+  .strictObject({
+    member: ModelChoiceSchema.optional(),
+    subAgent: ModelChoiceSchema.optional(),
   })
   .refine(atLeastOneChange, NO_CHANGES);
 
@@ -74,6 +87,8 @@ const op = <T extends string, S extends z.ZodRawShape>(name: T, shape: S) =>
 export const CouncilEditSchema = z.discriminatedUnion('op', [
   op('rename_council', { name: requiredText('Council name', 80) }),
   op('set_description', { description: requiredText('Council description', 400) }),
+  /** The council-wide models for members and for sub-agents; null clears one (inherit). */
+  op('set_council_models', { models: CouncilModelChangesSchema }),
   op('add_member', { member: NewMemberInputSchema }),
   op('update_member', { memberId: ReferenceSchema, changes: MemberChangesSchema }),
   /** Also drops other members' deferrals to it and watches of its lanes (reported in notes). */
@@ -170,6 +185,18 @@ const handlers: { [K in CouncilEditOp]: Handler<K> } = {
     return ok;
   },
 
+  set_council_models(ctx, edit) {
+    const models = { ...ctx.council.models };
+    for (const role of ['member', 'subAgent'] as const) {
+      const choice = edit.models[role];
+      if (choice === null) delete models[role];
+      else if (choice !== undefined) models[role] = choice.trim();
+    }
+    if (Object.keys(models).length > 0) ctx.council.models = models;
+    else delete ctx.council.models;
+    return ok;
+  },
+
   add_member(ctx, edit) {
     if (ctx.council.agents.length >= MAX_AGENTS) {
       return fail(
@@ -189,7 +216,7 @@ const handlers: { [K in CouncilEditOp]: Handler<K> } = {
     const found = findMember(ctx, edit.memberId);
     if (!found.ok) return found.issues;
     const { member } = found;
-    const { name, roleTitle, scopeSummary, color, shape } = edit.changes;
+    const { name, roleTitle, scopeSummary, color, shape, model } = edit.changes;
     if (name !== undefined) {
       const clash = ctx.council.agents.find(
         (a) => a.id !== member.id && normalizeName(a.name) === normalizeName(name),
@@ -206,6 +233,8 @@ const handlers: { [K in CouncilEditOp]: Handler<K> } = {
     if (scopeSummary !== undefined) member.scope.summary = scopeSummary.trim();
     if (color !== undefined) member.color = color;
     if (shape !== undefined) member.avatar = { ...member.avatar, shape };
+    if (model === null) delete member.model;
+    else if (model !== undefined) member.model = model.trim();
     return ok;
   },
 
@@ -322,7 +351,7 @@ const handlers: { [K in CouncilEditOp]: Handler<K> } = {
     const resolved = resolveSubAgent(member, edit.subAgentId);
     if (!resolved.ok) return fail('subAgentId', resolved.message);
     const sub = resolved.value;
-    const { name, task, kind, lanes } = edit.changes;
+    const { name, task, kind, lanes, model } = edit.changes;
     if (name !== undefined) {
       const clash = member.subAgents.find(
         (s) => s.id !== sub.id && normalizeName(s.name) === normalizeName(name),
@@ -339,6 +368,8 @@ const handlers: { [K in CouncilEditOp]: Handler<K> } = {
       if (!tags.ok) return tags.issues;
       sub.scopeTags = tags.tags;
     }
+    if (model === null) delete sub.model;
+    else if (model !== undefined) sub.model = model.trim();
     return ok;
   },
 
