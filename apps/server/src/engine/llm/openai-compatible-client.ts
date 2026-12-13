@@ -11,6 +11,12 @@ export interface OpenAiCompatibleOptions {
   headers?: Record<string, string>;
   /** Extra body fields (OpenRouter `provider` routing preferences). */
   extraBody?: Record<string, unknown>;
+  /**
+   * Forward `request.seed` (best-effort reproducibility). Default true. Off for OpenRouter:
+   * with `require_parameters` a seed becomes a hard requirement, and models whose providers
+   * do not take one (Anthropic's, for example) then have no endpoint at all (404).
+   */
+  sendSeed?: boolean;
   /** Test seam: replaces the HTTP layer. */
   fetch?: typeof fetch;
 }
@@ -51,7 +57,9 @@ export class OpenAiCompatibleClient implements LlmClient {
       },
       max_completion_tokens: request.maxTokens,
       ...(this.options.temperature !== null ? { temperature: this.options.temperature } : {}),
-      ...(request.seed !== undefined ? { seed: request.seed } : {}),
+      ...(request.seed !== undefined && this.options.sendSeed !== false
+        ? { seed: request.seed }
+        : {}),
       ...this.options.extraBody,
     };
     const completion = await this.client.chat.completions.create(body, {
@@ -98,6 +106,9 @@ export function createOpenRouterClient(options: {
     headers: { 'X-Title': options.appName },
     // Without require_parameters OpenRouter may route to a provider that ignores response_format.
     extraBody: { provider: { require_parameters: true } },
+    // ...which would also make `seed` mandatory and rule out every Anthropic endpoint.
+    // Re-runs stay reproducible through the response cache, which keys on the seed.
+    sendSeed: false,
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
 }

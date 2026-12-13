@@ -91,9 +91,11 @@ describe('OpenRouter / OpenAI-compatible client', () => {
       response_format: { type: 'json_schema', json_schema: { name: 'council_turn', strict: true } },
       max_completion_tokens: 1000,
       temperature: 0,
-      seed: 42,
       provider: { require_parameters: true },
     });
+    // With require_parameters a seed would rule out every endpoint that lacks one (all of
+    // Anthropic's), so OpenRouter never gets it.
+    expect(call!.body).not.toHaveProperty('seed');
     expect(res).toEqual({
       text: '{"ok":true}',
       model: 'vendor/big-model',
@@ -116,6 +118,8 @@ describe('OpenRouter / OpenAI-compatible client', () => {
     expect(calls[0]!.body.model).toBe('vendor/small-model');
     expect(calls[0]!.body).not.toHaveProperty('temperature');
     expect(calls[0]!.body).not.toHaveProperty('provider');
+    // Plain OpenAI-compatible servers still get the seed.
+    expect(calls[0]!.body.seed).toBe(42);
   });
 
   it("sends a request's own model instead of the tier default", async () => {
