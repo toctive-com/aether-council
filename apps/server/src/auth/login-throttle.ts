@@ -34,6 +34,27 @@ export class LoginThrottle {
     return entry.windowStart + this.options.windowMs - this.now();
   }
 
+  /**
+   * Admits an attempt for every key, or none: returns the milliseconds to wait when any key is
+   * blocked, otherwise counts the attempt against each key at once and returns 0. Counting
+   * before the (slow) password check means a burst of parallel guesses cannot all slip in
+   * ahead of the first recorded failure; call `forgive` for a key when the attempt succeeds.
+   */
+  admit(keys: readonly string[]): number {
+    const wait = Math.max(0, ...keys.map((key) => this.retryAfterMs(key)));
+    if (wait > 0) return wait;
+    for (const key of keys) this.recordFailure(key);
+    return 0;
+  }
+
+  /** Takes back one counted attempt (one that `admit` counted and that succeeded). */
+  forgive(key: string): void {
+    const entry = this.live(key);
+    if (!entry) return;
+    entry.failures -= 1;
+    if (entry.failures <= 0) this.entries.delete(key);
+  }
+
   recordFailure(key: string): void {
     const entry = this.live(key);
     if (entry) {

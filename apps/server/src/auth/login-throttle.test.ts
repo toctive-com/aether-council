@@ -41,4 +41,26 @@ describe('LoginThrottle', () => {
     throttle.recordFailure('c');
     expect(throttle.retryAfterMs('a')).toBe(0);
   });
+
+  it('admits attempts up front for every key, or for none', () => {
+    const { throttle } = setup();
+    expect(throttle.admit(['ip:1', 'email:a'])).toBe(0);
+    expect(throttle.admit(['ip:1', 'email:a'])).toBe(0);
+    expect(throttle.admit(['ip:2', 'email:a'])).toBe(0);
+    // email:a has used its three attempts, though none has finished yet.
+    expect(throttle.admit(['ip:3', 'email:a'])).toBe(60_000);
+    expect(throttle.retryAfterMs('ip:3')).toBe(0);
+    expect(throttle.admit(['ip:3'])).toBe(0);
+  });
+
+  it('forgives a successful attempt', () => {
+    const { throttle } = setup();
+    for (let i = 0; i < 3; i++) expect(throttle.admit(['ip:1'])).toBe(0);
+    expect(throttle.retryAfterMs('ip:1')).toBe(60_000);
+    throttle.forgive('ip:1');
+    expect(throttle.admit(['ip:1'])).toBe(0);
+    for (let i = 0; i < 3; i++) throttle.forgive('ip:1');
+    throttle.forgive('ip:1');
+    expect(throttle.admit(['ip:1'])).toBe(0);
+  });
 });

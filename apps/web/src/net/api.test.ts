@@ -63,3 +63,46 @@ describe('api client', () => {
     expect(urlOf(spy.mock.calls[0]![0])).toMatch(/\/sessions\/a%2Fb$/);
   });
 });
+
+const ssr = vi.hoisted(() => ({
+  getRequestHeader: vi.fn<(name: string) => string | undefined>(),
+  appendResponseHeader: vi.fn<(name: string, value: string) => void>(),
+}));
+vi.mock('@tanstack/react-start/server', () => ssr);
+
+describe('during server-side rendering', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    ssr.getRequestHeader.mockReset();
+    ssr.appendResponseHeader.mockReset();
+  });
+
+  it("forwards the browser's cookie and passes a renewed session cookie back", async () => {
+    vi.stubEnv('SSR', true);
+    ssr.getRequestHeader.mockReturnValue('aether_session=old');
+    const headers = new Headers({ 'content-type': 'application/json' });
+    headers.append('set-cookie', 'aether_session=old; Path=/; HttpOnly; Max-Age=2592000');
+    headers.append('set-cookie', 'tracking=1; Path=/');
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ id: 's1' }), { status: 200, headers }));
+
+    await getSession('s1');
+
+    expect(spy.mock.calls[0]![1]?.headers).toMatchObject({ cookie: 'aether_session=old' });
+    expect(ssr.appendResponseHeader.mock.calls).toEqual([
+      ['set-cookie', 'aether_session=old; Path=/; HttpOnly; Max-Age=2592000'],
+    ]);
+  });
+
+  it('passes nothing back in the browser', async () => {
+    vi.stubEnv('SSR', false);
+    const headers = new Headers({ 'set-cookie': 'aether_session=x; Path=/' });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({}), { status: 200, headers }),
+    );
+    await getSession('s1');
+    expect(ssr.appendResponseHeader).not.toHaveBeenCalled();
+    expect(ssr.getRequestHeader).not.toHaveBeenCalled();
+  });
+});

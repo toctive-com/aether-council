@@ -168,6 +168,17 @@ describe('/api/auth', () => {
     expect(blocked.json()).toMatchObject({ error: 'TOO_MANY_ATTEMPTS' });
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
   });
+
+  it('counts parallel guesses before checking them', async () => {
+    await signUp(app, 'burst@example.com', 'a long enough password');
+    const statuses = await Promise.all(
+      Array.from({ length: LOGIN_THROTTLE.maxFailures * 3 }, (_, i) =>
+        login('burst@example.com', 'wrong password', `10.3.0.${i}`).then((r) => r.statusCode),
+      ),
+    );
+    expect(statuses.filter((s) => s === 401)).toHaveLength(LOGIN_THROTTLE.maxFailures);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(LOGIN_THROTTLE.maxFailures * 2);
+  });
 });
 
 describe('changing and resetting a password', () => {

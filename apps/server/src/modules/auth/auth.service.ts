@@ -82,26 +82,28 @@ export class AuthService implements OnApplicationBootstrap {
     return this.issue(user);
   }
 
-  /** Seconds the caller must wait before another login attempt; 0 = may try now. */
-  loginRetryAfterSeconds(ip: string, email: string): number {
-    const ms = Math.max(
-      this.throttle.retryAfterMs(`ip:${ip}`),
-      this.throttle.retryAfterMs(`email:${email}`),
-    );
-    return Math.ceil(ms / 1000);
+  /**
+   * Admits a login attempt and counts it against the client IP and the email before any
+   * password is checked (so parallel guesses are counted too). Returns the seconds to wait
+   * when either is blocked; 0 means the attempt is admitted and `login` must follow.
+   */
+  admitLogin(ip: string, email: string): number {
+    return Math.ceil(this.throttle.admit([`ip:${ip}`, `email:${email}`]) / 1000);
   }
 
-  /** Checks the password; one generic error for unknown email and wrong password alike. */
+  /**
+   * Checks the password of an attempt `admitLogin` admitted; one generic error for unknown
+   * email and wrong password alike. Success takes the attempt back.
+   */
   async login(body: LoginBody, ip: string): Promise<IssuedSession> {
     const credentials = await this.users.findCredentialsByEmail(body.email);
     const ok = credentials
       ? await verifyPassword(body.password, credentials.passwordHash)
       : await verifyAgainstDummy(body.password);
     if (!credentials || !ok) {
-      this.throttle.recordFailure(`ip:${ip}`);
-      this.throttle.recordFailure(`email:${body.email}`);
       throw ApiError.unauthorized('INVALID_CREDENTIALS', 'Wrong email or password');
     }
+    this.throttle.forgive(`ip:${ip}`);
     this.throttle.reset(`email:${body.email}`);
     if (needsRehash(credentials.passwordHash)) {
       await this.users.setPasswordHash(credentials.user.id, await hashPassword(body.password));
@@ -120,7 +122,8 @@ export class AuthService implements OnApplicationBootstrap {
     body: ChangePasswordBody,
   ): Promise<{ signedOut: number }> {
     const key = `password:${userId}`;
-    if (this.throttle.retryAfterMs(key) > 0) {
+    // Counted before the check, so parallel guesses cannot all get in first.
+    if (this.throttle.admit([key]) > 0) {
       throw ApiError.tooManyRequests(
         'TOO_MANY_ATTEMPTS',
         'Too many wrong passwords. Try again in a few minutes.',
@@ -128,7 +131,6 @@ export class AuthService implements OnApplicationBootstrap {
     }
     const credentials = await this.users.findCredentialsById(userId);
     if (!credentials || !(await verifyPassword(body.currentPassword, credentials.passwordHash))) {
-      this.throttle.recordFailure(key);
       throw ApiError.invalid('Your current password is not right.', [
         { path: 'currentPassword', message: 'This is not your current password' },
       ]);

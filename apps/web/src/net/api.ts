@@ -79,6 +79,28 @@ async function forwardedCookie(): Promise<Record<string, string>> {
   }
 }
 
+/** The API's session cookie (see apps/server/src/auth/session-cookie.ts). */
+const SESSION_COOKIE = 'aether_session';
+
+/**
+ * During server-side rendering the API answers the render server, not the browser, so a
+ * session renewal (`Set-Cookie` sent when a session slides forward) would be lost and the
+ * browser's cookie would expire while the session lives on. Pass it on in the page response.
+ */
+async function relaySessionCookie(res: Response): Promise<void> {
+  if (!import.meta.env.SSR) return;
+  const renewed = res.headers
+    .getSetCookie()
+    .filter((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
+  if (renewed.length === 0) return;
+  try {
+    const { appendResponseHeader } = await import('@tanstack/react-start/server');
+    for (const cookie of renewed) appendResponseHeader('set-cookie', cookie);
+  } catch {
+    // Not inside a request (e.g. prerendering): there is no browser to tell.
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
@@ -100,6 +122,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       'The council server is unreachable. Is it running?',
     );
   }
+  await relaySessionCookie(res);
   if (res.status === 204 || res.status === 202) return undefined as T;
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {

@@ -60,7 +60,7 @@ export class AuthController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<AuthSessionResponse> {
-    const wait = this.auth.loginRetryAfterSeconds(request.ip, body.email);
+    const wait = this.auth.admitLogin(request.ip, body.email);
     if (wait > 0) {
       reply.header('retry-after', String(wait));
       throw ApiError.tooManyRequests(
