@@ -196,6 +196,27 @@ describe('assistant store', () => {
     expect(localStorage.getItem(CONVERSATION_STORAGE_KEY)).toBe('c2');
   });
 
+  it("forgets the previous account's conversations on reset", async () => {
+    localStorage.setItem(CONVERSATION_STORAGE_KEY, 'c1');
+    mocked.getConversation.mockResolvedValue(conversation());
+    await store().init();
+    useAssistantStore.setState({
+      open: true,
+      draft: 'half-typed',
+      conversations: [conversation()],
+    });
+    store().reset();
+    expect(store()).toMatchObject({
+      open: false,
+      initialized: false,
+      conversationId: null,
+      conversation: null,
+      conversations: null,
+      draft: '',
+    });
+    expect(localStorage.getItem(CONVERSATION_STORAGE_KEY)).toBeNull();
+  });
+
   it('toggles the panel', () => {
     store().toggle();
     expect(store().open).toBe(true);

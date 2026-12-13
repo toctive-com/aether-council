@@ -12,7 +12,10 @@ import {
   removeScopeItem,
   renameAgent,
   renameTag,
+  setAgentModel,
   setAt,
+  setCouncilModel,
+  setSubAgentModel,
   toggleSubAgentTag,
   toggleWatch,
   type CouncilDraft,
@@ -118,5 +121,31 @@ describe('council draft operations', () => {
     expect(draft.agents[1]!.name).toBe('Member 2');
     expect(next.agents[0]).toBe(draft.agents[0]);
     expect(Array.isArray(next.agents)).toBe(true);
+  });
+});
+
+describe('model choices', () => {
+  it('sets and clears models at every level, leaving no empty or null fields behind', () => {
+    let draft = setCouncilModel(strategy(), 'member', 'anthropic/claude-haiku-5.5');
+    draft = setCouncilModel(draft, 'subAgent', 'google/gemini-3.8-flash');
+    draft = setAgentModel(draft, 0, 'openai/gpt-5.5-mini');
+    draft = setSubAgentModel(draft, 0, 1, 'vendor/tiny');
+    expect(draft.models).toEqual({
+      member: 'anthropic/claude-haiku-5.5',
+      subAgent: 'google/gemini-3.8-flash',
+    });
+    expect(draft.agents[0]!.model).toBe('openai/gpt-5.5-mini');
+    expect(draft.agents[0]!.subAgents[1]!.model).toBe('vendor/tiny');
+    expect(valid(draft)).toMatchObject({ ok: true });
+
+    draft = setCouncilModel(draft, 'member', null);
+    expect(draft.models).toEqual({ subAgent: 'google/gemini-3.8-flash' });
+    draft = setCouncilModel(draft, 'subAgent', null);
+    draft = setAgentModel(draft, 0, null);
+    draft = setSubAgentModel(draft, 0, 1, null);
+    expect('models' in draft).toBe(false);
+    expect('model' in draft.agents[0]!).toBe(false);
+    expect('model' in draft.agents[0]!.subAgents[1]!).toBe(false);
+    expect(valid(draft)).toMatchObject({ ok: true });
   });
 });

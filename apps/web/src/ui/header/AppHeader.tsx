@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { AssistantButton } from '../assistant/AssistantButton';
+import { AccountMenu } from './AccountMenu';
 
 /** Top command bar: brand on the left, page controls in the middle and on the right. */
 export function AppHeader({ center, right }: { center?: ReactNode; right?: ReactNode }) {
@@ -23,8 +24,10 @@ export function AppHeader({ center, right }: { center?: ReactNode; right?: React
           {[0, 60, 120, 180, 240, 300].map((deg) => (
             <circle
               key={deg}
-              cx={12 + 8 * Math.cos((deg * Math.PI) / 180)}
-              cy={12 + 8 * Math.sin((deg * Math.PI) / 180)}
+              // Rounded: the server and the browser can differ in the last float digit,
+              // which would be a hydration mismatch.
+              cx={(12 + 8 * Math.cos((deg * Math.PI) / 180)).toFixed(3)}
+              cy={(12 + 8 * Math.sin((deg * Math.PI) / 180)).toFixed(3)}
               r="1.4"
               fill="var(--color-ink)"
             />
@@ -54,6 +57,7 @@ export function AppHeader({ center, right }: { center?: ReactNode; right?: React
       <div className="flex flex-wrap items-center justify-end gap-2">
         {right}
         <AssistantButton />
+        <AccountMenu />
       </div>
     </header>
   );

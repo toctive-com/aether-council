@@ -488,7 +488,7 @@ The full presets are larger examples: `packages/shared/src/presets/strategy-coun
 
 ### 6.1 In-app editor
 
-Open **Councils** in the web app. `/councils/new` starts a new council; `/councils/<id>/edit` edits a saved one. The editor lives in `apps/web/src/ui/editor/`.
+Open **Councils** in the web app and sign in. `/councils/new` starts a new council; `/councils/<id>/edit` edits one of yours. The editor lives in `apps/web/src/ui/editor/`.
 
 - **Two views of one draft.** The **Form** view edits members, lanes, out-of-scope rules, watches (toggle chips for every other member's tags) and sub-agents (with a tag picker limited to the member's own tags). The **JSON** view edits the raw document. Both validate live with `parseCouncilConfig`; the header shows "Valid council" or the number of issues, and each issue in the list jumps to its field. You can switch from JSON back to Form only when the JSON parses and has the basic shape the form needs.
 - **Cascading edits in the form**, so references stay consistent:
@@ -498,11 +498,12 @@ Open **Councils** in the web app. `/councils/new` starts a new council; `/counci
   - removing a member removes every out-of-scope rule that deferred to it and every watch on its tags.
   - Editing the JSON view by hand does none of this; fix the reported issues yourself.
 - **New members and items start valid.** "Add member" creates `member-<n>` with one scope item `m<n>.main`, two sub-agents and a distinct colour and shape. "Add scope item" creates `<domain>.item<n>` in the member's first domain. A new council starts with two such members. Up to 64 members and 4 sub-agents per member; a member cannot be removed below 2, and its last scope item cannot be removed.
+- **Models** are picked from OpenRouter's catalogue in searchable dropdowns: the council's `models.member` / `models.subAgent` in the **Models** section, and `model` on each member and sub-agent. Choosing **inherit** removes the field (it is never saved as `null`). When the catalogue cannot be loaded, a full model id (`vendor/model`) can still be typed in.
 - **Signals** are typed as comma-separated text; blanks are dropped and entries lowercased.
 - **Import JSON** loads a `.json` file into the editor; review it, then save. When editing an existing council, the import keeps the current council id. **Export JSON** downloads the current draft (from the JSON tab as typed, or from the form) as `<id>.json`.
 - **Saving** is enabled only when the draft is valid and changed. Server-side issues (for example an id that is already taken) appear in the same issue list.
 - **The council id cannot change once saved.** To rename the id, export, change the id, and import as a new council.
-- **Built-in councils are read-only.** The three presets are re-seeded from code on every server start. Their "Copy" / "Copy and edit" actions, and opening their edit URL, start a new council from a copy with id `<id>-copy` (or `<id>-copy-2`, …) and name "<name> (copy)".
+- **Built-in councils (templates) are read-only.** The three presets are re-seeded from code on every server start. **Clone** on the councils page copies one server-side (`POST /councils/:id/clone`) and opens the copy in the editor. **Copy and edit** on a template's page, and opening its edit URL, start the editor from a copy with id `<id>-copy` (or `<id>-copy-2`, …) and name "<name> (copy)", saved only when you press **Create council**.
 - **Deleting** a council does not affect past sessions; they keep their own snapshot of the config.
 
 ### 6.2 HTTP API

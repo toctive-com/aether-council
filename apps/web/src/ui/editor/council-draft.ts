@@ -308,3 +308,41 @@ export function normaliseDraft(draft: CouncilDraft): CouncilDraft {
     })),
   };
 }
+
+/** Sets or (with null) clears a key, so an unset model is absent rather than null. */
+function withOptional<T extends object, K extends keyof T>(obj: T, key: K, value: T[K] | null): T {
+  if (value !== null) return { ...obj, [key]: value };
+  const copy = { ...obj };
+  delete copy[key];
+  return copy;
+}
+
+/** The council-wide model for members or sub-agents; null inherits the account default. */
+export function setCouncilModel(
+  draft: CouncilDraft,
+  role: 'member' | 'subAgent',
+  model: string | null,
+): CouncilDraft {
+  const models = withOptional(draft.models ?? {}, role, model);
+  return Object.keys(models).length > 0
+    ? { ...draft, models }
+    : withOptional(draft, 'models', null);
+}
+
+/** A member's own model; null inherits the council's. */
+export function setAgentModel(draft: CouncilDraft, agentIndex: number, model: string | null) {
+  return mapAgent(draft, agentIndex, (a) => withOptional(a, 'model', model));
+}
+
+/** A sub-agent's own model; null inherits the council's. */
+export function setSubAgentModel(
+  draft: CouncilDraft,
+  agentIndex: number,
+  subIndex: number,
+  model: string | null,
+): CouncilDraft {
+  return mapAgent(draft, agentIndex, (a) => ({
+    ...a,
+    subAgents: a.subAgents.map((s, k) => (k === subIndex ? withOptional(s, 'model', model) : s)),
+  }));
+}

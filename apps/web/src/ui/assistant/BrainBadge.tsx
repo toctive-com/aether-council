@@ -76,8 +76,9 @@ function DemoBadge() {
       </summary>
       <div className="absolute top-full left-0 z-10 mt-1 w-72 rounded-xl border border-line bg-panel-solid p-3 text-xs shadow-lg">
         <p id={listId} className="mb-2 text-muted">
-          No AI provider is configured, so the assistant understands these commands (
-          {DEMO_COMMAND_PLACEHOLDERS}). On a council page, “this council” works too.
+          No language model is available to you yet (add an OpenRouter key in Settings), so the
+          assistant understands these commands ({DEMO_COMMAND_PLACEHOLDERS}). On a council page,
+          “this council” works too.
         </p>
         <ul aria-labelledby={listId} className="flex flex-col gap-1 font-mono text-[11px] text-ink">
           {DEMO_COMMANDS.map((command) => (

@@ -8,17 +8,23 @@ import {
   send,
   sendForProposal,
 } from '../support/assistant.js';
+import { signUp } from '../support/auth.js';
 import { uniqueId } from '../support/unique-id.js';
 
 /**
  * The platform assistant in demo mode: E2E pins LLM_PROVIDER=mock, so the deterministic rule
- * interpreter answers. Council names are unique per run, worker and repeat; every test removes
- * the councils it created.
+ * interpreter answers. The assistant needs an account (guests get a sign-in prompt, covered in
+ * accounts.spec.ts), so every test signs a fresh account in first. Council names are unique per
+ * run, worker and repeat; every test removes the councils it created.
  */
 
 const councilName = (prefix: string) => uniqueId(prefix).replace(/-/g, ' ');
 
 test.describe('assistant side panel', () => {
+  test.beforeEach(async ({ page }) => {
+    await signUp(page);
+  });
+
   test('opens from the header, toggles with Ctrl+K and closes with Escape', async ({ page }) => {
     await page.goto('/councils');
     const button = page.getByTestId('assistant-button');
@@ -54,7 +60,7 @@ test.describe('assistant side panel', () => {
     await expect(button).toBeFocused();
   });
 
-  test('creates a council by chat, then edits it from its page', async ({ page, request }) => {
+  test('creates a council by chat, then edits it from its page', async ({ page }) => {
     const name = councilName('Chat Council');
     await page.goto('/');
     const panel = await openPanel(page);
@@ -111,11 +117,11 @@ test.describe('assistant side panel', () => {
       await page.goto('/councils');
       await expect(page.getByTestId('council-item').filter({ hasText: name })).toHaveCount(1);
     } finally {
-      await deleteCouncil(request, id!);
+      await deleteCouncil(page.request, id!);
     }
   });
 
-  test('a rejected proposal changes nothing', async ({ page, request }) => {
+  test('a rejected proposal changes nothing', async ({ page }) => {
     const name = councilName('Reject Council');
     await page.goto('/');
     const panel = await openPanel(page);
@@ -128,15 +134,15 @@ test.describe('assistant side panel', () => {
       await expect(card).toContainText('You rejected this; nothing was changed.');
       await expect(card.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
 
-      const res = await request.get(`${API}/councils/${id}`);
+      const res = await page.request.get(`${API}/councils/${id}`);
       const record = (await res.json()) as { config: { agents: { name: string }[] } };
       expect(record.config.agents.map((a) => a.name)).toEqual(['Legal', 'Security', 'Marketing']);
     } finally {
-      await deleteCouncil(request, id);
+      await deleteCouncil(page.request, id);
     }
   });
 
-  test('a proposal goes out of date when the council changes first', async ({ page, request }) => {
+  test('a proposal goes out of date when the council changes first', async ({ page }) => {
     const name = councilName('Stale Council');
     await page.goto('/');
     const panel = await openPanel(page);
@@ -148,10 +154,11 @@ test.describe('assistant side panel', () => {
         'edit_council',
       );
 
-      // Someone else edits the council (here: through the API) before the user confirms.
-      const current = await request.get(`${API}/councils/${id}`);
+      // The council changes elsewhere (here: through the API, e.g. another tab) before the user
+      // confirms.
+      const current = await page.request.get(`${API}/councils/${id}`);
       const { config } = (await current.json()) as { config: Record<string, unknown> };
-      const updated = await request.put(`${API}/councils/${id}`, {
+      const updated = await page.request.put(`${API}/councils/${id}`, {
         data: { ...config, description: 'Changed elsewhere.' },
       });
       expect(updated.ok()).toBe(true);
@@ -160,14 +167,14 @@ test.describe('assistant side panel', () => {
       await expect(card.getByTestId('proposal-status')).toHaveText('Out of date');
       await expect(card).toContainText('The council changed after this was proposed');
 
-      const after = await request.get(`${API}/councils/${id}`);
+      const after = await page.request.get(`${API}/councils/${id}`);
       expect(((await after.json()) as { name: string }).name).toBe(name);
     } finally {
-      await deleteCouncil(request, id);
+      await deleteCouncil(page.request, id);
     }
   });
 
-  test('deletes a council after an explicit confirmation', async ({ page, request }) => {
+  test('deletes a council after an explicit confirmation', async ({ page }) => {
     const name = councilName('Doomed Council');
     await page.goto('/councils');
     const panel = await openPanel(page);
@@ -179,13 +186,13 @@ test.describe('assistant side panel', () => {
       await confirm(card, 'Delete council');
       await expect(card).toContainText('The council was deleted.');
       await expect(page.getByTestId('council-item').filter({ hasText: name })).toHaveCount(0);
-      expect((await request.get(`${API}/councils/${id}`)).status()).toBe(404);
+      expect((await page.request.get(`${API}/councils/${id}`)).status()).toBe(404);
     } finally {
-      await deleteCouncil(request, id);
+      await deleteCouncil(page.request, id);
     }
   });
 
-  test('starts a session from chat and opens it', async ({ page, request }) => {
+  test('starts a session from chat and opens it', async ({ page }) => {
     const name = councilName('Session Council');
     await page.goto('/');
     const panel = await openPanel(page);
@@ -212,7 +219,7 @@ test.describe('assistant side panel', () => {
         { timeout: 30_000 },
       );
     } finally {
-      await deleteCouncil(request, id);
+      await deleteCouncil(page.request, id);
     }
   });
 
@@ -245,9 +252,12 @@ test.describe('assistant side panel', () => {
 });
 
 test.describe('assistant page', () => {
+  test.beforeEach(async ({ page }) => {
+    await signUp(page);
+  });
+
   test('continues the panel conversation with a live preview and manages conversations', async ({
     page,
-    request,
   }) => {
     const name = councilName('Preview Council');
     await page.goto('/councils');
@@ -320,7 +330,7 @@ test.describe('assistant page', () => {
       await expect(ours).toHaveCount(0);
       await expect(main.getByTestId('assistant-empty')).toBeVisible();
     } finally {
-      await deleteCouncil(request, id);
+      await deleteCouncil(page.request, id);
     }
   });
 });

@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useCurrentUser } from '../../auth/auth';
 import { AssistantIcon } from './AssistantIcon';
+import { AssistantSignIn } from './AssistantSignIn';
 import { useAssistantStore } from './assistant-store';
 import { BrainBadge } from './BrainBadge';
 import { ConversationView } from './ConversationView';
@@ -71,10 +73,17 @@ export function AssistantPanel() {
   const setOpen = useAssistantStore((s) => s.setOpen);
   const newConversation = useAssistantStore((s) => s.newConversation);
 
+  const signedIn = useCurrentUser() !== null;
+
   useEffect(() => {
+    if (!signedIn) {
+      // Move focus into the panel: its only action is signing in.
+      panelRef.current?.querySelector<HTMLElement>('[data-testid="assistant-sign-in"] a')?.focus();
+      return;
+    }
     focusById(ASSISTANT_COMPOSER_ID);
     void init();
-  }, [init]);
+  }, [init, signedIn]);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -136,7 +145,7 @@ export function AssistantPanel() {
             </svg>
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className={`flex flex-wrap items-center gap-2 text-xs ${signedIn ? '' : 'hidden'}`}>
           <button
             type="button"
             onClick={startNew}
@@ -154,11 +163,15 @@ export function AssistantPanel() {
           </Link>
         </div>
       </div>
-      <ConversationView
-        onNavigate={() => {
-          if (isPhone()) setOpen(false);
-        }}
-      />
+      {signedIn ? (
+        <ConversationView
+          onNavigate={() => {
+            if (isPhone()) setOpen(false);
+          }}
+        />
+      ) : (
+        <AssistantSignIn onNavigate={() => setOpen(false)} />
+      )}
     </div>
   );
 }

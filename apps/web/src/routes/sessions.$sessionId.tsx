@@ -24,6 +24,7 @@ import { AgentCard } from '../ui/council/AgentCard';
 import { AgentRoster } from '../ui/council/AgentRoster';
 import { ROSTER_THRESHOLD } from '../ui/council/roster';
 import { ExportMenu } from '../ui/export/ExportMenu';
+import { useCurrentUser } from '../auth/auth';
 import { AppHeader } from '../ui/header/AppHeader';
 import { CameraPresets } from '../ui/header/CameraPresets';
 import { ConnectionBadge, ProviderBadge } from '../ui/header/Badges';
@@ -191,6 +192,7 @@ function SessionWorkspace({
           actionError={actionError}
           interrupted={detail.status === 'interrupted'}
         />
+        {view.provider.kind === 'mock' && <DemoNotice />}
       </div>
       <main className="flex min-h-0 flex-1 flex-col gap-3 p-2 sm:p-3 lg:flex-row">
         <section aria-label="Council hall" className="flex min-w-0 flex-1 flex-col gap-3">
@@ -341,6 +343,27 @@ function Notices({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Demo sessions say why no real model answered, and how to get one. */
+function DemoNotice() {
+  const user = useCurrentUser();
+  return (
+    <p className="panel px-4 py-2 text-sm text-muted" data-testid="demo-notice">
+      <span className="font-semibold text-status-flagged">Demo mode.</span> Members answer from
+      scripted examples, not a language model.{' '}
+      {user ? (
+        <Link to="/settings" className="text-accent hover:underline">
+          Add your OpenRouter key
+        </Link>
+      ) : (
+        <Link to="/login" className="text-accent hover:underline">
+          Sign in and add your OpenRouter key
+        </Link>
+      )}{' '}
+      to run councils on real models.
+    </p>
   );
 }
 

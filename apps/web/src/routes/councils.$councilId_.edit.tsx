@@ -1,5 +1,6 @@
 import { Link, createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router';
 import { deleteCouncil, getCouncil, rethrowNotFound, updateCouncil } from '../net/api';
+import { requireSignedIn } from '../auth/auth';
 import { CouncilEditor } from '../ui/editor/CouncilEditor';
 import { toOutcome } from '../ui/editor/save-outcome';
 import { AppHeader } from '../ui/header/AppHeader';
@@ -7,6 +8,7 @@ import { ServerStatus } from '../ui/header/ServerStatus';
 
 /** Edit a saved council. Built-in councils are read-only, so they open a copy instead. */
 export const Route = createFileRoute('/councils/$councilId_/edit')({
+  beforeLoad: requireSignedIn,
   loader: async ({ params }) => {
     const record = await getCouncil(params.councilId).catch(rethrowNotFound);
     if (record.isPreset) {

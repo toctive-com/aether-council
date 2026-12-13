@@ -1,6 +1,7 @@
 import { Link, createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
 import { z } from 'zod';
 import { createCouncil, getCouncil, listCouncils, rethrowNotFound } from '../net/api';
+import { requireSignedIn } from '../auth/auth';
 import { CouncilEditor } from '../ui/editor/CouncilEditor';
 import { blankCouncil, copyOfCouncil } from '../ui/editor/council-draft';
 import { toOutcome } from '../ui/editor/save-outcome';
@@ -12,6 +13,7 @@ const SearchSchema = z.object({ from: z.string().optional().catch(undefined) });
 /** New council: blank, or a copy of an existing one (`?from=<id>`). */
 export const Route = createFileRoute('/councils/new')({
   validateSearch: SearchSchema,
+  beforeLoad: requireSignedIn,
   loaderDeps: ({ search }) => ({ from: search.from }),
   loader: async ({ deps }) => {
     const councils = await listCouncils();

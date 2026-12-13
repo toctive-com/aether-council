@@ -1,3 +1,4 @@
+import type { AuthUser } from '@aether/shared';
 import { createElement, type MouseEvent, type ReactNode } from 'react';
 import { vi } from 'vitest';
 
@@ -8,6 +9,17 @@ import { vi } from 'vitest';
  */
 
 export const routerLocation = { pathname: '/', href: '/' };
+
+/** The root route's `auth` context; tests sign in or out by changing `user`. */
+export const routerAuth: { user: AuthUser | null; signupEnabled: boolean } = {
+  user: {
+    id: 'u1',
+    email: 'ada@example.com',
+    displayName: 'Ada',
+    createdAt: '2026-12-01T00:00:00.000Z',
+  },
+  signupEnabled: true,
+};
 export const invalidate = vi.fn(() => Promise.resolve());
 export const navigate = vi.fn(() => Promise.resolve());
 
@@ -45,6 +57,8 @@ export const routerMock = {
   Link,
   useRouter: () => ({ invalidate, navigate }),
   useNavigate: () => navigate,
+  useRouteContext: <T>({ select }: { select: (context: { auth: typeof routerAuth }) => T }) =>
+    select({ auth: routerAuth }),
   useRouterState: <T>({ select }: { select: (state: { location: typeof routerLocation }) => T }) =>
     select({ location: routerLocation }),
 };

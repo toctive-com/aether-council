@@ -50,6 +50,8 @@ export interface TranscriptJumpRequest {
 /** Distance from the bottom (px) within which the log keeps following new content. */
 const STICK_THRESHOLD_PX = 48;
 const HIGHLIGHT_MS = 1600;
+/** How long after a jump scroll events cannot re-pin the list to the live edge. */
+const JUMP_SETTLE_MS = 1000;
 const AGENT_TAB_HINT = 'Select an agent in the hall';
 
 /** Live council transcript: filter tabs, auto-following log, collapsible to a rail. */
@@ -390,6 +392,12 @@ function TranscriptLog({
   const [seenSignature, setSeenSignature] = useState(signature);
   const [highlightId, setHighlightId] = useState<MessageId | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /**
+   * True while a jump's smooth scroll runs. Its first scroll events are still near the
+   * bottom; re-pinning on them would snap the list back to the live edge mid-jump.
+   */
+  const jumping = useRef(false);
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Follow new content while the reader is at the bottom.
   useLayoutEffect(() => {
@@ -397,7 +405,13 @@ function TranscriptLog({
     if (pinned && el) el.scrollTop = el.scrollHeight;
   }, [signature, pinned]);
 
-  useEffect(() => () => clearTimeout(highlightTimer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(highlightTimer.current);
+      clearTimeout(jumpTimer.current);
+    },
+    [],
+  );
 
   const onScroll = () => {
     const el = listRef.current;
@@ -405,7 +419,7 @@ function TranscriptLog({
     const near = isNearBottom(el);
     // Record what the reader had seen when they leave the bottom (and keep it fresh while there).
     if (near || pinned) setSeenSignature(signature);
-    setPinned(near);
+    if (!jumping.current) setPinned(near);
   };
 
   const jumpToLatest = () => {
@@ -420,6 +434,10 @@ function TranscriptLog({
       `[data-message-id="${CSS.escape(messageId)}"]:is([data-kind="agent"], [data-kind="user"])`,
     );
     if (!target) return;
+    jumping.current = true;
+    clearTimeout(jumpTimer.current);
+    // A smooth scroll is over well within this; `scrollend` is not in every browser.
+    jumpTimer.current = setTimeout(() => (jumping.current = false), JUMP_SETTLE_MS);
     if (typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({
         block: 'center',

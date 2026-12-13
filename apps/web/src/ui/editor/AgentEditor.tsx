@@ -8,12 +8,15 @@ import {
   removeSubAgent,
   renameAgent,
   renameTag,
+  setAgentModel,
   setAt,
+  setSubAgentModel,
   toggleSubAgentTag,
   toggleWatch,
   type CouncilDraft,
 } from './council-draft';
 import { useState } from 'react';
+import { ModelPicker } from '../models/ModelPicker';
 import { FieldErrors, Group, SelectField, SmallButton, TextField } from './fields';
 import { fieldId, type IssueIndex } from './issues';
 
@@ -46,6 +49,8 @@ export function AgentEditor({
   const problems = issues.countUnder(base);
   const ownTags = agent.scope.in.map((s) => s.tag);
   const others = draft.agents.map((a, i) => ({ a, i })).filter(({ i }) => i !== index);
+  const inherit = (model: string | undefined) =>
+    model ? `Council model (${model})` : 'Council default';
 
   return (
     <details
@@ -120,6 +125,15 @@ export function AgentEditor({
               />
             </div>
           </div>
+          <ModelPicker
+            id={fieldId(`${base}.model`)}
+            label="Model"
+            value={agent.model ?? null}
+            onChange={(v) => onChange(setAgentModel(draft, index, v))}
+            inheritLabel={inherit(draft.models?.member)}
+            errors={issues.at(`${base}.model`)}
+            className="sm:max-w-md"
+          />
           <TextField
             label="Scope summary"
             path={`${base}.scope.summary`}
@@ -311,13 +325,23 @@ export function AgentEditor({
                       </SmallButton>
                     </div>
                   </div>
-                  <TextField
-                    label="Task"
-                    path={`${sp}.task`}
-                    value={sub.task}
-                    onChange={(v) => set(['subAgents', k, 'task'], v)}
-                    issues={issues}
-                  />
+                  <div className="grid items-start gap-2 lg:grid-cols-[1fr_minmax(0,20rem)]">
+                    <TextField
+                      label="Task"
+                      path={`${sp}.task`}
+                      value={sub.task}
+                      onChange={(v) => set(['subAgents', k, 'task'], v)}
+                      issues={issues}
+                    />
+                    <ModelPicker
+                      id={fieldId(`${sp}.model`)}
+                      label="Model"
+                      value={sub.model ?? null}
+                      onChange={(v) => onChange(setSubAgentModel(draft, index, k, v))}
+                      inheritLabel={inherit(draft.models?.subAgent)}
+                      errors={issues.at(`${sp}.model`)}
+                    />
+                  </div>
                   <div
                     className="flex flex-wrap items-center gap-1.5"
                     id={fieldId(`${sp}.scopeTags`)}

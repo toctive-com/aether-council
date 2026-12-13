@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signUp } from '../support/auth.js';
 import { uniqueId } from '../support/unique-id.js';
 
 /** Seats in whichever hall is showing (3D renders an accessible button per seat). */
@@ -140,10 +141,12 @@ test.describe('council session', () => {
 test.describe('councils', () => {
   test('lists councils and shows each member’s lane', async ({ page }) => {
     await page.goto('/councils');
-    // Other tests may add councils in parallel; the three built-in ones are always there.
-    await expect(page.getByTestId('council-item').filter({ hasText: 'Built in' })).toHaveCount(3);
-    await page
-      .getByTestId('council-item')
+    // Templates are shared and read-only; a guest sees them and no councils of their own.
+    const templates = page.getByRole('region', { name: 'Templates' }).getByTestId('council-item');
+    await expect(templates).toHaveCount(3);
+    await expect(templates.filter({ hasText: 'Template' })).toHaveCount(3);
+    await expect(page.getByTestId('guest-councils')).toBeVisible();
+    await templates
       .filter({ hasText: 'Programming Council' })
       .getByRole('link', { name: 'View members' })
       .click();
@@ -159,8 +162,9 @@ test.describe('councils', () => {
 test.describe('large councils', () => {
   test('seats 12 members in the amphitheater and selects them from the roster', async ({
     page,
-    request,
   }) => {
+    // Making a council needs an account; `page.request` shares the page's session cookie.
+    await signUp(page);
     const agents = Array.from({ length: 12 }, (_, i) => ({
       id: `member-${i}`,
       name: `Member ${i}`,
@@ -182,7 +186,7 @@ test.describe('large councils', () => {
       })),
     }));
     const councilId = uniqueId('twelve');
-    const created = await request.post('http://localhost:8797/api/councils', {
+    const created = await page.request.post('http://localhost:8797/api/councils', {
       data: {
         schemaVersion: 1,
         id: councilId,

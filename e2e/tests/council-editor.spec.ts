@@ -1,11 +1,17 @@
 import { expect, test } from '@playwright/test';
+import { signUp } from '../support/auth.js';
 import { uniqueId } from '../support/unique-id.js';
 
 test.describe('council editor', () => {
+  // Creating and editing councils needs an account (the guest redirect is in accounts.spec.ts).
+  test.beforeEach(async ({ page }) => {
+    await signUp(page);
+  });
+
   test('creates a council in the form, then runs a session with it', async ({ page }) => {
     const id = uniqueId('e2e-review');
     await page.goto('/councils');
-    await page.getByRole('link', { name: 'New council' }).click();
+    await page.getByRole('link', { name: 'New council', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('New council');
 
     await page.getByLabel('Council name').fill('E2E Launch Review');
@@ -47,17 +53,20 @@ test.describe('council editor', () => {
     ).toHaveCount(3);
   });
 
-  test('copies a built-in council through the JSON view, edits it and deletes it', async ({
+  test('copies a template council through the JSON view, edits it and deletes it', async ({
     page,
   }) => {
     const id = uniqueId('e2e-strategy');
     await page.goto('/councils');
     await page
+      .getByRole('region', { name: 'Templates' })
       .getByTestId('council-item')
       .filter({ hasText: 'Strategy Council' })
-      .filter({ hasText: 'Built in' })
-      .getByRole('link', { name: 'Copy' })
+      .filter({ hasText: 'Template' })
+      .getByRole('link', { name: 'View members' })
       .click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Strategy Council');
+    await page.getByRole('link', { name: 'Copy and edit' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'New council from Strategy Council',
     );
@@ -87,9 +96,12 @@ test.describe('council editor', () => {
     await expect(
       page.getByTestId('council-item').filter({ hasText: 'Strategy (E2E)' }),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole('region', { name: 'Templates' }).getByTestId('council-item'),
+    ).toHaveCount(3);
   });
 
-  test('opens a copy when asked to edit a built-in council', async ({ page }) => {
+  test('opens a copy when asked to edit a template council', async ({ page }) => {
     await page.goto('/councils/design-council/edit');
     await expect(page).toHaveURL(/\/councils\/new\?from=design-council/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(

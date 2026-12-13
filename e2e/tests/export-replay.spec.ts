@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { signUp } from '../support/auth.js';
 
 const API = 'http://localhost:8797/api';
 const PROMPT = 'Should we add SSO and MFA on admin login before the launch date?';
@@ -114,6 +115,8 @@ test.describe('exports and replay', () => {
   });
 
   test('the sessions list links to open, replay and download', async ({ page }) => {
+    // Only an account's own sessions are listed; a guest's never are.
+    await signUp(page);
     const sessionId = await startSession(page);
     await page
       .getByRole('navigation', { name: 'Main' })

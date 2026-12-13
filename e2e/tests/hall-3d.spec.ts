@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signUp } from '../support/auth.js';
 import { uniqueId } from '../support/unique-id.js';
 
 interface SceneState {
@@ -208,7 +209,9 @@ test.describe('3D council hall', () => {
     await expect(page.getByRole('group', { name: 'Hall view' })).toHaveCount(0);
   });
 
-  test('renders a 64-member council', async ({ page, request }) => {
+  test('renders a 64-member council', async ({ page }) => {
+    // Making a council needs an account; `page.request` shares the page's session cookie.
+    await signUp(page);
     const agents = Array.from({ length: 64 }, (_, i) => ({
       id: `member-${i}`,
       name: `Member ${i}`,
@@ -232,7 +235,7 @@ test.describe('3D council hall', () => {
       })),
     }));
     const councilId = uniqueId('sixty-four');
-    const res = await request.post('http://localhost:8797/api/councils', {
+    const res = await page.request.post('http://localhost:8797/api/councils', {
       data: {
         schemaVersion: 1,
         id: councilId,

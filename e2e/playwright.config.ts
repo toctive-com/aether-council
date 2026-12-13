@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import { TEST_DATABASE_URL } from './global-setup.js';
 
@@ -56,6 +57,12 @@ export default defineConfig({
         // Fast but still paced, so pause/step and streaming remain observable.
         TIMING_SCALE: '0.05',
         LLM_PROVIDER: 'mock',
+        // Model pickers and key checks use a saved OpenRouter catalogue, never the network.
+        MODELS_FIXTURE: fileURLToPath(
+          new URL('../apps/server/test/fixtures/openrouter-models.json', import.meta.url),
+        ),
+        // A fixed test-only secret, so saving an OpenRouter key works.
+        AUTH_SECRET: 'e2e-only-auth-secret-0123456789abcdef0123456789',
       },
       reuseExistingServer: false,
       cwd: '..',

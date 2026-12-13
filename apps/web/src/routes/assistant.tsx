@@ -1,6 +1,8 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo } from 'react';
+import { useCurrentUser } from '../auth/auth';
 import { AssistantIcon } from '../ui/assistant/AssistantIcon';
+import { AssistantSignIn } from '../ui/assistant/AssistantSignIn';
 import { useAssistantStore } from '../ui/assistant/assistant-store';
 import { BrainBadge } from '../ui/assistant/BrainBadge';
 import { ConversationList } from '../ui/assistant/ConversationList';
@@ -37,10 +39,13 @@ function AssistantPage() {
   const newConversation = useAssistantStore((s) => s.newConversation);
   const deleteConversation = useAssistantStore((s) => s.deleteConversation);
 
+  const signedIn = useCurrentUser() !== null;
+
   useEffect(() => {
+    if (!signedIn) return;
     void init();
     void loadConversations();
-  }, [init, loadConversations]);
+  }, [init, loadConversations, signedIn]);
 
   const preview = useMemo(
     () => pickPreviewProposal(conversation?.proposals ?? [], previewProposalId),
@@ -71,24 +76,31 @@ function AssistantPage() {
             <BrainBadge status={status} />
             <button
               type="button"
+              hidden={!signedIn}
               onClick={openInPanel}
               className="ml-auto rounded-md border border-line px-2.5 py-1 text-xs text-ink hover:border-line-strong"
             >
               Open in panel
             </button>
           </div>
-          <ConversationView previewProposalId={preview?.id ?? null} onPreview={setPreview} />
+          {signedIn ? (
+            <ConversationView previewProposalId={preview?.id ?? null} onPreview={setPreview} />
+          ) : (
+            <AssistantSignIn />
+          )}
         </section>
 
         <aside className="panel order-first flex max-h-64 min-h-0 flex-col p-3 lg:order-none lg:col-start-1 lg:row-start-1 lg:max-h-[calc(100dvh-6.5rem)]">
-          <ConversationList
-            conversations={conversations}
-            activeId={conversationId}
-            canStartNew={!sending && (conversationId !== null || pending !== null)}
-            onSelect={(id) => void selectConversation(id)}
-            onNew={newConversation}
-            onDelete={deleteConversation}
-          />
+          {signedIn && (
+            <ConversationList
+              conversations={conversations}
+              activeId={conversationId}
+              canStartNew={!sending && (conversationId !== null || pending !== null)}
+              onSelect={(id) => void selectConversation(id)}
+              onNew={newConversation}
+              onDelete={deleteConversation}
+            />
+          )}
         </aside>
 
         <aside

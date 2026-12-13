@@ -12,7 +12,7 @@ import {
   resetAssistantStore,
   useAssistantStore,
 } from './assistant-store';
-import { invalidate, setLocation } from './router.mock';
+import { invalidate, routerAuth, setLocation } from './router.mock';
 
 const mocked = vi.hoisted(() => ({
   status: vi.fn(),
@@ -39,7 +39,10 @@ beforeEach(() => {
   localStorage.clear();
   resetAssistantStore();
   setLocation('/');
+  routerAuth.user = SIGNED_IN;
 });
+
+const SIGNED_IN = routerAuth.user;
 
 function renderApp() {
   render(
@@ -294,4 +297,21 @@ describe('assistant panel', () => {
     expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('asks guests to sign in instead of loading conversations', async () => {
+    routerAuth.user = null;
+    localStorage.setItem(CONVERSATION_STORAGE_KEY, 'c1');
+    setLocation('/councils');
+    const { panel } = await openGuestPanel();
+    const signIn = within(panel).getByRole('link', { name: 'Sign in' });
+    expect(signIn.getAttribute('href')).toBe('/login');
+    expect(document.activeElement).toBe(signIn);
+    expect(within(panel).queryByRole('textbox')).toBeNull();
+    expect(mocked.getConversation).not.toHaveBeenCalled();
+  });
 });
+
+async function openGuestPanel() {
+  await userEvent.click(renderApp());
+  return { panel: await screen.findByRole('dialog', { name: 'Assistant' }) };
+}

@@ -7,11 +7,14 @@ import {
   useRouter,
   type ErrorComponentProps,
 } from '@tanstack/react-router';
+import { loadAuth } from '../auth/auth';
 import { AssistantHost } from '../ui/assistant/AssistantHost';
 import { ErrorPanel } from '../ui/ErrorPanel';
 import appCss from '../styles/app.css?url';
 
 export const Route = createRootRoute({
+  // Every page knows who is signed in (`useAuth()`, `context.auth` in child routes).
+  beforeLoad: async () => ({ auth: await loadAuth() }),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },

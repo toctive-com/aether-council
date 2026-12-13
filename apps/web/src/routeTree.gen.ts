@@ -11,7 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssistantRouteImport } from './routes/assistant'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as ReplayRouteImport } from './routes/replay'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as CouncilsIndexRouteImport } from './routes/councils.index'
 import { Route as CouncilsCouncilIdRouteImport } from './routes/councils.$councilId'
 import { Route as CouncilsNewRouteImport } from './routes/councils.new'
@@ -30,9 +33,24 @@ const AssistantRoute = AssistantRouteImport.update({
   path: '/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReplayRoute = ReplayRouteImport.update({
   id: '/replay',
   path: '/replay',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CouncilsIndexRoute = CouncilsIndexRouteImport.update({
@@ -74,7 +92,10 @@ const SessionsSessionIdReplayRoute = SessionsSessionIdReplayRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/assistant': typeof AssistantRoute
+  '/login': typeof LoginRoute
   '/replay': typeof ReplayRoute
+  '/settings': typeof SettingsRoute
+  '/signup': typeof SignupRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
@@ -86,7 +107,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/assistant': typeof AssistantRoute
+  '/login': typeof LoginRoute
   '/replay': typeof ReplayRoute
+  '/settings': typeof SettingsRoute
+  '/signup': typeof SignupRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
@@ -99,7 +123,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/assistant': typeof AssistantRoute
+  '/login': typeof LoginRoute
   '/replay': typeof ReplayRoute
+  '/settings': typeof SettingsRoute
+  '/signup': typeof SignupRoute
   '/councils/$councilId': typeof CouncilsCouncilIdRoute
   '/councils/new': typeof CouncilsNewRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
@@ -113,7 +140,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/assistant'
+    | '/login'
     | '/replay'
+    | '/settings'
+    | '/signup'
     | '/councils/$councilId'
     | '/councils/new'
     | '/sessions/$sessionId'
@@ -125,7 +155,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/assistant'
+    | '/login'
     | '/replay'
+    | '/settings'
+    | '/signup'
     | '/councils/$councilId'
     | '/councils/new'
     | '/sessions/$sessionId'
@@ -137,7 +170,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/assistant'
+    | '/login'
     | '/replay'
+    | '/settings'
+    | '/signup'
     | '/councils/$councilId'
     | '/councils/new'
     | '/sessions/$sessionId'
@@ -150,7 +186,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AssistantRoute: typeof AssistantRoute
+  LoginRoute: typeof LoginRoute
   ReplayRoute: typeof ReplayRoute
+  SettingsRoute: typeof SettingsRoute
+  SignupRoute: typeof SignupRoute
   CouncilsCouncilIdRoute: typeof CouncilsCouncilIdRoute
   CouncilsNewRoute: typeof CouncilsNewRoute
   SessionsSessionIdRoute: typeof SessionsSessionIdRoute
@@ -176,11 +215,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/replay': {
       id: '/replay'
       path: '/replay'
       fullPath: '/replay'
       preLoaderRoute: typeof ReplayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/councils/': {
@@ -238,7 +298,10 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AssistantRoute: AssistantRoute,
+  LoginRoute: LoginRoute,
   ReplayRoute: ReplayRoute,
+  SettingsRoute: SettingsRoute,
+  SignupRoute: SignupRoute,
   CouncilsCouncilIdRoute: CouncilsCouncilIdRoute,
   CouncilsNewRoute: CouncilsNewRoute,
   SessionsSessionIdRoute: SessionsSessionIdRoute,

@@ -1,4 +1,4 @@
-import { indexCouncil, intersectionMatrix } from '@aether/shared';
+import { indexCouncil, intersectionMatrix, modelsNamedBy } from '@aether/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { getCouncil, rethrowNotFound } from '../net/api';
@@ -18,6 +18,7 @@ function CouncilPage() {
   const council = Route.useLoaderData();
   const index = useMemo(() => indexCouncil(council.config), [council]);
   const matrix = useMemo(() => intersectionMatrix(index), [index]);
+  const models = useMemo(() => modelsNamedBy(council.config), [council]);
 
   return (
     <>
@@ -30,6 +31,11 @@ function CouncilPage() {
             </Link>
             <h1 className="font-display text-2xl font-semibold text-ink">{council.name}</h1>
             <p className="max-w-prose text-sm text-muted">{council.description}</p>
+            {models.length > 0 && (
+              <p className="mt-1 text-xs text-faint" data-testid="council-models">
+                Models: <span className="font-mono">{models.join(' · ')}</span>
+              </p>
+            )}
           </div>
           {council.isPreset ? (
             <Link

@@ -5,7 +5,7 @@ export const TEST_DATABASE_URL =
 
 /**
  * E2E must not depend on what other suites left in the shared test database: clear session
- * data, assistant conversations and user-made councils (presets are re-seeded by the server on boot). Skips quietly on
+ * data, assistant conversations, accounts and user-made councils (presets are re-seeded by the server on boot). Skips quietly on
  * a fresh database that has not been migrated yet.
  */
 export default async function globalSetup(): Promise<void> {
@@ -25,6 +25,11 @@ export default async function globalSetup(): Promise<void> {
     );
     // Messages and proposals cascade from their conversation.
     if (assistant[0]?.ready) await client.query('truncate assistant_conversations cascade');
+    const { rows: accounts } = await client.query<{ ready: boolean }>(
+      "select to_regclass('public.users') is not null as ready",
+    );
+    // Accounts last: their councils, sessions, chats and settings cascade with them.
+    if (accounts[0]?.ready) await client.query('delete from auth_sessions; delete from users');
   } finally {
     await client.end();
   }

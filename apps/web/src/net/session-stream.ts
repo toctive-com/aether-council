@@ -32,7 +32,10 @@ const nextFrame = (flush: () => void) =>
 export function openSessionStream(options: SessionStreamOptions): SessionStream {
   const Source = options.EventSourceImpl ?? EventSource;
   const schedule = options.schedule ?? nextFrame;
-  const source = new Source(sessionStreamUrl(options.sessionId, options.afterSeq));
+  // Credentials: sessions are private, and in development the API is on another origin.
+  const source = new Source(sessionStreamUrl(options.sessionId, options.afterSeq), {
+    withCredentials: true,
+  });
   let buffer: CouncilEvent[] = [];
   let scheduled = false;
   let closed = false;

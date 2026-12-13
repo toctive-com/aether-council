@@ -8,6 +8,7 @@ import {
   openPanel,
   sendForProposal,
 } from '../support/assistant.js';
+import { signUp } from '../support/auth.js';
 import { uniqueId } from '../support/unique-id.js';
 
 /**
@@ -53,11 +54,50 @@ async function startSession(page: Page, mode: 'debate' | 'goal') {
 
 test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
   test('start, councils and editor pages', async ({ page }) => {
-    for (const path of ['/?view=2d', '/councils', '/councils/strategy-council', '/councils/new']) {
+    // As a guest: the councils page then shows its sign-in panel.
+    for (const path of ['/?view=2d', '/councils', '/councils/strategy-council']) {
       await page.goto(path);
       await expect(page.locator('main')).toBeVisible();
       expect(await violations(page), path).toEqual([]);
     }
+    // Signed in: the editor, and the councils page with its Clone buttons.
+    await signUp(page);
+    for (const path of ['/councils', '/councils/new']) {
+      await page.goto(path);
+      await expect(page.getByTestId('account-button')).toBeVisible();
+      expect(await violations(page), path).toEqual([]);
+    }
+  });
+
+  test('sign-in, sign-up and settings pages', async ({ page }) => {
+    for (const [path, heading] of [
+      ['/login', 'Sign in'],
+      ['/signup', 'Create an account'],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      expect(await violations(page), path).toEqual([]);
+    }
+    // A failed sign-in shows its alert, which must be accessible too.
+    await page.goto('/login');
+    await page.getByLabel('Email').fill('nobody@example.com');
+    await page.getByLabel('Password').fill('not-the-password');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    expect(await violations(page), '/login with an error').toEqual([]);
+
+    await signUp(page);
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    expect(await violations(page), '/settings').toEqual([]);
+  });
+
+  test('an open model list', async ({ page }) => {
+    await signUp(page);
+    await page.goto('/settings');
+    await page.getByRole('combobox', { name: 'Members' }).click();
+    await expect(page.getByRole('listbox', { name: 'Members' })).toBeVisible();
+    expect(await violations(page), '/settings with a model list open').toEqual([]);
   });
 
   test('a session with the floor open, and its plan', async ({ page }) => {
@@ -76,6 +116,8 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
   });
 
   test('sessions list, replay and archive pages', async ({ page }) => {
+    // Signed in, so the session is listed on /sessions.
+    await signUp(page);
     const id = await startSession(page, 'debate');
     await page.goto(`/sessions/${id}?view=2d`);
     await expect(page.getByTestId('session-phase')).toHaveAttribute('data-phase', 'awaiting_user', {
@@ -97,8 +139,8 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
 
   test('a 12-member council, where seats show only monograms, at desktop and phone widths', async ({
     page,
-    request,
   }) => {
+    await signUp(page);
     const councilId = uniqueId('a11y-twelve');
     const agents = Array.from({ length: 12 }, (_, i) => ({
       id: `member-${i}`,
@@ -120,7 +162,7 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
         scopeTags: [`m${i}.main`],
       })),
     }));
-    const created = await request.post(`${API}/councils`, {
+    const created = await page.request.post(`${API}/councils`, {
       data: { schemaVersion: 1, id: councilId, name: 'Twelve Council', description: 'x', agents },
     });
     expect(created.status()).toBe(201);
@@ -135,7 +177,8 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
     expect(await violations(page)).toEqual([]);
   });
 
-  test('the assistant panel with an applied and a pending proposal', async ({ page, request }) => {
+  test('the assistant panel with an applied and a pending proposal', async ({ page }) => {
+    await signUp(page);
     const name = uniqueId('A11y Panel').replace(/-/g, ' ');
     await page.goto('/councils');
     const panel = await openPanel(page);
@@ -157,11 +200,12 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await expect(panel.getByTestId('assistant-brain').getByRole('list')).toBeVisible();
       expect(await violations(page)).toEqual([]);
     } finally {
-      await deleteCouncil(request, id);
+      await deleteCouncil(page.request, id);
     }
   });
 
-  test('the assistant page with a live preview', async ({ page, request }) => {
+  test('the assistant page with a live preview', async ({ page }) => {
+    await signUp(page);
     const name = uniqueId('A11y Page').replace(/-/g, ' ');
     await page.goto('/assistant');
     const main = page.locator('main');
@@ -180,7 +224,7 @@ test.describe('accessibility (axe, WCAG 2.1 AA)', () => {
       await expect(main.getByTestId('assistant-preview')).toBeVisible();
       expect(await violations(page)).toEqual([]);
     } finally {
-      await deleteCouncil(request, id);
+      await deleteCouncil(page.request, id);
     }
   });
 });

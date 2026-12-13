@@ -78,6 +78,10 @@ export interface AssistantState {
   /** Runs the action that failed again. */
   retry: () => Promise<void>;
   dismissError: () => void;
+  /** Asks again which brain answers (after the user's OpenRouter key changes). */
+  refreshStatus: () => Promise<void>;
+  /** Forgets everything, including the stored conversation id (signing in or out). */
+  reset: () => void;
 }
 
 function readStoredId(): string | null {
@@ -179,6 +183,12 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
       // the list is secondary; the next explicit load reports errors
     }
   };
+
+  const refreshStatus = () =>
+    assistantApi.status().then(
+      (status) => set({ status }),
+      () => undefined, // the badge is optional; messages still work or report errors
+    );
 
   const reload = async () => {
     if (get().conversationId === null) return;
@@ -339,14 +349,10 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
     init: async () => {
       if (get().initialized) return;
       set({ initialized: true, conversationId: get().conversationId ?? readStoredId() });
-      await Promise.all([
-        assistantApi.status().then(
-          (status) => set({ status }),
-          () => undefined, // the badge is optional; messages still work or report errors
-        ),
-        reload(),
-      ]);
+      await Promise.all([refreshStatus(), reload()]);
     },
+
+    refreshStatus,
 
     reload,
     send,
@@ -414,6 +420,11 @@ export const useAssistantStore = create<AssistantState>()((set, get) => {
         error: null,
         pending: state.pending?.failed ? null : state.pending,
       })),
+
+    reset: () => {
+      storeId(null);
+      set({ ...initialState });
+    },
   };
 });
 

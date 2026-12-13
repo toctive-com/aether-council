@@ -1,7 +1,15 @@
 import { MAX_AGENTS, MIN_AGENTS, parseCouncilConfig, type ConfigIssue } from '@aether/shared';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AgentEditor } from './AgentEditor';
-import { addAgent, normaliseDraft, removeAgent, setAt, type CouncilDraft } from './council-draft';
+import { ModelPicker } from '../models/ModelPicker';
+import {
+  addAgent,
+  normaliseDraft,
+  removeAgent,
+  setAt,
+  setCouncilModel,
+  type CouncilDraft,
+} from './council-draft';
 import { TextField } from './fields';
 import { IssueIndex, fieldId, parseJsonText } from './issues';
 
@@ -366,6 +374,38 @@ export function CouncilEditor({ initial, mode, onSave, onDelete }: CouncilEditor
                 issues={issues}
                 multiline
                 className="sm:col-start-2 sm:row-span-2 sm:row-start-1"
+              />
+            </section>
+
+            <section
+              className="panel grid gap-3 p-4 sm:grid-cols-2"
+              aria-labelledby={`${uid}-models`}
+            >
+              <div className="sm:col-span-2">
+                <h2 id={`${uid}-models`} className="font-display text-sm font-semibold text-ink">
+                  Models
+                </h2>
+                <p className="text-xs text-faint">
+                  The council's defaults. A member or sub-agent can pick its own model below;
+                  anything left on "inherit" uses your account default from Settings.
+                </p>
+              </div>
+              <ModelPicker
+                id={fieldId('models.member')}
+                label="Members' model"
+                value={draft.models?.member ?? null}
+                onChange={(v) => edit(setCouncilModel(draft, 'member', v))}
+                inheritLabel="Your default model"
+                errors={issues.at('models.member')}
+              />
+              <ModelPicker
+                id={fieldId('models.subAgent')}
+                label="Sub-agents' model"
+                value={draft.models?.subAgent ?? null}
+                onChange={(v) => edit(setCouncilModel(draft, 'subAgent', v))}
+                inheritLabel="Your default model"
+                hint="Sub-agents run many short checks; a fast, cheap model suits them."
+                errors={issues.at('models.subAgent')}
               />
             </section>
 

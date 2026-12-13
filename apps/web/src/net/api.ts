@@ -11,6 +11,14 @@ import {
   type AssistantConversationSummary,
   type AssistantProposal,
   type AssistantStatus,
+  type AuthMeResponse,
+  type AuthSessionResponse,
+  type CloneCouncilBody,
+  type LoginBody,
+  type ModelCatalog,
+  type SignupBody,
+  type UpdateSettingsBody,
+  type UserSettings,
   type SendAssistantMessageBody,
   type SendAssistantMessageResponse,
   type SessionArchive,
@@ -54,13 +62,32 @@ export class ApiRequestError extends Error {
   }
 }
 
+/**
+ * During server-side rendering the browser's session cookie must reach the API, or loaders
+ * would see the user as a guest (and their councils as missing). The import is dead code in
+ * the client bundle (`import.meta.env.SSR` is replaced at build time).
+ */
+async function forwardedCookie(): Promise<Record<string, string>> {
+  if (!import.meta.env.SSR) return {};
+  try {
+    const { getRequestHeader } = await import('@tanstack/react-start/server');
+    const cookie = getRequestHeader('cookie');
+    return cookie ? { cookie } : {};
+  } catch {
+    return {}; // Not inside a request (e.g. prerendering): act as a guest.
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(apiUrl(path), {
       ...init,
+      // The session cookie must ride along when the API is on another origin (development).
+      credentials: 'include',
       headers: {
         ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(await forwardedCookie()),
         ...init.headers,
       },
     });
@@ -115,6 +142,33 @@ export interface HealthResponse {
 export const fetchHealth = (signal?: AbortSignal) =>
   request<HealthResponse>('/health', signal ? { signal } : {});
 
+/* ------------------------------------------------------------------ auth */
+
+const put = <T>(path: string, payload: unknown) =>
+  request<T>(path, { method: 'PUT', body: JSON.stringify(payload) });
+
+export const authApi = {
+  me: () => request<AuthMeResponse>('/auth/me'),
+  /** 409 `EMAIL_TAKEN`, 403 `SIGNUP_DISABLED`, 422 with field issues. */
+  signup: (body: SignupBody) => post<AuthSessionResponse>('/auth/signup', body),
+  /** 401 `INVALID_CREDENTIALS`, 429 `TOO_MANY_ATTEMPTS`. */
+  login: (body: LoginBody) => post<AuthSessionResponse>('/auth/login', body),
+  logout: () => post<void>('/auth/logout'),
+};
+
+/* -------------------------------------------------- settings and models */
+
+export const settingsApi = {
+  get: () => request<UserSettings>('/me/settings'),
+  update: (body: UpdateSettingsBody) => put<UserSettings>('/me/settings', body),
+  /** Checked with OpenRouter first: 422 when rejected, 502 when unreachable. */
+  saveKey: (key: string) => put<UserSettings>('/me/openrouter-key', { key }),
+  removeKey: () => request<UserSettings>('/me/openrouter-key', { method: 'DELETE' }),
+};
+
+/** OpenRouter models that can run a council; 503 `MODELS_UNAVAILABLE` when unreachable. */
+export const fetchModels = () => request<ModelCatalog>('/models');
+
 /* -------------------------------------------------------------- councils */
 
 export interface CouncilSummary {
@@ -122,6 +176,8 @@ export interface CouncilSummary {
   name: string;
   description: string;
   isPreset: boolean;
+  /** Owning account; null for the built-in templates. */
+  ownerId: string | null;
   agentCount: number;
   updatedAt: string;
 }
@@ -132,6 +188,7 @@ export interface CouncilRecord {
   description: string;
   config: CouncilConfig;
   isPreset: boolean;
+  ownerId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -146,6 +203,9 @@ export const createCouncil = (config: unknown) => post<CouncilRecord>('/councils
 export const updateCouncil = (id: string, config: unknown) =>
   request<CouncilRecord>(councilPath(id), { method: 'PUT', body: JSON.stringify(config) });
 export const deleteCouncil = (id: string) => request<void>(councilPath(id), { method: 'DELETE' });
+/** Copies a visible council (usually a template) into a new council the user owns. */
+export const cloneCouncil = (id: string, body: CloneCouncilBody = {}) =>
+  post<CouncilRecord>(`${councilPath(id)}/clone`, body);
 
 /* -------------------------------------------------------------- sessions */
 
@@ -161,6 +221,8 @@ export interface SessionRecord {
   prompt: string;
   seed: number;
   providerKind: ProviderKind;
+  /** The account that started it; null for a guest session. */
+  ownerId: string | null;
   status: string;
   lastSeq: number;
   createdAt: string;
