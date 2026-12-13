@@ -254,6 +254,10 @@ All env vars are parsed once at boot by the zod schema in `src/config.ts`; inval
 
 `SummaryPanel` renders `view.summary` (from `summary:synthesized`): the chair's points, then one card per member, previewing six members with a "Show all" toggle. Each citation chip is labelled with the cited message's author, looked up through `view.messageIndex`. A click calls `onShowMessage(messageId)`. The page answers by switching the transcript to **All council**, expanding the drawer and passing `TranscriptDrawer` a `jumpRequest` `{ messageId, nonce }`. The log scrolls to the message and highlights it on the next frame. Each nonce is honoured once, so a later tab switch that remounts the log does not replay an old jump.
 
+### Head of Council (`src/ui/head/`)
+
+`HeadPanel` renders `view.head.chat` and asks through `sessionCommands.askHead`; it is read-only (and hidden when empty) without `onAsk`, which is how ended sessions and replays use it. `splitCitations` turns `[msg-N]` references in a reply into links that open the transcript (`onShowMessage`), and only sources not linked inline are listed as chips. `SummaryPanel` takes the latest Head summary as `headSummary`. Transcript entries `head_directive` / `head_action` render in `TranscriptEntry.tsx`; the hall gets `head={{ name, active: view.head.working }}` (2D badge in `Hall2D`, 3D `HeadCrown`). The Head's colour is `--color-head` (mirrored as `HEAD_COLOR` for the 3D scene).
+
 ### Hall: 3D with a 2D fallback
 
 `HallStage` (`src/scene3d/HallStage.tsx`) takes the same props as `Hall2D` (`src/ui/hall/Hall2D.tsx`). Server rendering and first paint always show the 2D hall. On the client, `useWebGLSupport` (`src/scene3d/webgl.ts`) decides, then `Hall3D` is loaded with `React.lazy`, so three.js lives only in that chunk. `SceneErrorBoundary` and `webglcontextlost` fall back to 2D for the rest of the page's life. The 3D / 2D toggle is stored in `localStorage` (`aether:hall-view`); `?view=2d` forces 2D. Seat positions come from `src/scene3d/layout.ts`, shared by both views. `hall-state.ts` maps a `SessionView` to per-seat display state for both.

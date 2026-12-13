@@ -339,6 +339,7 @@
       <li data-i18n="top.li6"><a href="#transcript">Reading the transcript</a></li>
       <li data-i18n="top.li7"><a href="#modes">The three modes</a></li>
       <li data-i18n="top.li8"><a href="#floor">Taking the floor</a></li>
+      <li data-i18n="top.li19"><a href="#head">The Head of Council</a></li>
       <li data-i18n="top.li9"><a href="#plan">Execution plans</a></li>
       <li data-i18n="top.li10"><a href="#hall">The hall: 3D, 2D, camera</a></li>
       <li data-i18n="top.li11"><a href="#councils">Building your own council</a></li>
@@ -359,11 +360,12 @@
         <li data-i18n="top.li3"><a href="#install">Getting started</a></li><li data-i18n="top.li18"><a href="#accounts">Accounts, keys and models</a></li>
         <li data-i18n="top.li4"><a href="#first">Your first session</a></li><li data-i18n="top.li5"><a href="#round">Watching a round</a></li>
         <li data-i18n="top.li6"><a href="#transcript">Reading the transcript</a></li><li data-i18n="top.li7"><a href="#modes">The three modes</a></li>
-        <li data-i18n="top.li8"><a href="#floor">Taking the floor</a></li><li data-i18n="top.li9"><a href="#plan">Execution plans</a></li>
-        <li data-i18n="top.li10"><a href="#hall">The hall: 3D, 2D, camera</a></li><li data-i18n="top.li11"><a href="#councils">Building your own council</a></li>
-        <li data-i18n="top.li12"><a href="#sessions">Replay and export</a></li><li data-i18n="top.li17"><a href="#assistant">The assistant</a></li>
-        <li data-i18n="top.li13"><a href="#live">Using a real model</a></li><li data-i18n="top.li14"><a href="#keys">Keyboard shortcuts</a></li>
-        <li data-i18n="top.li15"><a href="#faq">Troubleshooting</a></li><li data-i18n="top.li16"><a href="#glossary">Glossary</a></li>
+        <li data-i18n="top.li8"><a href="#floor">Taking the floor</a></li><li data-i18n="top.li19"><a href="#head">The Head of Council</a></li>
+        <li data-i18n="top.li9"><a href="#plan">Execution plans</a></li><li data-i18n="top.li10"><a href="#hall">The hall: 3D, 2D, camera</a></li>
+        <li data-i18n="top.li11"><a href="#councils">Building your own council</a></li><li data-i18n="top.li12"><a href="#sessions">Replay and export</a></li>
+        <li data-i18n="top.li17"><a href="#assistant">The assistant</a></li><li data-i18n="top.li13"><a href="#live">Using a real model</a></li>
+        <li data-i18n="top.li14"><a href="#keys">Keyboard shortcuts</a></li><li data-i18n="top.li15"><a href="#faq">Troubleshooting</a></li>
+        <li data-i18n="top.li16"><a href="#glossary">Glossary</a></li>
       </ol>
     </details>
 
@@ -629,8 +631,55 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
     </section>
 
     <!-- 10 -->
+    <section class="chapter" id="head">
+      <div class="kicker" data-i18n="head.div1">10 · The Head of Council</div>
+      <h2 data-i18n="head.h21">A private guide to your session</h2>
+      <p data-i18n="head.p1">Every council has a <strong>Head of Council</strong>. It is not a member: it has no lane, no seat among the members, and it doesn't count towards the 64-member limit. In the hall it sits at the centre: a gold crown above the table in 3D, a crown badge at the edge of the centre dais in 2D. It lights up while it is working.</p>
+      <h3 data-i18n="head.h31">Talking to the Head</h3>
+      <p data-i18n="head.p2">On a session page, the <span class="ui">Head of Council</span> panel sits under the hall. It is a private chat: members never see it. <kbd>Enter</kbd> sends, <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a new line, and the quick buttons <span class="ui">Summarise so far</span>, <span class="ui">Who disagrees?</span> and <span class="ui">What's unresolved?</span> ask the common questions for you.</p>
+      <ul>
+        <li data-i18n="head.li1">While it works, a <span class="ui">Working…</span> badge shows and the box is locked. It takes one question at a time.</li>
+        <li data-i18n="head.li2">You can talk to it at any time while the session is open, even during the opening round: it answers from what has happened so far. Members can only be addressed after the opening round.</li>
+      </ul>
+      <h3 data-i18n="head.h32">Summaries and citations</h3>
+      <p data-i18n="head.p3">The Head answers questions about the session and summarises it, with links to the members' messages it relies on. Click a link to jump to that message in the transcript. Its latest summary also appears at the top of the <span class="ui">Council summary</span> panel, under <span class="ui">Latest from Head of Council</span>.</p>
+      <p data-i18n="head.p4">It doesn't give its own expert opinion. It reports what the members said, and can suggest who to ask next.</p>
+      <h3 data-i18n="head.h33">Asking members and running the floor</h3>
+      <p data-i18n="head.p5">When you ask, the Head puts questions to members for you, for example “ask Security about the launch date” or “ask everyone whether we can launch in Q3”. Its question appears in the transcript under its name, and the members answer there <em>in reply to Head of Council</em>, within their lanes.</p>
+      <p data-i18n="head.p6">It also runs the floor when you ask: it can start or end a 1-on-1, invite or dismiss a raised hand, and pause or resume the session. Each action appears in the transcript as a line such as <em>Head of Council: Started a 1-on-1 with Product &amp; Scope</em>. Only you can close a session.</p>
+      <h3 data-i18n="head.h34">In demo mode</h3>
+      <p data-i18n="head.p7">In demo mode the Head understands these requests, typed as shown, where <code>X</code> is a member and <code>P</code> is your question. With a live model you can ask freely, in your own language.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th data-i18n="head.th1">Request</th><th data-i18n="head.th2">Does</th></tr></thead>
+        <tbody>
+          <tr><td><bdi dir="ltr"><code>summarise so far</code>, <code>where are we?</code></bdi></td><td data-i18n="head.td1">Summarises the session so far, with links to the messages it relies on.</td></tr>
+          <tr><td><code>who disagrees?</code></td><td data-i18n="head.td2">Shows where the members disagree.</td></tr>
+          <tr><td><code>what's unresolved?</code></td><td data-i18n="head.td3">Lists what is still open.</td></tr>
+          <tr><td><code>what did X say?</code></td><td data-i18n="head.td4">Reports what member X said.</td></tr>
+          <tr><td><code>ask X about P</code></td><td data-i18n="head.td5">Puts question P to member X.</td></tr>
+          <tr><td><code>ask everyone about P</code></td><td data-i18n="head.td6">Puts question P to every member.</td></tr>
+          <tr><td><bdi dir="ltr"><code>1-on-1 with X</code>, <code>end the 1-on-1</code></bdi></td><td data-i18n="head.td7">Starts a 1-on-1 with X, or ends it.</td></tr>
+          <tr><td><bdi dir="ltr"><code>invite X</code>, <code>dismiss X</code></bdi></td><td data-i18n="head.td8">Invites or dismisses X's raised hand.</td></tr>
+          <tr><td><bdi dir="ltr"><code>pause</code>, <code>resume</code></bdi></td><td data-i18n="head.td9">Pauses or resumes the session.</td></tr>
+          <tr><td><code>help</code></td><td data-i18n="head.td10">Lists these requests.</td></tr>
+        </tbody>
+      </table></div>
+      <h3 data-i18n="head.h35">Setting it up</h3>
+      <p data-i18n="head.p8">The council editor has a <span class="ui">Head of Council</span> section:</p>
+      <ul>
+        <li data-i18n="head.li3"><span class="ui">Head's name</span>: “Head of Council” unless you change it. The council page shows it.</li>
+        <li data-i18n="head.li4"><span class="ui">Head's instructions (optional)</span>: extra guidance, for example “Push the council towards a decision”.</li>
+        <li data-i18n="head.li5"><span class="ui">Head's model</span>: the members' model unless you pick another. The assistant can set it too: <code>use model M for the head of X</code>.</li>
+      </ul>
+      <div class="callout">
+        <div class="tag" data-i18n="head.div2">Good to know</div>
+        <p data-i18n="head.p9">The Head has its own token budget per session, separate from the members', so chatting with it never uses up the members' budget (operators set it with <code>HEAD_TOKEN_BUDGET</code>, default 60,000). Replays show the Head's chat, read-only, and the Markdown and HTML downloads include its questions to members and its actions.</p>
+      </div>
+    </section>
+
+    <!-- 11 -->
     <section class="chapter" id="plan">
-      <div class="kicker" data-i18n="plan.div1">10 · Execution plans</div>
+      <div class="kicker" data-i18n="plan.div1">11 · Execution plans</div>
       <h2 data-i18n="plan.h21">One plan, one owner per step</h2>
       <p data-i18n="plan.p1">In <span class="ui">Goal &amp; Execution Plan</span> mode the session ends with an <strong>Execution plan</strong> under the hall, and a <span class="ui">Goal plan</span> tab in the transcript that lists each member's contributions.</p>
       <figure>
@@ -645,9 +694,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </ul>
     </section>
 
-    <!-- 11 -->
+    <!-- 12 -->
     <section class="chapter" id="hall">
-      <div class="kicker" data-i18n="hall.div1">11 · The hall</div>
+      <div class="kicker" data-i18n="hall.div1">12 · The hall</div>
       <h2 data-i18n="hall.h21">3D or 2D, your choice</h2>
       <p data-i18n="hall.p1">Where your browser supports WebGL, the hall is a 3D chamber. Members sit on podiums around a central table whose shape changes with the mode and colour changes with the phase. A <span class="ui">3D / 2D</span> switch in the hall's corner swaps to a flat diagram that shows the same information, faster and easier to scan for large councils. Your choice is remembered.</p>
       <ul>
@@ -658,9 +707,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </ul>
     </section>
 
-    <!-- 12 -->
+    <!-- 13 -->
     <section class="chapter" id="councils">
-      <div class="kicker" data-i18n="councils.div1">12 · Building your own council</div>
+      <div class="kicker" data-i18n="councils.div1">13 · Building your own council</div>
       <h2 data-i18n="councils.h21">Design the lanes, and the debate follows</h2>
       <p data-i18n="councils.p1">The <span class="ui">Councils</span> page lists <span class="ui">Your councils</span> and the <span class="ui">Templates</span>, with each member's lane, what it defers, and who may cross-examine whom. The three built-in templates are read-only. Press <span class="ui">Clone</span> on one to start from it, or <span class="ui">New council</span> to start from scratch; both need an account (see <a href="#accounts">Accounts, keys and models</a>).</p>
       <figure>
@@ -683,6 +732,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       <ul>
         <li data-i18n="councils.li1"><span class="ui">Import JSON</span> loads a file into the editor for review; <span class="ui">Export JSON</span> downloads the current council. Nothing is saved until you press <span class="ui">Create council</span> or <span class="ui">Save changes</span>.</li>
         <li data-i18n="councils.li4">The <span class="ui">Models</span> section picks a model for the council's members and one for its sub-agents, and each member and sub-agent can pick its own. See <a href="#accounts">Choosing models</a>.</li>
+        <li data-i18n="councils.li5">The <span class="ui">Head of Council</span> section names the council's Head, gives it optional instructions and picks its model. See <a href="#head">The Head of Council</a>.</li>
         <li data-i18n="councils.li2">Your councils appear in the start page's picker. You can edit or delete them later.</li>
         <li data-i18n="councils.li3">The full field reference, with a complete worked example, is in <a href="COUNCIL_CONFIG.md">COUNCIL_CONFIG.md</a>.</li>
       </ul>
@@ -692,9 +742,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </div>
     </section>
 
-    <!-- 13 -->
+    <!-- 14 -->
     <section class="chapter" id="sessions">
-      <div class="kicker" data-i18n="sessions.div1">13 · Replay and export</div>
+      <div class="kicker" data-i18n="sessions.div1">14 · Replay and export</div>
       <h2 data-i18n="sessions.h21">Every session can be watched again</h2>
       <p data-i18n="sessions.p1">The <span class="ui">Sessions</span> page lists recent sessions, marked <em>Live</em>, <em>Ended</em> or <em>Interrupted</em> (still running when the server stopped). Each one has <span class="ui">Open</span>, <span class="ui">Replay</span> and downloads. On a session page, the same options sit in the header under <span class="ui">Replay</span> and <span class="ui">Export</span>.</p>
       <figure>
@@ -718,9 +768,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </table></div>
     </section>
 
-    <!-- 14 -->
+    <!-- 15 -->
     <section class="chapter" id="assistant">
-      <div class="kicker" data-i18n="assistant.div1">14 · The assistant</div>
+      <div class="kicker" data-i18n="assistant.div1">15 · The assistant</div>
       <h2 data-i18n="assistant.h21">Ask for a change, then confirm it</h2>
       <p data-i18n="assistant.p1">The assistant runs the platform for you in plain language. It can design, create, edit and delete councils, add or remove members and sub-agents, start a session, find past sessions, and explain how anything here works. Press <span class="ui">Assistant</span> in the top bar, or <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> on any page, to open it in a side panel.</p>
       <ul>
@@ -753,6 +803,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
           <tr><td><code>use model M for X</code></td><td data-i18n="assistant.td13">Sets the model for council X's members.</td></tr>
           <tr><td><code>use model M for sub-agents in X</code></td><td data-i18n="assistant.td14">Sets the model for council X's sub-agents.</td></tr>
           <tr><td><code>use model M for Y in X</code></td><td data-i18n="assistant.td15">Sets the model for member Y of council X.</td></tr>
+          <tr><td><code>use model M for the head of X</code></td><td data-i18n="assistant.td17">Sets the model for council X's Head of Council.</td></tr>
           <tr><td><code>use model default for X</code></td><td data-i18n="assistant.td16">Takes council X's members back to inheriting their model.</td></tr>
         </tbody>
       </table></div>
@@ -765,9 +816,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </div>
     </section>
 
-    <!-- 15 -->
+    <!-- 16 -->
     <section class="chapter" id="live">
-      <div class="kicker" data-i18n="live.div1">15 · Using a real model</div>
+      <div class="kicker" data-i18n="live.div1">16 · Using a real model</div>
       <h2 data-i18n="live.h21">From demo mode to live AI</h2>
       <p data-i18n="live.p1">Set <code>LLM_PROVIDER</code> and the provider's variables in <code>.env</code>, then restart. The server checks the settings at start-up and tells you what is missing. Keys stay on the server and never reach the browser.</p>
       <p data-i18n="live.p2">On a hosted server, signed-in users don't need any of this: each can save their own OpenRouter key under <span class="ui">Settings</span> instead of server environment variables (see <a href="#accounts">Accounts, keys and models</a>).</p>
@@ -789,9 +840,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       </ul>
     </section>
 
-    <!-- 16 -->
+    <!-- 17 -->
     <section class="chapter" id="keys">
-      <div class="kicker" data-i18n="keys.div1">16 · Keyboard shortcuts</div>
+      <div class="kicker" data-i18n="keys.div1">17 · Keyboard shortcuts</div>
       <h2 data-i18n="keys.h21">Everything works from the keyboard</h2>
       <div class="table-wrap"><table>
         <thead><tr><th data-i18n="keys.th1">Where</th><th data-i18n="keys.th2">Keys</th><th data-i18n="keys.th3">Does</th></tr></thead>
@@ -809,9 +860,9 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       <p class="muted" data-i18n="keys.p1">Every seat in both the 3D and 2D halls is also a labelled button for screen readers, and announces its member's status. Animations respect your system's reduced-motion setting.</p>
     </section>
 
-    <!-- 17 -->
+    <!-- 18 -->
     <section class="chapter faq" id="faq">
-      <div class="kicker" data-i18n="faq.div1">17 · Troubleshooting</div>
+      <div class="kicker" data-i18n="faq.div1">18 · Troubleshooting</div>
       <h2 data-i18n="faq.h21">Common questions</h2>
       <details><summary data-i18n="faq.summary1">The app says “The council server is unreachable”.</summary><div class="a"><p data-i18n="faq.p1">The server isn't running, or can't reach the database. Run <code>pnpm db:up</code>, then <code>pnpm dev</code>, and check the terminal for a configuration error. The badge in the top-right corner turns to <span class="ui">Server online</span> once it is back.</p></div></details>
       <details><summary data-i18n="faq.summary2">A member refused to answer my question.</summary><div class="a"><p data-i18n="faq.p2">That is a deferral: the question is outside its lane. The reply names the member who owns the topic. @mention that member instead, or ask the whole council.</p></div></details>
@@ -823,11 +874,12 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
       <details><summary data-i18n="faq.summary8">The assistant says it didn't understand me.</summary><div class="a"><p data-i18n="faq.p8">In demo mode it understands only a fixed set of commands. Click <span class="ui">Demo mode · fixed commands</span> in its header for the list, or save your OpenRouter key (see <a href="#accounts">Accounts, keys and models</a>) to talk to it freely.</p></div></details>
       <details><summary data-i18n="faq.summary9">I forgot my password.</summary><div class="a"><p data-i18n="faq.p9">There is no reset by email. Ask the operator of the server you use: they can reset it for you.</p></div></details>
       <details><summary data-i18n="faq.summary10">Settings says “Demo mode”.</summary><div class="a"><p data-i18n="faq.p10">You have no OpenRouter key saved and the server doesn't offer its own models, so no model is called. Save your key under <span class="ui">Settings</span> (see <a href="#accounts">Accounts, keys and models</a>) and your sessions use real models.</p></div></details>
+      <details><summary data-i18n="faq.summary11">Can members see my chat with the Head?</summary><div class="a"><p data-i18n="faq.p11">No, it is private. Only its questions to members and its actions appear in the transcript.</p></div></details>
     </section>
 
-    <!-- 18 -->
+    <!-- 19 -->
     <section class="chapter" id="glossary">
-      <div class="kicker" data-i18n="glossary.div1">18 · Glossary</div>
+      <div class="kicker" data-i18n="glossary.div1">19 · Glossary</div>
       <h2 data-i18n="glossary.h21">Terms at a glance</h2>
       <dl class="glossary">
         <dt data-i18n="round.span7">Awaiting you</dt><dd data-i18n="glossary.dd1">The round is over and the floor is open for your questions.</dd>
@@ -838,6 +890,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
         <dt data-i18n="install.div2">Demo mode</dt><dd data-i18n="glossary.dd6">The built-in deterministic engine used when no model is available to you: no OpenRouter key saved and no server models.</dd>
         <dt data-i18n="glossary.dt4">Finding</dt><dd data-i18n="glossary.dd7">A sub-agent's report to its member, marked info, notable or critical.</dd>
         <dt data-i18n="glossary.dt5">Hand-raise</dt><dd data-i18n="glossary.dd8">A watching member asking to speak because a reply touched its lane. You invite or dismiss it.</dd>
+        <dt data-i18n="glossary.dt12">Head of Council</dt><dd data-i18n="glossary.dd15">The session's private guide. It answers your questions, summarises with citations, and asks members or runs the floor when you ask. It is not a member and has no lane.</dd>
         <dt data-i18n="glossary.dt6">Lane / scope</dt><dd data-i18n="glossary.dd9">The set of topics a member owns and may make claims about.</dd>
         <dt data-i18n="glossary.dt11">Proposal</dt><dd data-i18n="glossary.dd14">A change the assistant has prepared for you to review. Nothing happens until you confirm it, and you can reject it instead.</dd>
         <dt data-i18n="glossary.dt7">Scope audit</dt><dd data-i18n="glossary.dd10">The record (in the downloads) of any claims that were corrected or dropped for being outside their speaker's lane.</dd>
@@ -1060,7 +1113,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "alt.3": "القاعة ثنائية الأبعاد وقد اختير فيها العضو Economics and Unit Cost؛ العضو Execution and Delivery يده مرفوعة، والبقية يستمعون. سجل الجلسة مُصفّى لعرض Economics ووكلائه الفرعيين، مع نتائج من Unit Economics Modeler وBudget Sensitivity Checker.",
 "transcript.figcaption1": "<b>عضو واحد تحت التركيز<\/b> (القاعة ثنائية الأبعاد). يعرض سجل الجلسة الآن <bdi>Economics &amp; Unit Cost<\/bdi> مع نتائج وكلائه الفرعيين، وكلٌّ منها موسوم بـ <bdi>INFO<\/bdi> (معلومة) أو <bdi>NOTABLE<\/bdi> (جدير بالانتباه) أو <bdi>CRITICAL<\/bdi> (حرج)، وكل إحالة موجهة إليه.",
 "transcript.div5": "من المفيد أن تعرف",
-"transcript.p3": "الرسالة الموسومة بـ <bdi><em>cut short when the session ended<\/em><\/bdi> (انقطعت عند انتهاء الجلسة) قُطعت لأن الجلسة أُغلقت في منتصف الجملة، فنصّها غير مكتمل. وعند انتهاء الجولة تظهر لوحة <span class=\"ui\">Council summary<\/span> (ملخص المجلس) أسفل القاعة: نظرة عامة من رئيس المجلس أولًا، ثم بطاقة لكل عضو (ست بطاقات في البداية، و<span class=\"ui\">Show all<\/span> يعرض البقية). تحمل كل نقطة شارات استشهاد بأسماء الأعضاء الذين تقتبس منهم. انقر إحداها فينتقل سجل الجلسة إلى <span class=\"ui\">All council<\/span>، ويُفتح إن كان مطويًا، ويمرّر إلى تلك الرسالة مع تمييز قصير. تعرض الإعادات اللوحة نفسها، والملخص موجود أيضًا في <a href=\"#sessions\">ملفات Markdown وHTML المنزّلة<\/a>.",
+"transcript.p3": "الرسالة الموسومة بـ <bdi><em>cut short when the session ended<\/em><\/bdi> (انقطعت عند انتهاء الجلسة) قُطعت لأن الجلسة أُغلقت في منتصف الجملة، فنصّها غير مكتمل. وعند انتهاء الجولة تظهر لوحة <span class=\"ui\">Council summary<\/span> (ملخص المجلس) أسفل القاعة: نظرة عامة من رئيس الجلسة أولًا، ثم بطاقة لكل عضو (ست بطاقات في البداية، و<span class=\"ui\">Show all<\/span> يعرض البقية). تحمل كل نقطة شارات استشهاد بأسماء الأعضاء الذين تقتبس منهم. انقر إحداها فينتقل سجل الجلسة إلى <span class=\"ui\">All council<\/span>، ويُفتح إن كان مطويًا، ويمرّر إلى تلك الرسالة مع تمييز قصير. تعرض الإعادات اللوحة نفسها، والملخص موجود أيضًا في <a href=\"#sessions\">ملفات Markdown وHTML المنزّلة<\/a>.",
 "modes.div1": "08 · الأوضاع الثلاثة",
 "modes.h21": "اختر الوضع الذي يناسب سؤالك",
 "modes.div2": "<bdi>Problem Analysis<\/bdi> <span class=\"muted\">· تحليل المشكلة<\/span>",
@@ -1094,7 +1147,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "floor.figcaption1": "<b>نقاش ثنائي مع <bdi>Security &amp; Risk<\/bdi>.<\/b> مسّت إجابته الضوابط الأمنية، وهو موضوع يراقبه <bdi>Execution &amp; Delivery<\/bdi>، فرفع ذلك العضو يده. والقرار لك: <b><bdi>Invite<\/bdi><\/b> (دعوة) يسمح له بالكلام في تلك النقطة، و<b><bdi>Dismiss<\/bdi><\/b> (صرف) يُنزل يده.",
 "floor.div2": "لماذا تُرفع الأيدي",
 "floor.p4": "رفع الأيدي ليس عشوائيًا. لا يرفع العضو يده إلا حين يتضمن ردّ العضو المسلّط عليه الضوء ادعاءً في موضوع يراقبه، ويُعرض سببه (مثلًا: <bdi>“Security &amp; Risk made a claim on Security controls, which I watch for impact on my lane”<\/bdi>، أي: «أدلى <bdi>Security &amp; Risk<\/bdi> بادعاء في الضوابط الأمنية، وأنا أراقبها لأثرها على نطاقي»). ولا يرفع يده أبدًا عضوٌ يشارك أصلًا في الرد ضمن ذلك التبادل. وتوسم كل يد بأنها <bdi>info<\/bdi> (معلومة) أو <bdi>notable<\/bdi> (جديرة بالانتباه) أو <bdi>critical<\/bdi> (حرجة).",
-"plan.div1": "10 · خطط التنفيذ",
+"plan.div1": "11 · خطط التنفيذ",
 "plan.h21": "خطة واحدة، ومالك واحد لكل خطوة",
 "plan.p1": "في وضع <span class=\"ui\">Goal &amp; Execution Plan<\/span> تنتهي الجلسة بـ <strong>خطة تنفيذ<\/strong> (<bdi>Execution plan<\/bdi>) أسفل القاعة، وبتبويب <span class=\"ui\">Goal plan<\/span> في سجل الجلسة يسرد مساهمات كل عضو.",
 "alt.5": "خطة التنفيذ: صف لكل عضو، والخطوات بطاقات مرتبة من اليسار إلى اليمين حسب الاعتماديات، تصل بينها أسهم، مع تفاصيل الخطوة المختارة: معايير القبول، وما تعتمد عليه، وما تفتحه من خطوات.",
@@ -1103,14 +1156,14 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "plan.li2": "<strong>الأسهم اعتماديات.<\/strong> الأسهم المتصلة تعبر بين النطاقات، والمتقطعة تبقى داخل نطاق واحد، واللون <span style=\"color:var(--speaking)\">الذهبي<\/span> يميّز المسار الحرج: أطول سلسلة، وهي التي تحدد أقرب موعد للإنجاز.",
 "plan.li3": "<strong>اختر خطوة<\/strong> لترى معايير قبولها (<bdi>“Done when…”<\/bdi>، أي «تكتمل حين…»)، وما تعتمد عليه، وما تفتحه، والوكلاء الفرعيين الذين تستشهد بهم.",
 "plan.li4": "إذا اعتمدت خطوتان إحداهما على الأخرى، توسمان بأنهما <em>حلقة<\/em> (<bdi>cycle<\/bdi>) لترى أن الخطة تحتاج إلى قرار.",
-"hall.div1": "11 · القاعة",
+"hall.div1": "12 · القاعة",
 "hall.h21": "ثلاثية الأبعاد أو ثنائية الأبعاد، والخيار لك",
 "hall.p1": "إذا كان متصفحك يدعم WebGL، فالقاعة غرفة ثلاثية الأبعاد. يجلس الأعضاء على منصات حول طاولة مركزية يتغير شكلها بحسب الوضع ولونها بحسب المرحلة. ويحوّلها مفتاح <span class=\"ui\">3D / 2D<\/span> في زاوية القاعة إلى مخطط مسطح يعرض المعلومات نفسها، وهو أسرع وأسهل تصفحًا في المجالس الكبيرة. ويُحفظ اختيارك.",
 "hall.li1": "<strong>تحريك الكاميرا:<\/strong> اسحب للدوران، واسحب بالزر الأيمن أو بإصبعين للتحريك الجانبي، ومرّر العجلة أو اقرص للتكبير والتصغير.",
 "hall.li2": "<strong>إعدادات الكاميرا الجاهزة:<\/strong> <span class=\"ui\">Overview<\/span> (القاعة كلها)، و<span class=\"ui\">Focus<\/span> (العضو المختار، أو المتحدث إن لم يُختر أحد)، و<span class=\"ui\">Table<\/span> (الطاولة)، و<span class=\"ui\">Reset view<\/span> (إعادة ضبط العرض). تتحرك الإعدادات الجاهزة بحركة سلسة، وتحريكك للكاميرا بنفسك له الأولوية دائمًا.",
 "hall.li3": "<strong>المجالس الكبيرة<\/strong> التي تضم حتى 64 عضوًا تجلس في مدرّج متعدد الطبقات؛ ومع كثرة الأعضاء تعرض القاعة ثنائية الأبعاد الأحرف الأولى من أسمائهم، وتتيح لك قائمة الأعضاء اختيار أي منهم بالاسم.",
 "hall.li4": "<strong>إذا لم تتوفر الأبعاد الثلاثة<\/strong> أو تعطلت، يعود التطبيق تلقائيًا إلى العرض ثنائي الأبعاد. وإضافة <code>?view=2d<\/code> إلى العنوان تفرضه.",
-"councils.div1": "12 · بناء مجلسك الخاص",
+"councils.div1": "13 · بناء مجلسك الخاص",
 "councils.h21": "صمّم النطاقات، وسيتبعها النقاش",
 "councils.p1": "تسرد صفحة <span class=\"ui\">Councils<\/span> (المجالس) <span class=\"ui\">Your councils<\/span> (مجالسك) و<span class=\"ui\">Templates<\/span> (القوالب)، مع نطاق كل عضو، وما يُحيله، ومن يحق له استجواب من. القوالب الثلاثة المدمجة للقراءة فقط. اضغط <span class=\"ui\">Clone<\/span> (استنساخ) على أحدها لتبدأ منه، أو <span class=\"ui\">New council<\/span> (مجلس جديد) لتبدأ من الصفر؛ وكلاهما يتطلب حسابًا (انظر <a href=\"#accounts\">الحسابات والمفاتيح والنماذج<\/a>).",
 "alt.6": "محرر المجالس في عرض النموذج، ويظهر فيه 'Valid council' وزرّا Import JSON وExport JSON، واسم المجلس ومعرّفه، والعضو الأول باسمه ومعرّفه ودوره ولونه وهيئته وملخص نطاقه والموضوعات الداخلة في نطاقه مع كلماتها الدالّة.",
@@ -1137,7 +1190,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "councils.li4": "يختار قسم <span class=\"ui\">Models<\/span> (النماذج) نموذجًا لأعضاء المجلس وآخر لوكلائه الفرعيين، ويمكن لكل عضو ولكل وكيل فرعي اختيار نموذجه الخاص. انظر <a href=\"#accounts\">اختيار النماذج<\/a>.",
 "councils.div2": "نصيحة تصميمية",
 "councils.p3": "اجعل النطاقات تتداخل فعلًا عند أطرافها (المنتج يراقب التكلفة، والأمن يراقب التسليم). فالتداخل هو ما يولّد الاستجواب المتبادل في النقاشات ورفع الأيدي في النقاشات الثنائية. أما الأعضاء الذين لا تتداخل نطاقاتهم فيتحدثون بالتناوب فحسب.",
-"sessions.div1": "13 · إعادة التشغيل والتصدير",
+"sessions.div1": "14 · إعادة التشغيل والتصدير",
 "sessions.h21": "يمكن مشاهدة كل جلسة مرة أخرى",
 "sessions.p1": "تسرد صفحة <span class=\"ui\">Sessions<\/span> (الجلسات) أحدث الجلسات، موسومةً بـ <bdi><em>Live<\/em><\/bdi> (مباشرة) أو <bdi><em>Ended<\/em><\/bdi> (منتهية) أو <bdi><em>Interrupted<\/em><\/bdi> (متوقفة: كانت لا تزال تعمل حين توقف الخادم). ولكل منها <span class=\"ui\">Open<\/span> (فتح) و<span class=\"ui\">Replay<\/span> (إعادة التشغيل) وخيارات التنزيل. وفي صفحة الجلسة تجد الخيارات نفسها في الشريط العلوي تحت <span class=\"ui\">Replay<\/span> و<span class=\"ui\">Export<\/span> (تصدير).",
 "alt.7": "إعادة تشغيل نقاش التسعير، متوقفة مؤقتًا عند الحدث 337 من 678 بسرعة 4x. يعرض شريط الإعادة أزرار التقدم خطوة خطوة، وزر التشغيل، وشريط تمرير للموضع عليه علامات المراحل، والمؤقت، وخيارات السرعة.",
@@ -1159,7 +1212,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "sessions.td7": "HTML",
 "sessions.td8": "صفحة واحدة مستقلة فيها سجل الجلسة وعوامل تصفية لكل عضو",
 "sessions.td9": "إرسالها إلى شخص لا يملك <bdi>AetherCouncil<\/bdi>.",
-"assistant.div1": "14 · المساعد",
+"assistant.div1": "15 · المساعد",
 "assistant.h21": "اطلب التغيير، ثم أكّده",
 "assistant.p1": "يدير المساعد المنصة نيابةً عنك بلغة بسيطة. يستطيع تصميم المجالس وإنشاءها وتعديلها وحذفها، وإضافة الأعضاء والوكلاء الفرعيين أو إزالتهم، وبدء جلسة، والعثور على الجلسات السابقة، وشرح طريقة عمل أي شيء هنا. اضغط <span class=\"ui\">Assistant<\/span> (المساعد) في الشريط العلوي، أو <span dir=\"ltr\"><kbd>Ctrl<\/kbd>/<kbd>⌘<\/kbd> + <kbd>K<\/kbd><\/span> في أي صفحة، لفتحه في لوحة جانبية.",
 "assistant.li1": "تعرف اللوحة الصفحة التي أنت فيها. ففي صفحة أحد المجالس تعني عبارة <bdi>“this council”<\/bdi> (هذا المجلس) ذلك المجلس نفسه.",
@@ -1197,7 +1250,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "assistant.p4": "يعرض <span class=\"ui\">Open full page<\/span> (فتح الصفحة الكاملة) في اللوحة المحادثةَ نفسها على <code>/assistant<\/code>، مع قائمة محادثاتك (للتبديل بينها، أو بدء محادثة جديدة بزر <span class=\"ui\">New<\/span>، أو حذف إحداها) و<strong>معاينة حية<\/strong>: القاعة وقائمة أعضاء المجلس الذي سينشئه أحدث مقترح أو يغيّره، مع عدد الأعضاء قبل التغيير وبعده، وشارة <span class=\"ui\">New<\/span> (جديد) على الأعضاء المضافين. ويعيدك <span class=\"ui\">Open in panel<\/span> (الفتح في اللوحة) إلى حيث كنت.",
 "assistant.div2": "من المفيد أن تعرف",
 "assistant.p5": "المجالس المدمجة للقراءة فقط: اطلب من المساعد نسخ أحدها، ثم عدّل النسخة. لا يوجد تراجع بعد التأكيد، لكن يمكن دائمًا تعديل المجلس مرة أخرى، ويطلب الحذف تأكيدك دائمًا.",
-"live.div1": "15 · استخدام نموذج حقيقي",
+"live.div1": "16 · استخدام نموذج حقيقي",
 "live.h21": "من الوضع التجريبي إلى الذكاء الاصطناعي الحقيقي",
 "live.p1": "اضبط <code>LLM_PROVIDER<\/code> ومتغيرات المزوّد في <code>.env<\/code>، ثم أعد التشغيل. يتحقق الخادم من الإعدادات عند بدء التشغيل ويخبرك بما ينقص. تبقى المفاتيح على الخادم ولا تصل إلى المتصفح أبدًا.",
 "live.p2": "على الخادم المستضاف لا يحتاج المستخدمون المسجّلون إلى أيٍّ من ذلك: يستطيع كلٌّ منهم حفظ مفتاح <bdi>OpenRouter<\/bdi> الخاص به في <span class=\"ui\">Settings<\/span> (الإعدادات) بدلًا من متغيرات بيئة الخادم (انظر <a href=\"#accounts\">الحسابات والمفاتيح والنماذج<\/a>).",
@@ -1212,7 +1265,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "live.li3": "<strong>النطاقات تبقى صامدة.<\/strong> يُفحص رد النموذج قبل عرضه: الادعاء الخارج عن النطاق يُمنح فرصة واحدة للتصحيح، وإلا حُذف أو حُوّل إلى إحالة وسُجّل في تدقيق النطاق.",
 "live.li4": "<strong>إعادة التشغيل مجانًا.<\/strong> كل استجابة من النموذج تُخزَّن مؤقتًا. والإعداد <code>LLM_REPLAY=1<\/code> يجيب من الذاكرة المؤقتة فقط، فتستطيع إعادة تشغيل جلسة بالضبط دون استدعاء المزوّد.",
 "live.li5": "<strong>المساعد<\/strong> يستخدم <code>COUNCIL_MODEL<\/code> أيضًا. اترك <code>LLM_TEMPERATURE<\/code> دون قيمة: كثير من النماذج الحالية ترفض ضبط درجة الحرارة، فيردّ OpenRouter حينها بالرسالة <bdi>“No endpoints found”<\/bdi>.",
-"keys.div1": "16 · اختصارات لوحة المفاتيح",
+"keys.div1": "17 · اختصارات لوحة المفاتيح",
 "keys.h21": "كل شيء يعمل من لوحة المفاتيح",
 "keys.th1": "المكان",
 "keys.th2": "المفاتيح",
@@ -1241,7 +1294,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "keys.td22": "<span dir=\"ltr\"><kbd>Ctrl<\/kbd>/<kbd>⌘<\/kbd> + <kbd>K<\/kbd><\/span>",
 "keys.td23": "فتح المساعد أو إغلاقه",
 "keys.p1": "كل مقعد في القاعتين الثلاثية والثنائية الأبعاد هو أيضًا زر موسوم لقارئات الشاشة، يعلن حالة عضوه. وتحترم الحركات إعداد تقليل الحركة في نظامك.",
-"faq.div1": "17 · حل المشكلات",
+"faq.div1": "18 · حل المشكلات",
 "faq.h21": "أسئلة شائعة",
 "faq.summary1": "<span>يعرض التطبيق الرسالة <bdi>“The council server is unreachable”<\/bdi> (تعذّر الوصول إلى خادم المجلس).<\/span>",
 "faq.p1": "الخادم لا يعمل، أو لا يستطيع الوصول إلى قاعدة البيانات. شغّل <code>pnpm db:up<\/code> ثم <code>pnpm dev<\/code>، وابحث في الطرفية عن خطأ في الإعدادات. تتحول الشارة في الزاوية العليا إلى <span class=\"ui\">Server online<\/span> حين يعود الخادم.",
@@ -1263,7 +1316,7 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "faq.p9": "لا توجد إعادة تعيين عبر البريد الإلكتروني. اطلب ذلك من مشغّل الخادم الذي تستخدمه، فهو يستطيع إعادة تعيينها لك.",
 "faq.summary10": "<span>تعرض الإعدادات <bdi>“Demo mode”<\/bdi> (الوضع التجريبي).<\/span>",
 "faq.p10": "لم تحفظ مفتاح <bdi>OpenRouter<\/bdi>، والخادم لا يتيح نماذجه، فلا يُستدعى أي نموذج. احفظ مفتاحك في <span class=\"ui\">Settings<\/span> (الإعدادات) (انظر <a href=\"#accounts\">الحسابات والمفاتيح والنماذج<\/a>) لتستخدم جلساتك نماذج حقيقية.",
-"glossary.div1": "18 · مسرد المصطلحات",
+"glossary.div1": "19 · مسرد المصطلحات",
 "glossary.h21": "المصطلحات في لمحة",
 "glossary.dd1": "انتهت الجولة وأصبحت الكلمة متاحة لأسئلتك.",
 "glossary.dt1": "النبضة <span class=\"muted\">(<bdi>Beat<\/bdi>)<\/span>",
@@ -1290,6 +1343,47 @@ pnpm dev               <span class="c"># app on http://localhost:3000</span></co
 "glossary.dd13": "كلمات مرتبطة بموضوع تُنبّه المجلس إلى أن الحديث يمسّه.",
 "glossary.dt11": "المقترح <span class=\"muted\">(<bdi>Proposal<\/bdi>)<\/span>",
 "glossary.dd14": "تغيير أعدّه المساعد لتراجعه. لا يحدث شيء حتى تؤكّده، ويمكنك رفضه بدلًا من ذلك.",
+"top.li19": "<a href=\"#head\">رئيس المجلس<\/a>",
+"head.div1": "10 · رئيس المجلس",
+"head.h21": "دليلك الخاص في الجلسة",
+"head.p1": "لكل مجلس <strong>رئيس مجلس<\/strong> <span class=\"muted\">(<bdi>Head of Council<\/bdi>)<\/span>. وهو ليس عضوًا: لا نطاق له، ولا مقعد له بين الأعضاء، ولا يُحتسب ضمن حد الأعضاء البالغ 64 عضوًا. ويظهر في وسط القاعة: تاجًا ذهبيًا فوق الطاولة في القاعة ثلاثية الأبعاد، وشارةَ تاج على حافة المنصة الوسطى في القاعة ثنائية الأبعاد. ويضيء أثناء عمله.",
+"head.h31": "التحدث إلى رئيس المجلس",
+"head.p2": "في صفحة الجلسة تقع لوحة <span class=\"ui\">Head of Council<\/span> (رئيس المجلس) أسفل القاعة، وهي محادثة خاصة لا يراها الأعضاء أبدًا. <kbd>Enter<\/kbd> يرسل، و<span dir=\"ltr\"><kbd>Shift<\/kbd> + <kbd>Enter<\/kbd><\/span> يضيف سطرًا جديدًا، أما الأزرار السريعة <span class=\"ui\">Summarise so far<\/span> (لخّص حتى الآن) و<span class=\"ui\"><bdi>Who disagrees?<\/bdi><\/span> (من يخالف؟) و<span class=\"ui\"><bdi>What's unresolved?<\/bdi><\/span> (ما الذي لم يُحسم؟) فتطرح عنك الأسئلة الشائعة.",
+"head.li1": "أثناء عمله تظهر شارة <span class=\"ui\"><bdi>Working…<\/bdi><\/span> (يعمل…) ويُقفل مربع الكتابة، فهو يتلقى سؤالًا واحدًا في كل مرة.",
+"head.li2": "يمكنك التحدث إليه في أي وقت ما دامت الجلسة مفتوحة، حتى أثناء الجولة الافتتاحية: فهو يجيب مما جرى حتى الآن. أما الأعضاء فلا تمكن مخاطبتهم إلا بعد الجولة الافتتاحية.",
+"head.h32": "الملخصات والاستشهادات",
+"head.p3": "يجيب رئيس المجلس عن الأسئلة المتعلقة بالجلسة ويلخّصها، مع روابط إلى رسائل الأعضاء التي يستند إليها. انقر رابطًا لتنتقل إلى تلك الرسالة في سجل الجلسة. ويظهر أحدث ملخص له أيضًا في أعلى لوحة <span class=\"ui\">Council summary<\/span> (ملخص المجلس)، تحت <span class=\"ui\">Latest from Head of Council<\/span> (الأحدث من رئيس المجلس).",
+"head.p4": "ولا يقدّم رأيه الخاص بصفته خبيرًا، بل ينقل ما قاله الأعضاء، ويمكنه أن يقترح من تسأل بعد ذلك.",
+"head.h33": "سؤال الأعضاء وإدارة الكلمة",
+"head.p5": "حين تطلب ذلك، يطرح رئيس المجلس الأسئلة على الأعضاء نيابةً عنك، مثل <bdi>“ask Security about the launch date”<\/bdi> (اسأل <bdi>Security<\/bdi> عن موعد الإطلاق) أو <bdi>“ask everyone whether we can launch in Q3”<\/bdi> (اسأل الجميع هل يمكننا الإطلاق في الربع الثالث). يظهر سؤاله في سجل الجلسة باسمه، ويجيب الأعضاء هناك <bdi><em>in reply to Head of Council<\/em><\/bdi> (ردًّا على رئيس المجلس)، كلٌّ ضمن نطاقه.",
+"head.p6": "ويدير الكلمة أيضًا حين تطلب: يبدأ نقاشًا ثنائيًا أو ينهيه، ويدعو صاحب يد مرفوعة أو يصرفه، ويوقف الجلسة مؤقتًا أو يستأنفها. ويظهر كل إجراء في سجل الجلسة سطرًا مثل <bdi><em>Head of Council: Started a 1-on-1 with Product &amp; Scope<\/em><\/bdi> (رئيس المجلس: بدأ نقاشًا ثنائيًا مع <bdi>Product &amp; Scope<\/bdi>). أما إغلاق الجلسة فلا يملكه أحد غيرك.",
+"head.h34": "في الوضع التجريبي",
+"head.p7": "في الوضع التجريبي يفهم رئيس المجلس الطلبات التالية، وتُكتب بالإنجليزية كما هي، حيث <code>X<\/code> عضو و<code>P<\/code> سؤالك. ومع نموذج حقيقي يمكنك أن تسأله بحرية، وبلغتك.",
+"head.th1": "الطلب",
+"head.th2": "الوظيفة",
+"head.h35": "إعداده",
+"head.p8": "في محرر المجالس قسم <span class=\"ui\">Head of Council<\/span> (رئيس المجلس):",
+"head.li3": "<span class=\"ui\">Head's name<\/span> (اسم الرئيس): <bdi>“Head of Council”<\/bdi> ما لم تغيّره، وتعرضه صفحة المجلس.",
+"head.li4": "<span class=\"ui\">Head's instructions (optional)<\/span> (تعليمات الرئيس، اختيارية): توجيهات إضافية، مثل <bdi>“Push the council towards a decision”<\/bdi> («ادفع المجلس نحو قرار»).",
+"head.li5": "<span class=\"ui\">Head's model<\/span> (نموذج الرئيس): نموذج الأعضاء ما لم تختر غيره. ويستطيع المساعد ضبطه أيضًا: <code>use model M for the head of X<\/code>.",
+"head.div2": "من المفيد أن تعرف",
+"head.p9": "لرئيس المجلس ميزانية رموز (tokens) خاصة به في كل جلسة، منفصلة عن ميزانية الأعضاء، فلا تستهلك محادثتك معه ميزانية الأعضاء أبدًا (يضبطها المشغّلون عبر <code>HEAD_TOKEN_BUDGET<\/code>، والقيمة الافتراضية 60,000). وتعرض الإعادات محادثة رئيس المجلس للقراءة فقط، وتتضمن ملفات Markdown وHTML المنزّلة أسئلته إلى الأعضاء وإجراءاته.",
+"councils.li5": "يحدد قسم <span class=\"ui\">Head of Council<\/span> (رئيس المجلس) اسم رئيس المجلس، ويمنحه تعليمات اختيارية، ويختار نموذجه. انظر <a href=\"#head\">رئيس المجلس<\/a>.",
+"assistant.td17": "يضبط نموذج رئيس المجلس في المجلس <bdi>X<\/bdi>.",
+"glossary.dt12": "رئيس المجلس <span class=\"muted\">(<bdi>Head of Council<\/bdi>)<\/span>",
+"glossary.dd15": "دليلك الخاص في الجلسة. يجيب عن أسئلتك، ويلخّص مع الاستشهادات، ويسأل الأعضاء أو يدير الكلمة حين تطلب. وهو ليس عضوًا ولا نطاق له.",
+"faq.summary11": "<span>هل يرى الأعضاء محادثتي مع رئيس المجلس؟<\/span>",
+"faq.p11": "لا، فهي خاصة. لا يظهر في سجل الجلسة إلا أسئلته إلى الأعضاء وإجراءاته.",
+"head.td1": "يلخّص الجلسة حتى الآن، مع روابط إلى الرسائل التي يستند إليها.",
+"head.td2": "يبيّن مواضع الخلاف بين الأعضاء.",
+"head.td3": "يسرد ما لم يُحسم بعد.",
+"head.td4": "ينقل ما قاله العضو <bdi>X<\/bdi>.",
+"head.td5": "يطرح السؤال <bdi>P<\/bdi> على العضو <bdi>X<\/bdi>.",
+"head.td6": "يطرح السؤال <bdi>P<\/bdi> على كل الأعضاء.",
+"head.td7": "يبدأ نقاشًا ثنائيًا مع <bdi>X<\/bdi>، أو ينهيه.",
+"head.td8": "يدعو صاحب اليد المرفوعة <bdi>X<\/bdi> أو يصرفه.",
+"head.td9": "يوقف الجلسة مؤقتًا أو يستأنفها.",
+"head.td10": "يسرد هذه الطلبات.",
 "glossary.footer1": "دليل استخدام <bdi>AetherCouncil v1<\/bdi>. وثائق المطورين: <a href=\"ARCHITECTURE.md\">ARCHITECTURE.md<\/a>، <a href=\"EVENT_PROTOCOL.md\">EVENT_PROTOCOL.md<\/a>، <a href=\"COUNCIL_CONFIG.md\">COUNCIL_CONFIG.md<\/a>. التُقطت لقطات الشاشة من التطبيق في الوضع التجريبي."
 };
   var UI = { en: { copy: 'Copy', copied: 'Copied' }, ar: { copy: 'نسخ', copied: 'تم النسخ' } };
