@@ -5,6 +5,7 @@ import type { ServerConfig } from '../../config.js';
 import { CouncilsRepository } from '../../persistence/councils-repository.js';
 import { createDatabase, runMigrations, type DatabaseHandle } from '../../persistence/db.js';
 import { SessionsRepository } from '../../persistence/sessions-repository.js';
+import { UsersRepository } from '../../persistence/users-repository.js';
 
 /**
  * Opens the pool, applies migrations (when AUTO_MIGRATE is on) and re-seeds the built-in
@@ -38,8 +39,13 @@ import { SessionsRepository } from '../../persistence/sessions-repository.js';
       inject: [DATABASE],
       useFactory: (handle: DatabaseHandle) => new SessionsRepository(handle.db),
     },
+    {
+      provide: UsersRepository,
+      inject: [DATABASE],
+      useFactory: (handle: DatabaseHandle) => new UsersRepository(handle.db),
+    },
   ],
-  exports: [DATABASE, CouncilsRepository, SessionsRepository],
+  exports: [DATABASE, CouncilsRepository, SessionsRepository, UsersRepository],
 })
 export class PersistenceModule implements OnApplicationShutdown {
   private readonly logger = new Logger(PersistenceModule.name);

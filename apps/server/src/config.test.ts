@@ -24,6 +24,31 @@ describe('loadServerConfig', () => {
     });
   });
 
+  it('defaults auth to open signup, no proxy trust and plain-http cookies locally', () => {
+    const cfg = loadServerConfig({});
+    expect(cfg.webOrigins).toEqual(['http://localhost:3000']);
+    expect(cfg.auth).toEqual({ signupEnabled: true, trustProxy: 0, secureCookies: false });
+  });
+
+  it('accepts several web origins; the first is canonical and https makes cookies Secure', () => {
+    const cfg = loadServerConfig({
+      WEB_ORIGIN: 'https://a.example.com, https://b.example.com/',
+      SIGNUP_ENABLED: 'false',
+      TRUST_PROXY: 'true',
+    });
+    expect(cfg.webOrigin).toBe('https://a.example.com');
+    expect(cfg.webOrigins).toEqual(['https://a.example.com', 'https://b.example.com']);
+    expect(cfg.auth).toEqual({ signupEnabled: false, trustProxy: 1, secureCookies: true });
+    expect(loadServerConfig({ TRUST_PROXY: '2' }).auth.trustProxy).toBe(2);
+    expect(() => loadServerConfig({ TRUST_PROXY: 'yes' })).toThrow(/TRUST_PROXY must be/);
+  });
+
+  it('rejects a web origin that is not an origin', () => {
+    expect(() => loadServerConfig({ WEB_ORIGIN: 'https://a.example.com/path' })).toThrow(
+      /WEB_ORIGIN must be one or more/,
+    );
+  });
+
   it('reads server overrides from the environment', () => {
     const cfg = loadServerConfig({
       SERVER_PORT: '9000',

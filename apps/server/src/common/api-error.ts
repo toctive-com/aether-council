@@ -26,6 +26,14 @@ export class ApiError extends HttpException {
     return new ApiError(HttpStatus.CONFLICT, code, message);
   }
 
+  static unauthorized(code: string, message: string) {
+    return new ApiError(HttpStatus.UNAUTHORIZED, code, message);
+  }
+
+  static tooManyRequests(code: string, message: string) {
+    return new ApiError(HttpStatus.TOO_MANY_REQUESTS, code, message);
+  }
+
   static forbidden(code: string, message: string) {
     return new ApiError(HttpStatus.FORBIDDEN, code, message);
   }

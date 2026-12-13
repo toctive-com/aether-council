@@ -28,7 +28,7 @@ export async function startApp(options: CreateAppOptions & { env?: Record<string
 }
 
 /**
- * Empties session data, assistant conversations and user councils; presets are re-seeded on
+ * Empties session data, assistant conversations, user councils and accounts; presets are re-seeded on
  * the next boot. Tables a fresh database has not migrated yet are skipped.
  */
 export async function resetDatabase(): Promise<void> {
@@ -50,6 +50,7 @@ export async function resetDatabase(): Promise<void> {
       await client.query(
         'truncate assistant_messages, assistant_proposals, assistant_conversations',
       );
+    if (await exists('users')) await client.query('truncate auth_sessions, users cascade');
   } finally {
     await client.end();
   }
@@ -66,4 +67,26 @@ export async function waitFor<T>(
     if (Date.now() > deadline) throw new Error('waitFor timed out');
     await new Promise((r) => setTimeout(r, 20));
   }
+}
+
+/** The `name=value` part of a response's Set-Cookie header, ready to send back as Cookie. */
+export function cookieFrom(res: { headers: Record<string, unknown> }): string {
+  const header = res.headers['set-cookie'];
+  const first: unknown = Array.isArray(header) ? header[0] : header;
+  return typeof first === 'string' ? (first.split(';')[0] ?? '') : '';
+}
+
+/** Signs up a fresh account and returns its cookie. */
+export async function signUp(
+  app: NestFastifyApplication,
+  email = 'ann@example.com',
+  password = 'a long enough password',
+): Promise<{ cookie: string; userId: string }> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/auth/signup',
+    payload: { email, password, displayName: email.split('@')[0] },
+  });
+  if (res.statusCode !== 201) throw new Error(`signup failed: ${res.statusCode} ${res.body}`);
+  return { cookie: cookieFrom(res), userId: res.json<{ user: { id: string } }>().user.id };
 }

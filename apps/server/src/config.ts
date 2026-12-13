@@ -59,12 +59,53 @@ const EnvSchema = z
   .object({
     SERVER_PORT: port('SERVER_PORT', 8787),
     SERVER_HOST: z.string().min(1).default('127.0.0.1'),
-    WEB_ORIGIN: z.string().min(1).default('http://localhost:3000'),
+    /** Browser origins allowed to call the API (CORS, CSRF check); comma-separated. */
+    WEB_ORIGIN: z
+      .string()
+      .default('http://localhost:3000')
+      .transform((raw, ctx) => {
+        const origins = raw
+          .split(',')
+          .map((o) => o.trim().replace(/\/+$/, ''))
+          .filter(Boolean);
+        if (origins.length === 0 || !origins.every((o) => /^https?:\/\/[^/\s]+$/.test(o))) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `WEB_ORIGIN must be one or more comma-separated http(s) origins, got "${raw}"`,
+          });
+          return z.NEVER;
+        }
+        return origins;
+      }),
     DATABASE_URL: z
       .string()
       .default(DEFAULT_DATABASE_URL)
       .refine((v) => /^postgres(ql)?:\/\//.test(v), 'DATABASE_URL must be a postgres:// URL'),
     AUTO_MIGRATE: bool(true),
+    /** Whether new accounts can be created; turn off to close registration. */
+    SIGNUP_ENABLED: bool(true),
+    /**
+     * Proxy hops in front of the API whose X-Forwarded-For entries are trusted, so login
+     * throttling sees client IPs. `true` = 1 (the bundled web proxy, which forwards the
+     * header the edge proxy set). Trusting more hops than exist lets clients spoof their IP.
+     */
+    TRUST_PROXY: z
+      .string()
+      .optional()
+      .transform((raw, ctx) => {
+        const value = raw?.trim().toLowerCase() ?? '';
+        if (value === '' || value === 'false') return 0;
+        if (value === 'true') return 1;
+        const hops = Number(value);
+        if (!Number.isInteger(hops) || hops < 0 || hops > 10) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `TRUST_PROXY must be true, false or a hop count (0-10), got "${raw}"`,
+          });
+          return z.NEVER;
+        }
+        return hops;
+      }),
     LLM_PROVIDER: z.enum(['mock', 'openrouter', 'openai', 'anthropic', 'gemini']).default('mock'),
     TIMING_SCALE: positiveNumber('TIMING_SCALE', 1, { allowZero: true }),
     SESSION_IDLE_TIMEOUT_MINUTES: positiveNumber('SESSION_IDLE_TIMEOUT_MINUTES', 120),
@@ -176,11 +217,21 @@ export interface LlmConfig {
 export interface ServerConfig {
   port: number;
   host: string;
+  /** The first allowed origin; links and defaults use it. */
   webOrigin: string;
+  /** Every allowed browser origin (CORS and the CSRF Origin check). */
+  webOrigins: string[];
   databaseUrl: string;
   /** Run pending migrations on boot (local convenience; disable for managed deploys). */
   autoMigrate: boolean;
   llm: LlmConfig;
+  auth: {
+    signupEnabled: boolean;
+    /** Trusted proxy hops (0 = use the socket address). */
+    trustProxy: number;
+    /** Session cookies are `Secure` whenever the web origin is https. */
+    secureCookies: boolean;
+  };
   /** Multiplies every pacing delay; 0 makes sessions run instantly (tests, E2E). */
   timingScale: number;
   sessionIdleTimeoutMs: number;
@@ -199,7 +250,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   return {
     port: e.SERVER_PORT,
     host: e.SERVER_HOST,
-    webOrigin: e.WEB_ORIGIN,
+    webOrigin: e.WEB_ORIGIN[0]!,
+    webOrigins: e.WEB_ORIGIN,
     databaseUrl: e.DATABASE_URL,
     autoMigrate: e.AUTO_MIGRATE,
     llm: {
@@ -221,6 +273,11 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
       openai: { apiKey: e.OPENAI_API_KEY, baseUrl: e.OPENAI_BASE_URL },
       anthropic: { apiKey: e.ANTHROPIC_API_KEY },
       gemini: { apiKey: e.GEMINI_API_KEY },
+    },
+    auth: {
+      signupEnabled: e.SIGNUP_ENABLED,
+      trustProxy: e.TRUST_PROXY,
+      secureCookies: e.WEB_ORIGIN.every((o) => o.startsWith('https://')),
     },
     timingScale: e.TIMING_SCALE,
     sessionIdleTimeoutMs: e.SESSION_IDLE_TIMEOUT_MINUTES * 60_000,

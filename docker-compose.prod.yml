@@ -28,6 +28,9 @@ services:
     environment:
       DATABASE_URL: postgres://aether:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/aether
       WEB_ORIGIN: ${WEB_ORIGIN:-https://aether.toctive.com}
+      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
+      # The API is reached only through the web proxy, which forwards the edge's X-Forwarded-For.
+      TRUST_PROXY: ${TRUST_PROXY:-true}
       LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       COUNCIL_MODEL: ${COUNCIL_MODEL:-google/gemini-3.8-flash}

@@ -35,16 +35,18 @@ bundle (default empty = same origin).
 
 ## Environment
 
-| Variable                    | Service | Notes                                                                           |
-| --------------------------- | ------- | ------------------------------------------------------------------------------- |
-| `SERVICE_PASSWORD_POSTGRES` | all     | Database password. Coolify generates it; set it yourself elsewhere.             |
-| `OPENROUTER_API_KEY`        | server  | Secret. Required when `LLM_PROVIDER=openrouter`.                                |
-| `LLM_PROVIDER`              | server  | Default `openrouter` in the production stack; `mock` runs the free demo engine. |
-| `COUNCIL_MODEL`             | server  | Default `google/gemini-3.8-flash` (council members and the assistant).          |
-| `SUBAGENT_MODEL`            | server  | Default `anthropic/claude-haiku-5.5`.                                           |
-| `SESSION_TOKEN_BUDGET`      | server  | Default `auto`.                                                                 |
-| `WEB_ORIGIN`                | server  | Public URL of the app (CORS), default `https://aether.toctive.com`.             |
-| `API_INTERNAL_URL`          | web     | Set by the stack to `http://server:8787`.                                       |
+| Variable                    | Service | Notes                                                                                                                                                                                                                                          |
+| --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SERVICE_PASSWORD_POSTGRES` | all     | Database password. Coolify generates it; set it yourself elsewhere.                                                                                                                                                                            |
+| `OPENROUTER_API_KEY`        | server  | Secret. Required when `LLM_PROVIDER=openrouter`.                                                                                                                                                                                               |
+| `LLM_PROVIDER`              | server  | Default `openrouter` in the production stack; `mock` runs the free demo engine.                                                                                                                                                                |
+| `COUNCIL_MODEL`             | server  | Default `google/gemini-3.8-flash` (council members and the assistant).                                                                                                                                                                         |
+| `SUBAGENT_MODEL`            | server  | Default `anthropic/claude-haiku-5.5`.                                                                                                                                                                                                          |
+| `SESSION_TOKEN_BUDGET`      | server  | Default `auto`.                                                                                                                                                                                                                                |
+| `WEB_ORIGIN`                | server  | Public URL(s) of the app, comma-separated (CORS and the CSRF Origin check); default `https://aether.toctive.com`. **Every domain the app is served on must be listed**, or sign-in and every other write from that domain is refused with 403. |
+| `SIGNUP_ENABLED`            | server  | Default `true`; `false` closes registration.                                                                                                                                                                                                   |
+| `TRUST_PROXY`               | server  | Default `true` (one hop: the web proxy), so login throttling sees client IPs.                                                                                                                                                                  |
+| `API_INTERNAL_URL`          | web     | Set by the stack to `http://server:8787`.                                                                                                                                                                                                      |
 
 Any other variable from the [configuration table](../README.md#configuration) can be added
 to the `server` service the same way.

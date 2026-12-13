@@ -5,6 +5,7 @@ import { CLOCK, ENGINE_FACTORY, SERVER_CONFIG } from './common/tokens.js';
 import type { AssistantBrain } from './assistant/brain.js';
 import type { ServerConfig } from './config.js';
 import type { EngineFactory } from './engine/engine-factory.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { CouncilsModule } from './modules/councils/councils.module.js';
 import { EngineModule } from './modules/engine/engine.module.js';
@@ -62,6 +63,7 @@ export class AppModule {
         overrides.engineFactory
           ? EngineOverrideModule.register(overrides.engineFactory)
           : EngineModule,
+        AuthModule,
         HealthModule,
         CouncilsModule,
         SessionsModule,
