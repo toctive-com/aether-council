@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import {
+  type AuthUser,
   CreateAssistantConversationBodySchema,
   SendAssistantMessageBodySchema,
   type AssistantConversation,
@@ -12,6 +13,7 @@ import {
 } from '@aether/shared';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
+import { RequireUser, SignedInUser } from '../auth/current-user.js';
 import { AssistantService } from './assistant.service.js';
 
 /** Conversation and proposal ids are opaque (UUIDs); anything else cannot exist. */
@@ -26,51 +28,71 @@ const sendPipe = new ZodValidationPipe(SendAssistantMessageBodySchema);
 export class AssistantController {
   constructor(private readonly assistant: AssistantService) {}
 
-  /** Which brain answers, for the UI badge. */
+  /** Which brain answers, for the UI badge. Public: guests see it before signing in. */
   @Get('status')
   status(): AssistantStatus {
     return this.assistant.status();
   }
 
   @Post('conversations')
-  create(@Body(createPipe) body: CreateAssistantConversationBody): Promise<AssistantConversation> {
-    return this.assistant.createConversation(body.title);
+  @RequireUser()
+  create(
+    @Body(createPipe) body: CreateAssistantConversationBody,
+    @SignedInUser() user: AuthUser,
+  ): Promise<AssistantConversation> {
+    return this.assistant.createConversation(user.id, body.title);
   }
 
   @Get('conversations')
-  list(): Promise<AssistantConversationSummary[]> {
-    return this.assistant.listConversations();
+  @RequireUser()
+  list(@SignedInUser() user: AuthUser): Promise<AssistantConversationSummary[]> {
+    return this.assistant.listConversations(user.id);
   }
 
   @Get('conversations/:id')
-  get(@Param('id', idPipe) id: string): Promise<AssistantConversation> {
-    return this.assistant.getConversation(id);
+  @RequireUser()
+  get(
+    @Param('id', idPipe) id: string,
+    @SignedInUser() user: AuthUser,
+  ): Promise<AssistantConversation> {
+    return this.assistant.getConversation(user.id, id);
   }
 
   @Delete('conversations/:id')
+  @RequireUser()
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', idPipe) id: string): Promise<void> {
-    return this.assistant.deleteConversation(id);
+  remove(@Param('id', idPipe) id: string, @SignedInUser() user: AuthUser): Promise<void> {
+    return this.assistant.deleteConversation(user.id, id);
   }
 
   @Post('conversations/:id/messages')
+  @RequireUser()
   @HttpCode(HttpStatus.OK)
   send(
     @Param('id', idPipe) id: string,
     @Body(sendPipe) body: SendAssistantMessageBody,
+    @SignedInUser() user: AuthUser,
   ): Promise<SendAssistantMessageResponse> {
-    return this.assistant.send(id, body);
+    return this.assistant.send(user.id, id, body);
   }
 
   @Post('proposals/:id/confirm')
+  @RequireUser()
   @HttpCode(HttpStatus.OK)
-  async confirm(@Param('id', idPipe) id: string): Promise<AssistantProposalDecisionResponse> {
-    return { proposal: await this.assistant.confirm(id) };
+  async confirm(
+    @Param('id', idPipe) id: string,
+    @SignedInUser() user: AuthUser,
+  ): Promise<AssistantProposalDecisionResponse> {
+    return { proposal: await this.assistant.confirm(user.id, id) };
   }
 
   @Post('proposals/:id/reject')
+  @RequireUser()
   @HttpCode(HttpStatus.OK)
-  async reject(@Param('id', idPipe) id: string): Promise<AssistantProposalDecisionResponse> {
-    return { proposal: await this.assistant.reject(id) };
+  async reject(
+    @Param('id', idPipe) id: string,
+    @SignedInUser() user: AuthUser,
+  ): Promise<AssistantProposalDecisionResponse> {
+    return { proposal: await this.assistant.reject(user.id, id) };
   }
 }

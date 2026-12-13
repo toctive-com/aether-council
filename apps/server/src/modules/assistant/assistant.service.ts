@@ -7,6 +7,7 @@ import type {
   SendAssistantMessageBody,
   SendAssistantMessageResponse,
 } from '@aether/shared';
+import { canSeeCouncil, ownsCouncil } from '../../auth/access.js';
 import { ApiError, type ApiErrorBody } from '../../common/api-error.js';
 import { ASSISTANT_BRAIN } from '../../common/tokens.js';
 import type { AssistantBrain, AssistantTurn } from '../../assistant/brain.js';
@@ -22,7 +23,7 @@ import {
   type ConversationRecord,
   type ProposalDecision,
 } from '../../persistence/assistant-repository.js';
-import { CouncilsRepository } from '../../persistence/councils-repository.js';
+import { CouncilsRepository, type CouncilRecord } from '../../persistence/councils-repository.js';
 import { SessionsRepository, type SessionRecord } from '../../persistence/sessions-repository.js';
 import { SessionsService } from '../sessions/sessions.service.js';
 
@@ -54,12 +55,15 @@ const summaryOf = ({ titled: _titled, ...summary }: ConversationRecord) => summa
  * tools bound to the conversation; confirming a proposal applies it through the same
  * repositories and services as the regular API. Work on one conversation is serialised,
  * so message order (`seq`) and proposal decisions are never interleaved.
+ *
+ * Everything is per account: a user sees only their own conversations, and the tools see
+ * only what that user can see through the regular API (templates plus their own councils,
+ * their own sessions). Someone else's conversation or proposal answers 404.
  */
 @Injectable()
 export class AssistantService {
   private readonly logger = new Logger(AssistantService.name);
   private readonly queue = new KeyedQueue();
-  private readonly data: AssistantDataSource;
 
   constructor(
     @Inject(ASSISTANT_BRAIN) private readonly brain: AssistantBrain,
@@ -67,7 +71,10 @@ export class AssistantService {
     private readonly councils: CouncilsRepository,
     private readonly sessionRecords: SessionsRepository,
     private readonly sessions: SessionsService,
-  ) {
+  ) {}
+
+  /** What the tools may read on behalf of `userId`: exactly what the regular API shows them. */
+  private dataFor(userId: string): AssistantDataSource {
     const info = (record: SessionRecord): AssistantSessionInfo => ({
       id: record.id,
       councilId: record.councilId,
@@ -78,13 +85,18 @@ export class AssistantService {
       live: this.sessions.isLive(record.id),
       createdAt: record.createdAt,
     });
-    this.data = {
-      listCouncils: () => this.councils.list(),
-      getCouncil: (id) => this.councils.get(id),
-      listSessions: async (limit) => (await this.sessionRecords.listRecent(limit)).map(info),
+    return {
+      listCouncils: () => this.councils.listVisible(userId),
+      getCouncil: async (id) => {
+        const record = await this.councils.get(id);
+        return record && canSeeCouncil(record, userId) ? record : null;
+      },
+      listSessions: async (limit) =>
+        (await this.sessionRecords.listRecent(userId, limit)).map(info),
       getSession: async (id) => {
         const record = await this.sessionRecords.get(id);
-        return record ? info(record) : null;
+        // Only the user's own sessions: guest sessions are link-only, not browsable.
+        return record?.ownerId === userId ? info(record) : null;
       },
     };
   }
@@ -95,17 +107,17 @@ export class AssistantService {
 
   /* ---------------------------------------------------------- conversations */
 
-  async createConversation(title?: string): Promise<AssistantConversation> {
-    const record = await this.repo.createConversation(title ?? null);
+  async createConversation(userId: string, title?: string): Promise<AssistantConversation> {
+    const record = await this.repo.createConversation(userId, title ?? null);
     return { ...summaryOf(record), messages: [], proposals: [] };
   }
 
-  async listConversations(): Promise<AssistantConversationSummary[]> {
-    return (await this.repo.listConversations()).map(summaryOf);
+  async listConversations(userId: string): Promise<AssistantConversationSummary[]> {
+    return (await this.repo.listConversations(userId)).map(summaryOf);
   }
 
-  async getConversation(id: string): Promise<AssistantConversation> {
-    const record = await this.requireConversation(id);
+  async getConversation(userId: string, id: string): Promise<AssistantConversation> {
+    const record = await this.requireConversation(userId, id);
     const [messages, proposals] = await Promise.all([
       this.repo.listMessages(id),
       this.repo.listProposals(id),
@@ -113,9 +125,9 @@ export class AssistantService {
     return { ...summaryOf(record), messages, proposals };
   }
 
-  async deleteConversation(id: string): Promise<void> {
+  async deleteConversation(userId: string, id: string): Promise<void> {
     await this.queue.run(id, async () => {
-      if (!(await this.repo.deleteConversation(id))) throw this.conversationNotFound(id);
+      if (!(await this.repo.deleteConversation(id, userId))) throw this.conversationNotFound(id);
     });
   }
 
@@ -125,14 +137,18 @@ export class AssistantService {
    * Stores the user's message, lets the brain answer (running tools, maybe proposing one
    * change), stores the reply, and returns both with any proposal created.
    */
-  send(id: string, body: SendAssistantMessageBody): Promise<SendAssistantMessageResponse> {
+  send(
+    userId: string,
+    id: string,
+    body: SendAssistantMessageBody,
+  ): Promise<SendAssistantMessageResponse> {
     return this.queue.run(id, async () => {
-      const conversation = await this.requireConversation(id);
+      const conversation = await this.requireConversation(userId, id);
       const history = await this.repo.listMessages(id);
       const userMessage = await this.repo.appendMessage(id, { role: 'user', text: body.text });
-      const councils = await this.councils.list();
+      const councils = await this.councils.listVisible(userId);
       const tools = createToolbox({
-        data: this.data,
+        data: this.dataFor(userId),
         proposals: { create: (draft) => this.repo.createProposal(id, draft) },
       });
 
@@ -179,13 +195,13 @@ export class AssistantService {
    *   taken meanwhile); `result.error` says why.
    * Every outcome appends a short assistant note to the conversation.
    */
-  confirm(proposalId: string): Promise<AssistantProposal> {
-    return this.decide(proposalId, (proposal) => this.apply(proposal));
+  confirm(userId: string, proposalId: string): Promise<AssistantProposal> {
+    return this.decide(userId, proposalId, (proposal) => this.apply(userId, proposal));
   }
 
   /** Discards a pending proposal. */
-  reject(proposalId: string): Promise<AssistantProposal> {
-    return this.decide(proposalId, () =>
+  reject(userId: string, proposalId: string): Promise<AssistantProposal> {
+    return this.decide(userId, proposalId, () =>
       Promise.resolve({
         decision: { status: 'rejected', result: null },
         message: 'Okay, I discarded that change.',
@@ -194,11 +210,13 @@ export class AssistantService {
   }
 
   private async decide(
+    userId: string,
     proposalId: string,
     resolve: (proposal: AssistantProposal) => Promise<Applied>,
   ): Promise<AssistantProposal> {
     const found = await this.repo.getProposal(proposalId);
-    if (!found) {
+    // A proposal is the user's when its conversation is; anyone else's does not exist.
+    if (!found || !(await this.repo.getConversation(found.conversationId, userId))) {
       throw ApiError.notFound('PROPOSAL_NOT_FOUND', `No proposal "${proposalId}"`);
     }
     return this.queue.run(found.conversationId, async () => {
@@ -223,12 +241,12 @@ export class AssistantService {
     });
   }
 
-  private async apply(proposal: AssistantProposal): Promise<Applied> {
+  private async apply(userId: string, proposal: AssistantProposal): Promise<Applied> {
     switch (proposal.kind) {
       case 'create_council': {
         const council = proposal.after;
         if (!council) return failed('This proposal has no council to create.');
-        const record = await this.councils.create(council);
+        const record = await this.createUnderFreeId(council, userId);
         if (!record) {
           return failed(
             `A council with the id "${council.id}" already exists, so I couldn't create “${council.name}”. Ask me to propose it again under another name.`,
@@ -244,13 +262,15 @@ export class AssistantService {
       case 'delete_council': {
         const councilId = proposal.councilId ?? proposal.before?.id;
         const name = proposal.before?.name ?? councilId ?? 'the council';
-        const record = councilId ? await this.councils.get(councilId) : null;
+        const found = councilId ? await this.councils.get(councilId) : null;
+        const record = found && canSeeCouncil(found, userId) ? found : null;
         if (!record) {
           return stale(
             `“${name}” no longer exists, so I didn't apply this. Ask me again if you still need it.`,
           );
         }
-        if (record.isPreset) return failed(`“${record.name}” is built in and read-only.`);
+        if (!ownsCouncil(record, userId))
+          return failed(`“${record.name}” is built in and read-only.`);
         if (record.updatedAt !== proposal.baseUpdatedAt) {
           return stale(
             `“${record.name}” changed after I proposed this, so I didn't apply it. Ask me again and I'll redo it against the current version.`,
@@ -283,7 +303,7 @@ export class AssistantService {
         const session = proposal.session;
         if (!session) return failed('This proposal has no session to start.');
         try {
-          const started = await this.sessions.create(session);
+          const started = await this.sessions.create(session, userId);
           return {
             decision: {
               status: 'applied',
@@ -302,8 +322,22 @@ export class AssistantService {
     }
   }
 
-  private async requireConversation(id: string): Promise<ConversationRecord> {
-    const record = await this.repo.getConversation(id);
+  /**
+   * Creates the council; when its id was taken meanwhile (ids are global across accounts,
+   * and the assistant only sees this user's), retries once under a free id.
+   */
+  private async createUnderFreeId(
+    council: NonNullable<AssistantProposal['after']>,
+    userId: string,
+  ): Promise<CouncilRecord | null> {
+    const record = await this.councils.create(council, userId);
+    if (record) return record;
+    const id = await this.councils.freeId(council.id);
+    return this.councils.create({ ...council, id }, userId);
+  }
+
+  private async requireConversation(userId: string, id: string): Promise<ConversationRecord> {
+    const record = await this.repo.getConversation(id, userId);
     if (!record) throw this.conversationNotFound(id);
     return record;
   }

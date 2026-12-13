@@ -4,6 +4,10 @@ The assistant is a conversational way to run AetherCouncil. You can ask it to de
 
 This guide covers what the assistant can do, how its safety model works, demo and live mode, the HTTP API, the data model and the limitations. For the code layout see [ARCHITECTURE.md §7](ARCHITECTURE.md#7-the-platform-assistant). The original design notes are in [PLAN.md](PLAN.md).
 
+## Accounts
+
+The assistant needs an account: guests see a prompt to sign in. Each user's conversations and proposals are private, and the assistant works only with what that user can see: the built-in templates plus their own councils and sessions. It cannot find, change or delete anyone else's councils, and a council it creates belongs to the user who confirmed it. If the council's id was taken by the time you confirm (ids are shared across accounts), it is created under the next free id, for example `launch-review-2`.
+
 ## Panel and page
 
 The assistant has two views of the same conversation.
@@ -58,7 +62,7 @@ The assistant works through a fixed set of tools. The live model picks tools its
 
 | Tool                     | Kind     | Effect                                                                                                                                                    |
 | ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_councils`          | read     | Every council with its member count; built-in councils are marked read-only                                                                               |
+| `list_councils`          | read     | The templates and your own councils with their member counts; templates are marked read-only                                                              |
 | `get_council`            | read     | One council in full: members, lanes, sub-agents, deferrals, watches, with links                                                                           |
 | `list_sessions`          | read     | Recent sessions with status and links to open, replay and export (up to 50)                                                                               |
 | `get_session`            | read     | One session's status, council, mode and prompt                                                                                                            |

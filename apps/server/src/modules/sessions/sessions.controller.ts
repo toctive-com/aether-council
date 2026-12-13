@@ -12,9 +12,10 @@ import {
   Res,
 } from '@nestjs/common';
 import type { OutgoingHttpHeaders } from 'node:http';
-import type { CouncilEvent } from '@aether/shared';
+import type { AuthUser, CouncilEvent } from '@aether/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
+import { CurrentUser } from '../auth/current-user.js';
 import { SessionsService, type SessionDetail } from './sessions.service.js';
 import {
   AfterSeq,
@@ -50,18 +51,19 @@ export class SessionsController {
   @Post()
   create(
     @Body(new ZodValidationPipe(CreateSessionBody)) body: CreateSessionBody,
+    @CurrentUser() user: AuthUser | null,
   ): Promise<SessionDetail> {
-    return this.sessions.create(body);
+    return this.sessions.create(body, user?.id ?? null);
   }
 
   @Get()
-  list() {
-    return this.sessions.list();
+  list(@CurrentUser() user: AuthUser | null) {
+    return this.sessions.list(user?.id ?? null);
   }
 
   @Get(':id')
-  detail(@Param('id') id: string): Promise<SessionDetail> {
-    return this.sessions.detail(id);
+  detail(@Param('id') id: string, @CurrentUser() user: AuthUser | null): Promise<SessionDetail> {
+    return this.sessions.detail(id, user?.id ?? null);
   }
 
   @Post(':id/spotlight')
@@ -69,8 +71,9 @@ export class SessionsController {
   async spotlight(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(SpotlightBody)) body: { agentId: string | null },
+    @CurrentUser() user: AuthUser | null,
   ): Promise<void> {
-    (await this.sessions.command(id)).spotlight(body.agentId);
+    (await this.sessions.command(id, user?.id ?? null)).spotlight(body.agentId);
   }
 
   /** Accepted: agents answer asynchronously; follow the stream for their replies. */
@@ -79,8 +82,9 @@ export class SessionsController {
   async message(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(MessageBody)) body: { text: string },
+    @CurrentUser() user: AuthUser | null,
   ): Promise<void> {
-    const session = await this.sessions.command(id);
+    const session = await this.sessions.command(id, user?.id ?? null);
     this.sessions.runInBackground(id, session.sendUserMessage(body.text));
   }
 
@@ -89,8 +93,9 @@ export class SessionsController {
   async invite(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(AgentBody)) body: { agentId: string },
+    @CurrentUser() user: AuthUser | null,
   ): Promise<void> {
-    const session = await this.sessions.command(id);
+    const session = await this.sessions.command(id, user?.id ?? null);
     this.sessions.runInBackground(id, session.invite(body.agentId));
   }
 
@@ -99,8 +104,9 @@ export class SessionsController {
   async dismiss(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(AgentBody)) body: { agentId: string },
+    @CurrentUser() user: AuthUser | null,
   ): Promise<void> {
-    (await this.sessions.command(id)).dismissPing(body.agentId);
+    (await this.sessions.command(id, user?.id ?? null)).dismissPing(body.agentId);
   }
 
   @Post(':id/pacing')
@@ -108,14 +114,15 @@ export class SessionsController {
   async pacing(
     @Param('id') id: string,
     @Body(new ZodValidationPipe(PacingBody)) body: PacingBody,
+    @CurrentUser() user: AuthUser | null,
   ): Promise<void> {
-    await this.sessions.setPacing(id, body);
+    await this.sessions.setPacing(id, body, user?.id ?? null);
   }
 
   @Post(':id/close')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async close(@Param('id') id: string): Promise<void> {
-    await this.sessions.close(id);
+  async close(@Param('id') id: string, @CurrentUser() user: AuthUser | null): Promise<void> {
+    await this.sessions.close(id, user?.id ?? null);
   }
 
   /**
@@ -130,10 +137,11 @@ export class SessionsController {
     @Query('after', afterPipe) after: number | undefined,
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
+    @CurrentUser() user: AuthUser | null,
   ): Promise<void> {
     const lastEventId = afterPipe.transform(lastEventIdHeader);
     const afterSeq = lastEventId ?? after ?? 0;
-    const source = await this.sessions.openEventSource(id, afterSeq);
+    const source = await this.sessions.openEventSource(id, afterSeq, user?.id ?? null);
 
     reply.hijack();
     const raw = reply.raw;

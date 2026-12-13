@@ -18,6 +18,9 @@ import type { CouncilRecord } from '../src/persistence/councils-repository.js';
 
 export const T0 = '2026-12-12T10:00:00.000Z';
 
+/** The account the unit-test councils belong to. */
+export const OWNER_ID = 'user-1';
+
 export function record(config: CouncilConfig, isPreset = false): CouncilRecord {
   return {
     id: config.id,
@@ -25,6 +28,7 @@ export function record(config: CouncilConfig, isPreset = false): CouncilRecord {
     description: config.description,
     config,
     isPreset,
+    ownerId: isPreset ? null : OWNER_ID,
     createdAt: T0,
     updatedAt: T0,
   };

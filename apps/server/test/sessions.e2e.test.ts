@@ -2,8 +2,9 @@ import type { SessionView } from '@aether/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MockCouncilEngine } from '../src/mock/mock-engine.js';
 import { systemClock, type Clock } from '../src/orchestrator/clock.js';
-import { TEST_DATABASE_URL, resetDatabase, startApp, waitFor } from './harness.js';
+import { TEST_DATABASE_URL, resetDatabase, signUp, startApp, waitFor } from './harness.js';
 
 let app: NestFastifyApplication;
 
@@ -76,11 +77,9 @@ describe('session lifecycle', () => {
     expect(stored.map((r) => r.seq)).toEqual(stored.map((_, i) => i + 1));
     expect(stored[0]!.type).toBe('session:started');
 
+    // A guest's session is reachable by its link but never listed.
     const list = await app.inject({ method: 'GET', url: '/api/sessions' });
-    expect(list.json<{ id: string; live: boolean; status: string }[]>()[0]).toMatchObject({
-      id,
-      live: true,
-    });
+    expect(list.json()).toEqual([]);
   });
 
   it('serves the 1-on-1 spotlight: spotlight, message, invite, dismiss, close', async () => {
@@ -273,6 +272,131 @@ describe('ending badly', () => {
       expect(cmd.json()).toMatchObject({ error: 'SESSION_NOT_LIVE' });
     } finally {
       await broken.close();
+    }
+  });
+});
+
+describe('session ownership', () => {
+  const as = (cookie: string) => ({ cookie });
+  const start = (cookie: string, councilId = 'strategy-council') =>
+    app.inject({
+      method: 'POST',
+      url: '/api/sessions',
+      headers: as(cookie),
+      payload: { councilId, mode: 'problem', prompt: 'Ownership check', seed: 1 },
+    });
+
+  it("lists a user's own sessions and hides them from everyone else", async () => {
+    const ann = await signUp(app, 'sessions-ann@example.com');
+    const bob = await signUp(app, 'sessions-bob@example.com');
+    const created = await start(ann.cookie);
+    expect(created.statusCode).toBe(201);
+    const id = created.json<Detail>().session.id;
+    expect(created.json<{ session: { ownerId: string } }>().session.ownerId).toBe(ann.userId);
+
+    const annList = await app.inject({
+      method: 'GET',
+      url: '/api/sessions',
+      headers: as(ann.cookie),
+    });
+    expect(annList.json<{ id: string }[]>().map((s) => s.id)).toContain(id);
+    const bobList = await app.inject({
+      method: 'GET',
+      url: '/api/sessions',
+      headers: as(bob.cookie),
+    });
+    expect(bobList.json<{ id: string }[]>().map((s) => s.id)).not.toContain(id);
+
+    // Every way in answers 404 for someone else, exactly like an unknown id.
+    for (const [cookie, expected] of [
+      [bob.cookie, 404],
+      ['', 404],
+      [ann.cookie, 200],
+    ] as const) {
+      const headers = cookie ? as(cookie) : {};
+      expect(
+        (await app.inject({ method: 'GET', url: `/api/sessions/${id}`, headers })).statusCode,
+      ).toBe(expected);
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/sessions/${id}/export?format=json`,
+            headers,
+          })
+        ).statusCode,
+      ).toBe(expected === 200 ? 200 : 404);
+    }
+    for (const cookie of [bob.cookie, '']) {
+      const headers = cookie ? as(cookie) : {};
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/sessions/${id}/messages`,
+        headers,
+        payload: { text: 'hijack' },
+      });
+      expect(res.statusCode).toBe(404);
+      const stream = await app.inject({
+        method: 'GET',
+        url: `/api/sessions/${id}/stream`,
+        headers,
+      });
+      expect(stream.statusCode).toBe(404);
+      const close = await app.inject({ method: 'POST', url: `/api/sessions/${id}/close`, headers });
+      expect(close.statusCode).toBe(404);
+    }
+    await app.inject({ method: 'POST', url: `/api/sessions/${id}/close`, headers: as(ann.cookie) });
+  });
+
+  it("refuses to run someone else's council, and guests may run templates only", async () => {
+    const ann = await signUp(app, 'sessions-owner@example.com');
+    const bob = await signUp(app, 'sessions-other@example.com');
+    const council = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/councils/strategy-council/clone',
+        headers: as(ann.cookie),
+        payload: { name: 'Ann Private Strategy' },
+      })
+    ).json<{ id: string }>();
+    expect((await start(bob.cookie, council.id)).statusCode).toBe(404);
+    expect((await start('', council.id)).statusCode).toBe(404);
+    const own = await start(ann.cookie, council.id);
+    expect(own.statusCode).toBe(201);
+    await app.inject({
+      method: 'POST',
+      url: `/api/sessions/${own.json<Detail>().session.id}/close`,
+      headers: as(ann.cookie),
+    });
+  });
+});
+
+describe('guest sessions', () => {
+  it('always run on the offline demo engine, never the configured one', async () => {
+    const calls: number[] = [];
+    const paid = await startApp({
+      engineFactory: (context) => {
+        calls.push(context.agentCount);
+        return new MockCouncilEngine();
+      },
+    });
+    try {
+      const payload = { councilId: 'strategy-council', mode: 'problem', prompt: 'Demo?', seed: 3 };
+      const guest = await paid.inject({ method: 'POST', url: '/api/sessions', payload });
+      expect(guest.statusCode).toBe(201);
+      expect(calls).toEqual([]);
+
+      const { cookie } = await signUp(paid, 'paid-user@example.com');
+      const member = await paid.inject({
+        method: 'POST',
+        url: '/api/sessions',
+        payload,
+        headers: { cookie },
+      });
+      expect(member.statusCode).toBe(201);
+      expect(calls).toEqual([6]);
+    } finally {
+      await paid.close();
     }
   });
 });

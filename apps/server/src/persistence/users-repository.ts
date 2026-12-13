@@ -1,7 +1,7 @@
 import type { AuthUser } from '@aether/shared';
-import { and, eq, gt, lte } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 import type { Database } from './db.js';
-import { authSessions, users } from './schema.js';
+import { assistantConversations, authSessions, councils, sessions, users } from './schema.js';
 
 type UserRow = typeof users.$inferSelect;
 
@@ -38,9 +38,26 @@ export class UsersRepository {
     return row ? { user: toAuthUser(row), passwordHash: row.passwordHash } : null;
   }
 
-  async get(id: string): Promise<AuthUser | null> {
-    const [row] = await this.db.select().from(users).where(eq(users.id, id)).limit(1);
-    return row ? toAuthUser(row) : null;
+  /**
+   * Data from before accounts existed has no owner. The first account to be created claims
+   * it (councils that are not presets, sessions, assistant chats), so an existing install
+   * keeps its work. Does nothing once a second account exists. Returns whether it claimed.
+   */
+  async claimUnownedIfFirst(userId: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(users);
+      if (row?.n !== 1) return false;
+      await tx
+        .update(councils)
+        .set({ ownerId: userId })
+        .where(and(isNull(councils.ownerId), eq(councils.isPreset, false)));
+      await tx.update(sessions).set({ ownerId: userId }).where(isNull(sessions.ownerId));
+      await tx
+        .update(assistantConversations)
+        .set({ ownerId: userId })
+        .where(isNull(assistantConversations.ownerId));
+      return true;
+    });
   }
 
   async setPasswordHash(id: string, passwordHash: string): Promise<void> {

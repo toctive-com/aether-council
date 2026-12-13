@@ -8,10 +8,12 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { reduceEvents, type CouncilEvent, type SessionView } from '@aether/shared';
+import { canSeeCouncil, canSeeSession } from '../../auth/access.js';
 import { ApiError } from '../../common/api-error.js';
 import { CLOCK, ENGINE_FACTORY, SERVER_CONFIG } from '../../common/tokens.js';
 import type { ServerConfig } from '../../config.js';
 import type { EngineFactory } from '../../engine/engine-factory.js';
+import { MockCouncilEngine } from '../../mock/mock-engine.js';
 import type { Clock } from '../../orchestrator/clock.js';
 import {
   CouncilSession,
@@ -43,6 +45,8 @@ export interface EventSource {
 
 interface LiveSession {
   session: CouncilSession;
+  /** Owning account, or null for a guest session (see auth/access.ts). */
+  ownerId: string | null;
   persister: EventPersister;
   lastActivity: number;
 }
@@ -104,14 +108,22 @@ export class SessionsService
     this.live.clear();
   }
 
-  async create(body: CreateSessionBody): Promise<SessionDetail> {
+  /**
+   * Starts a session for `userId` (null = a guest). Guests may run templates only, and
+   * always on the offline demo engine: live models cost money and need an account.
+   */
+  async create(body: CreateSessionBody, userId: string | null): Promise<SessionDetail> {
     const council = await this.councils.get(body.councilId);
-    if (!council) throw ApiError.notFound('COUNCIL_NOT_FOUND', `No council "${body.councilId}"`);
+    if (!council || !canSeeCouncil(council, userId))
+      throw ApiError.notFound('COUNCIL_NOT_FOUND', `No council "${body.councilId}"`);
 
-    const engine = this.createEngine({
-      agentCount: council.config.agents.length,
-      subAgentCount: council.config.agents.reduce((n, a) => n + a.subAgents.length, 0),
-    });
+    const engine =
+      userId === null
+        ? new MockCouncilEngine()
+        : this.createEngine({
+            agentCount: council.config.agents.length,
+            subAgentCount: council.config.agents.reduce((n, a) => n + a.subAgents.length, 0),
+          });
     const scale = this.config.timingScale;
     const session = new CouncilSession({
       council: council.config,
@@ -141,6 +153,7 @@ export class SessionsService
       prompt: session.prompt,
       seed: session.seed,
       providerKind: engine.kind,
+      ownerId: userId,
     });
 
     const persister = new EventPersister(session.id, this.sessions, {
@@ -152,22 +165,24 @@ export class SessionsService
       // A fatal error ends the session on its own: release it like a close, once the
       // orchestrator has finished appending.
       if (event.type === 'session:error' && !event.payload.recoverable) {
-        void Promise.resolve().then(() => this.close(session.id));
+        void Promise.resolve().then(() => this.release(session.id));
       }
     });
-    this.live.set(session.id, { session, persister, lastActivity: Date.now() });
+    this.live.set(session.id, { session, ownerId: userId, persister, lastActivity: Date.now() });
 
     void session.start().then(() => persister.flush().catch(() => undefined));
     return { session: record, status: session.status, live: true, view: session.view };
   }
 
-  async list(limit = 50): Promise<(SessionRecord & { live: boolean })[]> {
-    const records = await this.sessions.listRecent(limit);
+  /** The user's own sessions; guests have none listed (theirs are reachable by link). */
+  async list(userId: string | null, limit = 50): Promise<(SessionRecord & { live: boolean })[]> {
+    if (userId === null) return [];
+    const records = await this.sessions.listRecent(userId, limit);
     return records.map((r) => ({ ...r, live: this.live.has(r.id) }));
   }
 
-  async detail(id: string): Promise<SessionDetail> {
-    const record = await this.requireRecord(id);
+  async detail(id: string, userId: string | null): Promise<SessionDetail> {
+    const record = await this.requireRecord(id, userId);
     const entry = this.live.get(id);
     if (entry)
       return {
@@ -181,23 +196,23 @@ export class SessionsService
   }
 
   /** The live session for a command; 409 when the session exists but is no longer live. */
-  async command(id: string): Promise<CouncilSession> {
-    const entry = this.live.get(id);
+  async command(id: string, userId: string | null): Promise<CouncilSession> {
+    const entry = this.liveEntry(id, userId);
     // A session that has just ended (closed, or failed fatally) may still be in memory until
     // it is released; it is no more continuable than one already evicted.
     if (entry && entry.session.status !== 'closed') {
       entry.lastActivity = Date.now();
       return entry.session;
     }
-    if (!entry) await this.requireRecord(id);
+    if (!entry) await this.requireRecord(id, userId);
     throw ApiError.conflict(
       'SESSION_NOT_LIVE',
       'This session has ended; it can be viewed and exported but not continued',
     );
   }
 
-  async setPacing(id: string, body: PacingBody): Promise<void> {
-    const session = await this.command(id);
+  async setPacing(id: string, body: PacingBody, userId: string | null): Promise<void> {
+    const session = await this.command(id, userId);
     if (body.speed !== undefined || body.paused !== undefined) {
       session.setPacing({
         ...(body.speed !== undefined ? { speed: body.speed } : {}),
@@ -212,12 +227,19 @@ export class SessionsService
     flow.catch((error: unknown) => this.logger.error(`Session ${id} flow failed`, error as Error));
   }
 
-  async close(id: string): Promise<void> {
-    const entry = this.live.get(id);
-    if (!entry) {
-      await this.requireRecord(id);
+  /** Closes a session the user can see. */
+  async close(id: string, userId: string | null): Promise<void> {
+    if (!this.liveEntry(id, userId)) {
+      await this.requireRecord(id, userId);
       return;
     }
+    await this.release(id);
+  }
+
+  /** Ends a live session and drops it from memory (no access check: internal callers). */
+  private async release(id: string): Promise<void> {
+    const entry = this.live.get(id);
+    if (!entry) return;
     try {
       await entry.session.close();
       await entry.persister.flush();
@@ -230,8 +252,8 @@ export class SessionsService
     }
   }
 
-  async openEventSource(id: string, afterSeq: number): Promise<EventSource> {
-    const entry = this.live.get(id);
+  async openEventSource(id: string, afterSeq: number, userId: string | null): Promise<EventSource> {
+    const entry = this.liveEntry(id, userId);
     if (entry) {
       entry.lastActivity = Date.now();
       return {
@@ -240,18 +262,21 @@ export class SessionsService
         subscribe: (listener) => entry.session.subscribe(listener),
       };
     }
-    await this.requireRecord(id);
+    await this.requireRecord(id, userId);
     return { live: false, replay: await this.sessions.eventsSince(id, afterSeq) };
   }
 
   /** Inputs for the exporters, from memory when live, else from the stored log. */
-  async exportSource(id: string): Promise<{
+  async exportSource(
+    id: string,
+    userId: string | null,
+  ): Promise<{
     record: SessionRecord;
     status: ApiSessionStatus;
     view: SessionView;
     events: readonly CouncilEvent[];
   }> {
-    const record = await this.requireRecord(id);
+    const record = await this.requireRecord(id, userId);
     const entry = this.live.get(id);
     const events = entry ? entry.session.events() : await this.sessions.eventsSince(id);
     const view = reduceEvents(events);
@@ -275,16 +300,24 @@ export class SessionsService
       const busy = entry.session.status === 'running' || entry.session.status === 'busy';
       if (!busy && entry.lastActivity < cutoff) {
         this.logger.log(`Closing idle session ${id}`);
-        await this.close(id).catch((error: unknown) =>
+        await this.release(id).catch((error: unknown) =>
           this.logger.error(`Closing ${id} failed`, error as Error),
         );
       }
     }
   }
 
-  private async requireRecord(id: string): Promise<SessionRecord> {
+  /** The live entry when it exists and the user may see it; others' sessions do not exist. */
+  private liveEntry(id: string, userId: string | null): LiveSession | undefined {
+    const entry = this.live.get(id);
+    return entry && canSeeSession(entry, userId) ? entry : undefined;
+  }
+
+  /** The stored session, or 404 when it does not exist or belongs to someone else. */
+  private async requireRecord(id: string, userId: string | null): Promise<SessionRecord> {
     const record = await this.sessions.get(id);
-    if (!record) throw ApiError.notFound('SESSION_NOT_FOUND', `No session "${id}"`);
+    if (!record || !canSeeSession(record, userId))
+      throw ApiError.notFound('SESSION_NOT_FOUND', `No session "${id}"`);
     return record;
   }
 }

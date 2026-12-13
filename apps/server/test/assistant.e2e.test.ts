@@ -12,15 +12,18 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LlmAssistantBrain } from '../src/assistant/llm-brain.js';
 import type { LlmClient, LlmRequest, LlmResponse } from '../src/engine/llm/types.js';
-import { resetDatabase, startApp } from './harness.js';
+import { resetDatabase, signUp, startApp } from './harness.js';
 
 let app: NestFastifyApplication;
+/** The signed-in user every request runs as (the assistant needs an account). */
+let cookie: string;
 
 const HOME: AssistantPageContext = { route: '/' };
 
-const post = (url: string, payload?: object) =>
-  app.inject({ method: 'POST', url, ...(payload ? { payload } : {}) });
-const get = (url: string) => app.inject({ method: 'GET', url });
+const post = (url: string, payload?: object, as = cookie) =>
+  app.inject({ method: 'POST', url, headers: { cookie: as }, ...(payload ? { payload } : {}) });
+const get = (url: string, as = cookie) =>
+  app.inject({ method: 'GET', url, headers: { cookie: as } });
 
 async function newConversation(): Promise<string> {
   const res = await post('/api/assistant/conversations');
@@ -69,6 +72,7 @@ async function council(id: string): Promise<CouncilConfig | null> {
 beforeAll(async () => {
   await resetDatabase();
   app = await startApp();
+  ({ cookie } = await signUp(app, 'assistant-user@example.com'));
 });
 afterAll(async () => {
   await app.close();
@@ -114,8 +118,13 @@ describe('/api/assistant', () => {
     expect(summaries[0]?.id).toBe(id);
 
     expect(
-      (await app.inject({ method: 'DELETE', url: `/api/assistant/conversations/${id}` }))
-        .statusCode,
+      (
+        await app.inject({
+          method: 'DELETE',
+          url: `/api/assistant/conversations/${id}`,
+          headers: { cookie },
+        })
+      ).statusCode,
     ).toBe(204);
     const gone = await get(`/api/assistant/conversations/${id}`);
     expect(gone.statusCode).toBe(404);
@@ -175,15 +184,16 @@ describe('/api/assistant', () => {
     expect(loaded.proposals.map((p) => p.status)).toEqual(['applied']);
   });
 
-  it('a create proposal whose id was taken meanwhile fails with an explanation', async () => {
+  it('a create proposal whose id was taken meanwhile is created under a free id', async () => {
     const id = await newConversation();
     const proposal = await propose(id, 'create a council called Twin Board with members A and B');
     const first = await propose(id, 'create a council called Twin Board with members C and D');
     expect(first.after?.id).toBe(proposal.after?.id);
     await confirmed(first);
-    const lost = await confirmed(proposal);
-    expect(lost.status).toBe('failed');
-    expect(lost.result?.error).toMatch(/already exists/);
+    const second = await confirmed(proposal);
+    expect(second.status).toBe('applied');
+    expect(second.result?.councilId).toBe(`${proposal.after?.id}-2`);
+    expect((await council(`${proposal.after?.id}-2`))?.name).toBe('Twin Board');
   });
 
   it('adds a member with sub-agents to the council on the page', async () => {
@@ -223,6 +233,7 @@ describe('/api/assistant', () => {
     const put = await app.inject({
       method: 'PUT',
       url: '/api/councils/stale-board',
+      headers: { cookie },
       payload: { ...current, description: 'Edited in the editor meanwhile.' },
     });
     expect(put.statusCode).toBe(200);
@@ -330,6 +341,74 @@ describe('/api/assistant', () => {
   });
 });
 
+describe('/api/assistant accounts', () => {
+  it('needs an account for conversations but tells guests which brain answers', async () => {
+    expect((await get('/api/assistant/status', '')).statusCode).toBe(200);
+    for (const res of [
+      await post('/api/assistant/conversations', undefined, ''),
+      await get('/api/assistant/conversations', ''),
+    ]) {
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toMatchObject({ error: 'AUTH_REQUIRED' });
+    }
+  });
+
+  it("keeps each user's conversations, proposals and councils to themselves", async () => {
+    const { cookie: other } = await signUp(app, 'assistant-other@example.com');
+    const id = await newConversation();
+    const proposal = await propose(
+      id,
+      'create a council called Private Board with members Alpha and Beta',
+    );
+
+    expect((await get(`/api/assistant/conversations/${id}`, other)).statusCode).toBe(404);
+    const theirs = await get('/api/assistant/conversations', other);
+    expect(theirs.json<{ id: string }[]>().map((c) => c.id)).not.toContain(id);
+    const stolen = await post(`/api/assistant/proposals/${proposal.id}/confirm`, undefined, other);
+    expect(stolen.statusCode).toBe(404);
+    expect(stolen.json()).toMatchObject({ error: 'PROPOSAL_NOT_FOUND' });
+    const send = await post(
+      `/api/assistant/conversations/${id}/messages`,
+      {
+        text: 'hi',
+        context: HOME,
+      },
+      other,
+    );
+    expect(send.statusCode).toBe(404);
+
+    await confirmed(proposal);
+    expect(await council('private-board')).not.toBeNull();
+    expect((await get('/api/councils/private-board', other)).statusCode).toBe(404);
+
+    // The other user's assistant cannot find, edit or delete it either.
+    const otherChat = AssistantConversationSchema.parse(
+      (await post('/api/assistant/conversations', undefined, other)).json(),
+    ).id;
+    const reply = await post(
+      `/api/assistant/conversations/${otherChat}/messages`,
+      {
+        text: 'delete council Private Board',
+        context: HOME,
+      },
+      other,
+    );
+    const turn = SendAssistantMessageResponseSchema.parse(reply.json());
+    expect(turn.proposals).toEqual([]);
+    expect(turn.messages[1]?.text).toMatch(/couldn't find a council/i);
+  });
+
+  it('starts sessions from chat as the signed-in user', async () => {
+    const id = await newConversation();
+    const applied = await confirmed(await propose(id, 'start a debate with strategy about hiring'));
+    const sessionId = applied.result?.sessionId;
+    expect(sessionId).toBeDefined();
+    const mine = await get('/api/sessions');
+    expect(mine.json<{ id: string; ownerId: string }[]>().map((s) => s.id)).toContain(sessionId);
+    expect((await get(`/api/sessions/${sessionId}`, '')).statusCode).toBe(404);
+  });
+});
+
 describe('/api/assistant with a live-model brain', () => {
   let llmApp: NestFastifyApplication;
 
@@ -369,11 +448,16 @@ describe('/api/assistant with a live-model brain', () => {
       model: 'scripted-council',
     });
 
-    const created = await llmApp.inject({ method: 'POST', url: '/api/assistant/conversations' });
+    const created = await llmApp.inject({
+      method: 'POST',
+      url: '/api/assistant/conversations',
+      headers: { cookie },
+    });
     const id = created.json<{ id: string }>().id;
     const res = await llmApp.inject({
       method: 'POST',
       url: `/api/assistant/conversations/${id}/messages`,
+      headers: { cookie },
       payload: { text: 'Let the design council debate dark mode', context: HOME },
     });
     const turn = SendAssistantMessageResponseSchema.parse(res.json());

@@ -1,9 +1,11 @@
 import { Controller, Get, Inject, Param, Query, Res } from '@nestjs/common';
+import type { AuthUser } from '@aether/shared';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { CLOCK } from '../../common/tokens.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
 import type { Clock } from '../../orchestrator/clock.js';
+import { CurrentUser } from '../auth/current-user.js';
 import { SessionsService } from '../sessions/sessions.service.js';
 import {
   renderHtmlTranscript,
@@ -60,8 +62,9 @@ export class ExportController {
     @Param('id') id: string,
     @Query('format', new ZodValidationPipe(ExportFormat)) format: ExportFormat,
     @Res({ passthrough: true }) reply: FastifyReply,
+    @CurrentUser() user: AuthUser | null,
   ): Promise<string> {
-    const { record, status, view, events } = await this.sessions.exportSource(id);
+    const { record, status, view, events } = await this.sessions.exportSource(id, user?.id ?? null);
     const spec = FORMATS[format];
     const body = spec.render({ view, events, status, exportedAt: this.clock.now() });
     const date = record.createdAt.slice(0, 10);

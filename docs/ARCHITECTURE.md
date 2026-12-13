@@ -72,24 +72,43 @@ Key points:
 
 ### Bootstrap
 
-`src/main.ts` loads the repo-root `.env` if present, validates config with `loadServerConfig` (`src/config.ts`), and calls `createApp` (`src/create-app.ts`). `createApp` builds `AppModule` on a `FastifyAdapter`, sets the `/api` prefix (`API_PREFIX` from `shared`), enables CORS for `WEB_ORIGIN` (including `PUT` and `DELETE` for the editor), and enables shutdown hooks. Integration tests call the same `createApp`.
+`src/main.ts` loads the repo-root `.env` if present, validates config with `loadServerConfig` (`src/config.ts`), and calls `createApp` (`src/create-app.ts`). `createApp` builds `AppModule` on a `FastifyAdapter`, sets the `/api` prefix (`API_PREFIX` from `shared`), enables credentialed CORS for the `WEB_ORIGIN` list (including `PUT` and `DELETE` for the editor), registers the CSRF Origin check (`registerOriginCheck`: a state-changing request that sends an `Origin` must come from one of those origins, else 403 `ORIGIN_FORBIDDEN`), trusts `TRUST_PROXY` hops for the client IP, and enables shutdown hooks. Integration tests call the same `createApp`.
 
 The build uses SWC (`nest-cli.json`, `builder: swc`) and Vitest uses `unplugin-swc`, because esbuild does not emit the decorator metadata Nest DI needs.
 
 ### Nest modules
 
-| Module                                  | Owns                                                                                                                                                                    |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CoreModule` (in `src/app.module.ts`)   | Global `SERVER_CONFIG` and `CLOCK` providers (tokens in `src/common/tokens.ts`)                                                                                         |
-| `modules/persistence/PersistenceModule` | Global. Opens the pg pool, runs migrations when `AUTO_MIGRATE` is on, re-seeds preset councils, provides `CouncilsRepository` and `SessionsRepository`; closes the pool |
-| `modules/engine/EngineModule`           | Global. Provides `ENGINE_FACTORY` for the configured `LLM_PROVIDER`, wired to the `llm_cache` table. Tests swap it for `EngineOverrideModule` via `AppOverrides`        |
-| `modules/health/HealthModule`           | `GET /health`: service and database status                                                                                                                              |
-| `modules/councils/CouncilsModule`       | Council CRUD and `POST /councils/validate`. Presets are read-only. No service; the controller uses `CouncilsRepository` directly                                        |
-| `modules/sessions/SessionsModule`       | `SessionsService` (live-session registry) and `SessionsController` (create, list, detail, commands, SSE in `sse.ts`)                                                    |
-| `modules/export/ExportModule`           | `GET /sessions/:id/export`; renderers in `modules/export/renderers/` (`json.ts`, `markdown.ts`, `html.ts`)                                                              |
-| `modules/assistant/AssistantModule`     | `/assistant/*`: `AssistantService` (conversations, turns, proposal decisions) over `AssistantRepository`; selects the assistant brain. See §7                           |
+| Module                                  | Owns                                                                                                                                                                                                         |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CoreModule` (in `src/app.module.ts`)   | Global `SERVER_CONFIG` and `CLOCK` providers (tokens in `src/common/tokens.ts`)                                                                                                                              |
+| `modules/persistence/PersistenceModule` | Global. Opens the pg pool, runs migrations when `AUTO_MIGRATE` is on, re-seeds preset councils, provides `CouncilsRepository`, `SessionsRepository` and `UsersRepository`; closes the pool                   |
+| `modules/auth/AuthModule`               | Global. `/auth/signup`, `/auth/login`, `/auth/logout`, `/auth/me`; the global `CurrentUserGuard` and `@RequireUser()`. See "Accounts and access" below                                                       |
+| `modules/engine/EngineModule`           | Global. Provides `ENGINE_FACTORY` for the configured `LLM_PROVIDER`, wired to the `llm_cache` table. Tests swap it for `EngineOverrideModule` via `AppOverrides`                                             |
+| `modules/health/HealthModule`           | `GET /health`: service and database status                                                                                                                                                                   |
+| `modules/councils/CouncilsModule`       | Council CRUD, `POST /councils/:id/clone` and `POST /councils/validate`. Presets are read-only templates; other councils belong to their owner. No service; the controller uses `CouncilsRepository` directly |
+| `modules/sessions/SessionsModule`       | `SessionsService` (live-session registry) and `SessionsController` (create, list, detail, commands, SSE in `sse.ts`)                                                                                         |
+| `modules/export/ExportModule`           | `GET /sessions/:id/export`; renderers in `modules/export/renderers/` (`json.ts`, `markdown.ts`, `html.ts`)                                                                                                   |
+| `modules/assistant/AssistantModule`     | `/assistant/*`: `AssistantService` (conversations, turns, proposal decisions) over `AssistantRepository`; selects the assistant brain. See §7                                                                |
 
 Request bodies are validated with an in-house `ZodValidationPipe` (`src/common/zod-validation.pipe.ts`). Errors leave as `{ error, message, issues? }`: `ApiError` (`src/common/api-error.ts`) for HTTP-level errors, and `SessionCommandErrorFilter` (`src/common/api-exception.filter.ts`) maps orchestrator `SessionCommandError` codes to 409 / 422.
+
+### Accounts and access
+
+Email + password accounts (`modules/auth/`, primitives in `src/auth/`):
+
+- **Passwords** are hashed with scrypt from `node:crypto` (`auth/password.ts`). The hash string carries its own cost, so the cost can be raised later; a login with an older-cost hash re-hashes it.
+- **Sessions** are a random 256-bit token in the HttpOnly, SameSite=Lax cookie `aether_session` (`Secure` when every web origin is https). Only its SHA-256 is stored, in `auth_sessions`. They last 30 days and renew when used in their second half. Expired rows are removed at boot.
+- **`CurrentUserGuard`** runs on every request and sets `request.user` (or null). It never rejects. Handlers read the user with `@CurrentUser()`; `@RequireUser()` answers guests with 401 `AUTH_REQUIRED`.
+- **Login throttling** (`auth/login-throttle.ts`, in memory): 10 failures per 15 minutes per client IP and, separately, per email → 429 `TOO_MANY_ATTEMPTS` with `Retry-After`.
+- **`SIGNUP_ENABLED=false`** closes registration.
+
+Ownership rules live in one file, `src/auth/access.ts`, used by the councils controller, `SessionsService`, exports and the assistant:
+
+- **Councils:** presets are shared templates. Anyone can read and run them; nobody can change them. Every other council belongs to its owner and does not exist for anyone else: reads and writes answer 404, not 403, so ids do not leak. Council ids are still global. A taken id answers 409 with a free suggestion, and clone and the assistant pick a free id themselves (`CouncilsRepository.freeId`).
+- **Sessions:** private to the account that started them. A guest's session has no owner: it is reachable by its unguessable link but never listed.
+- **Guests** may run templates only, and always on the offline `MockCouncilEngine`, whatever `LLM_PROVIDER` says.
+- **Assistant:** needs an account. Conversations and proposals belong to one user, and the tools see exactly what that user sees through the API.
+- **Data from before accounts** (councils, sessions and chats with no owner) is claimed by the first account created (`UsersRepository.claimUnownedIfFirst`).
 
 The orchestrator, engines, guardrail and persistence classes are plain TypeScript. Only the thin `modules/` layer knows about Nest, so most tests run without it.
 
@@ -97,7 +116,8 @@ The orchestrator, engines, guardrail and persistence classes are plain TypeScrip
 
 `SessionsService` (`src/modules/sessions/sessions.service.ts`) holds live sessions in memory: one `CouncilSession` and one `EventPersister` each.
 
-- **Create:** look up the council, build an engine for its size, construct the `CouncilSession` with `TIMING_SCALE`-scaled timing and the concurrency limits, insert the `sessions` row, subscribe the persister, then start the round in the background.
+- **Create:** look up the council (it must be visible to the caller), build an engine for its size (the demo engine for guests), construct the `CouncilSession` with `TIMING_SCALE`-scaled timing and the concurrency limits, insert the `sessions` row, subscribe the persister, then start the round in the background.
+- **Access:** every read, command, stream and export checks `canSeeSession`; someone else's session answers 404 exactly like an unknown id.
 - **Commands** go to the live session. A stored session that is no longer in memory answers 409 `SESSION_NOT_LIVE`.
 - **Streams and exports** read from memory when live, otherwise from `session_events`.
 - **Idle close:** a sweep every 60 s closes sessions idle longer than `SESSION_IDLE_TIMEOUT_MINUTES` (never while `running` or `busy`).
@@ -167,13 +187,17 @@ Council turns use the `council` tier (`COUNCIL_MODEL`); sub-agent runs and the t
 
 Drizzle schema in `schema.ts`, migrations in `apps/server/drizzle/`.
 
-| Table            | Key                 | Contents                                                                                      |
-| ---------------- | ------------------- | --------------------------------------------------------------------------------------------- |
-| `councils`       | `id`                | JSONB config, `schema_version`, `is_preset` (presets are re-seeded on every boot)             |
-| `sessions`       | `id`                | Council id and name (no foreign key), mode, prompt, seed, provider, stored status, `last_seq` |
-| `session_events` | `(session_id, seq)` | Append-only log: type, ts, JSONB payload. Cascades on session delete                          |
-| `llm_cache`      | `key` (sha256)      | Provider response text, model and usage                                                       |
-| `assistant_*`    | see §7              | Assistant conversations, messages and proposals (migration `0002_assistant.sql`)              |
+| Table            | Key                 | Contents                                                                                                                    |
+| ---------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `councils`       | `id`                | JSONB config, `schema_version`, `is_preset` (presets are re-seeded on every boot), `owner_id` (null for presets)            |
+| `sessions`       | `id`                | Council id and name (no foreign key), mode, prompt, seed, provider, stored status, `last_seq`, `owner_id` (null for guests) |
+| `users`          | `id`                | Lower-cased unique `email`, `display_name`, scrypt `password_hash` (migration `0003_auth.sql`)                              |
+| `auth_sessions`  | `id` (token sha256) | `user_id`, `expires_at`, `last_seen_at`. Cascades on user delete                                                            |
+| `session_events` | `(session_id, seq)` | Append-only log: type, ts, JSONB payload. Cascades on session delete                                                        |
+| `llm_cache`      | `key` (sha256)      | Provider response text, model and usage                                                                                     |
+| `assistant_*`    | see §7              | Assistant conversations (with `owner_id`), messages and proposals (migration `0002_assistant.sql`)                          |
+
+`owner_id` columns (migration `0004_ownership.sql`) reference `users` with `ON DELETE CASCADE`: deleting an account deletes its councils, sessions and chats.
 
 Stored statuses are `running`, `awaiting_user`, `closed` and `interrupted`. `busy` is never stored.
 
@@ -185,7 +209,7 @@ Stored statuses are `running`, `awaiting_user`, `closed` and `interrupted`. `bus
 
 ### Configuration
 
-All env vars are parsed once at boot by the zod schema in `src/config.ts`; invalid or missing values fail fast with every problem listed. `.env.example` documents each one. The groups are: database (`DATABASE_URL`, `AUTO_MIGRATE`; `DATABASE_URL_TEST` is read by tests), LLM (`LLM_PROVIDER`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`, provider keys and base URLs, `LLM_TEMPERATURE`, `LLM_REPLAY`, `SESSION_TOKEN_BUDGET`), server (`SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`, `TIMING_SCALE`, `SESSION_IDLE_TIMEOUT_MINUTES`, `COUNCIL_CONCURRENCY`, `SUBAGENT_CONCURRENCY`), and web (`VITE_API_URL`, baked in at build time; `VITE_E2E=1` exposes `window.__aether`).
+All env vars are parsed once at boot by the zod schema in `src/config.ts`; invalid or missing values fail fast with every problem listed. `.env.example` documents each one. The groups are: database (`DATABASE_URL`, `AUTO_MIGRATE`; `DATABASE_URL_TEST` is read by tests), LLM (`LLM_PROVIDER`, `COUNCIL_MODEL`, `SUBAGENT_MODEL`, provider keys and base URLs, `LLM_TEMPERATURE`, `LLM_REPLAY`, `SESSION_TOKEN_BUDGET`), accounts (`SIGNUP_ENABLED`, `TRUST_PROXY`), server (`SERVER_PORT`, `SERVER_HOST`, `WEB_ORIGIN`, `TIMING_SCALE`, `SESSION_IDLE_TIMEOUT_MINUTES`, `COUNCIL_CONCURRENCY`, `SUBAGENT_CONCURRENCY`), and web (`VITE_API_URL`, baked in at build time; `VITE_E2E=1` exposes `window.__aether`).
 
 ## 4. Web (`apps/web`)
 

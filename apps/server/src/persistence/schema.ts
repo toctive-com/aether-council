@@ -22,17 +22,23 @@ import {
 /** Lifecycle as persisted. `interrupted` marks sessions that were live when the server stopped. */
 export type StoredSessionStatus = 'running' | 'awaiting_user' | 'closed' | 'interrupted';
 
-export const councils = pgTable('councils', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  description: text('description').notNull(),
-  config: jsonb('config').$type<CouncilConfig>().notNull(),
-  schemaVersion: integer('schema_version').notNull(),
-  /** Built-in councils are re-seeded on boot and cannot be edited or deleted through the API. */
-  isPreset: boolean('is_preset').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const councils = pgTable(
+  'councils',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    config: jsonb('config').$type<CouncilConfig>().notNull(),
+    schemaVersion: integer('schema_version').notNull(),
+    /** Built-in councils are re-seeded on boot and cannot be edited or deleted through the API. */
+    isPreset: boolean('is_preset').notNull().default(false),
+    /** The account that owns the council; null for presets (shared templates). */
+    ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('councils_owner_idx').on(t.ownerId)],
+);
 
 export const sessions = pgTable(
   'sessions',
@@ -45,12 +51,17 @@ export const sessions = pgTable(
     prompt: text('prompt').notNull(),
     seed: integer('seed').notNull(),
     providerKind: text('provider_kind').$type<ProviderKind>().notNull(),
+    /** The account that started the session; null for a guest (reachable by its link only). */
+    ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }),
     status: text('status').$type<StoredSessionStatus>().notNull(),
     lastSeq: integer('last_seq').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('sessions_created_at_idx').on(t.createdAt)],
+  (t) => [
+    index('sessions_created_at_idx').on(t.createdAt),
+    index('sessions_owner_created_idx').on(t.ownerId, t.createdAt),
+  ],
 );
 
 /** Append-only event log; `(session_id, seq)` is the identity and the SSE event id. */
@@ -89,11 +100,16 @@ export const assistantConversations = pgTable(
   'assistant_conversations',
   {
     id: text('id').primaryKey(),
+    /** Null only for chats from before accounts existed (claimed by the first account). */
+    ownerId: text('owner_id').references(() => users.id, { onDelete: 'cascade' }),
     title: text('title'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('assistant_conversations_updated_at_idx').on(t.updatedAt)],
+  (t) => [
+    index('assistant_conversations_updated_at_idx').on(t.updatedAt),
+    index('assistant_conversations_owner_idx').on(t.ownerId),
+  ],
 );
 
 /** Chat messages in order; `(conversation_id, seq)` is the identity. */

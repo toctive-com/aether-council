@@ -89,28 +89,30 @@ export class AssistantRepository {
 
   /* ---------------------------------------------------------- conversations */
 
-  async createConversation(title: string | null): Promise<ConversationRecord> {
+  async createConversation(ownerId: string, title: string | null): Promise<ConversationRecord> {
     const [row] = await this.db
       .insert(assistantConversations)
-      .values({ id: randomUUID(), title })
+      .values({ id: randomUUID(), ownerId, title })
       .returning();
     return toConversation(row!);
   }
 
-  /** Newest activity first. */
-  async listConversations(): Promise<ConversationRecord[]> {
+  /** One account's conversations, newest activity first. */
+  async listConversations(ownerId: string): Promise<ConversationRecord[]> {
     const rows = await this.db
       .select()
       .from(assistantConversations)
+      .where(eq(assistantConversations.ownerId, ownerId))
       .orderBy(desc(assistantConversations.updatedAt), desc(assistantConversations.createdAt));
     return rows.map(toConversation);
   }
 
-  async getConversation(id: string): Promise<ConversationRecord | null> {
+  /** The conversation when `ownerId` owns it; null otherwise (others' chats do not exist). */
+  async getConversation(id: string, ownerId: string): Promise<ConversationRecord | null> {
     const [row] = await this.db
       .select()
       .from(assistantConversations)
-      .where(eq(assistantConversations.id, id))
+      .where(and(eq(assistantConversations.id, id), eq(assistantConversations.ownerId, ownerId)))
       .limit(1);
     return row ? toConversation(row) : null;
   }
@@ -123,11 +125,11 @@ export class AssistantRepository {
       .where(eq(assistantConversations.id, id));
   }
 
-  /** Deletes a conversation with its messages and proposals; false when it did not exist. */
-  async deleteConversation(id: string): Promise<boolean> {
+  /** Deletes an owned conversation with its messages and proposals; false when not found. */
+  async deleteConversation(id: string, ownerId: string): Promise<boolean> {
     const rows = await this.db
       .delete(assistantConversations)
-      .where(eq(assistantConversations.id, id))
+      .where(and(eq(assistantConversations.id, id), eq(assistantConversations.ownerId, ownerId)))
       .returning({ id: assistantConversations.id });
     return rows.length > 0;
   }

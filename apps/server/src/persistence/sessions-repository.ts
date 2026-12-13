@@ -16,6 +16,8 @@ export interface SessionRecord {
   prompt: string;
   seed: number;
   providerKind: ProviderKind;
+  /** The account that started it; null for a guest session (reachable by link only). */
+  ownerId: string | null;
   status: StoredSessionStatus;
   lastSeq: number;
   createdAt: string;
@@ -49,10 +51,12 @@ export class SessionsRepository {
     return row ? toRecord(row) : null;
   }
 
-  async listRecent(limit: number): Promise<SessionRecord[]> {
+  /** One account's sessions, newest first. Guest sessions are never listed. */
+  async listRecent(ownerId: string, limit: number): Promise<SessionRecord[]> {
     const rows = await this.db
       .select()
       .from(sessions)
+      .where(eq(sessions.ownerId, ownerId))
       .orderBy(desc(sessions.createdAt))
       .limit(limit);
     return rows.map(toRecord);

@@ -50,7 +50,8 @@ export async function resetDatabase(): Promise<void> {
       await client.query(
         'truncate assistant_messages, assistant_proposals, assistant_conversations',
       );
-    if (await exists('users')) await client.query('truncate auth_sessions, users cascade');
+    // Not TRUNCATE … CASCADE: that would empty every referencing table, presets included.
+    if (await exists('users')) await client.query('delete from auth_sessions; delete from users');
   } finally {
     await client.end();
   }

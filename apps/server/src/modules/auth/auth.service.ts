@@ -76,6 +76,9 @@ export class AuthService implements OnApplicationBootstrap {
     });
     if (!user) throw ApiError.conflict('EMAIL_TAKEN', 'An account with this email already exists');
     this.logger.log(`Account created: ${user.id}`);
+    if (await this.users.claimUnownedIfFirst(user.id)) {
+      this.logger.log(`First account ${user.id} took ownership of existing councils and sessions`);
+    }
     return this.issue(user);
   }
 
