@@ -1,6 +1,21 @@
 import type { AgentId, SourceId } from '../schema/ids.js';
 import type { SessionView, SourceView } from '../reducer/session-view.js';
 
+/**
+ * The parts of the WHATWG URL class used here. Every runtime this package runs in (browsers,
+ * Node) has it, but the package builds without DOM or Node types (`types: []`) so that it stays
+ * environment-neutral; a global declaration would clash with the DOM lib in the web app.
+ */
+interface WhatwgUrl {
+  readonly protocol: string;
+  readonly username: string;
+  readonly password: string;
+  readonly hostname: string;
+  hash: string;
+  toString(): string;
+}
+const WhatwgUrl = (globalThis as unknown as { URL: new (input: string) => WhatwgUrl }).URL;
+
 /** Links read from one message; more are ignored (the user is told). */
 export const MAX_LINKS_PER_MESSAGE = 5;
 /** Links read over a whole session. */
@@ -44,9 +59,9 @@ function count(text: string, char: string): number {
  * fragment. Returns null for anything else.
  */
 export function normalizeUrl(raw: string): string | null {
-  let url: URL;
+  let url: WhatwgUrl;
   try {
-    url = new URL(raw.trim());
+    url = new WhatwgUrl(raw.trim());
   } catch {
     return null;
   }
@@ -77,7 +92,7 @@ export function selectSource(view: SessionView, sourceId: SourceId): SourceView 
 /** "nodejs.org" from "https://www.nodejs.org/en/…" (the label sources show). */
 export function sourceDomain(url: string): string {
   try {
-    return new URL(url).hostname.replace(/^www\./u, '');
+    return new WhatwgUrl(url).hostname.replace(/^www\./u, '');
   } catch {
     return url;
   }
